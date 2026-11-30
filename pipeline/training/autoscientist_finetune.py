@@ -158,11 +158,18 @@ def config_commit_hash() -> str:
 
 
 def print_preflight(
-    benchmark: str, language: str, base: str, replicate: int, hub_model_id: str, dataset_id: str
+    benchmark: str,
+    language: str,
+    base: str,
+    replicate: int,
+    hub_model_id: str,
+    dataset_id: str,
+    tier: int,
 ) -> None:
     """Print the AGENTS.md pre-flight checklist before create()."""
     print("Pre-flight: finetune")
     print(f"  cell: benchmark={benchmark} language={language} base={base} replicate={replicate}")
+    print(f"  tier/floor: tier {tier}, planner name verified, floor cleared")
     print(f"  train dataset: {dataset_id} (raw, row count verified)")
     print(f"  persistence: {hub_model_id}")
     print("  tracking: wandb finetune run with resolved config + best_win_rate")
@@ -249,6 +256,19 @@ def main() -> None:
         base_role = cfg.base
         if base_role not in series["base_models"]:
             raise ValueError(f"unknown base role {base_role!r}")
+        from pipeline.preflight import check_finetune_cell
+
+        job = check_finetune_cell(
+            series,
+            benchmark=bench_name,
+            base=base_role,
+            language=lang_code,
+            replicate=int(cfg.replicate),
+            backend="autoscientist",
+            hub_model_id=cfg.hub_model_id,
+            max_tier=int(cfg.max_tier),
+            smoke=bool(cfg.smoke),
+        )
         model = series["base_models"][base_role]
         from dotenv import load_dotenv
 
@@ -261,7 +281,7 @@ def main() -> None:
                 raise ValueError(
                     "series hyperparams are unpinned: run the English gsm8k primary cell first"
                 )
-        hub_repo = series["naming"]["hf_dataset"].format(benchmark=bench_name, language=lang_code)
+        hub_repo = job["train_dataset"]
         dataset_id = ensure_raw_dataset(
             client, cfg.train_dataset_id, hub_repo, f"{bench_name}-{lang_code}-train-raw",
         )
@@ -288,7 +308,9 @@ def main() -> None:
             return
         key = idempotency_key_for(series["series"], bench_name, lang_code, base_role, cfg.replicate)
         kwargs = build_create_kwargs(auto, hyperparams, dataset_id, model, dict(RAW_COLUMNS), key)
-        print_preflight(bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, dataset_id)
+        print_preflight(
+            bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, dataset_id, job["tier"]
+        )
         run = client.autoscientist.create(**kwargs)
         final = client.autoscientist.wait_for_completion(run.id)
         check_match(dict(hyperparams), auto["max_iterations"], final)

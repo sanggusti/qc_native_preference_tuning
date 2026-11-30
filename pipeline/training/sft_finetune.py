@@ -75,7 +75,7 @@ def format_example(instruction: str, question: str, target: str) -> str:
 
 
 def resolve_train_repo(naming_template: str, benchmark: str, language: str) -> str:
-    """Train split repo from the series naming template (never composed by hand)."""
+    """Format the series naming template (stages prefer the planner-derived job field)."""
     return naming_template.format(benchmark=benchmark, language=language)
 
 
@@ -185,11 +185,19 @@ if modal is not None:
 
 
 def print_preflight(
-    benchmark: str, language: str, base: str, replicate: int, hub_model_id: str, gpu: str, timeout: int
+    benchmark: str,
+    language: str,
+    base: str,
+    replicate: int,
+    hub_model_id: str,
+    gpu: str,
+    timeout: int,
+    tier: int,
 ) -> None:
     """Print the AGENTS.md pre-flight checklist before submitting the Modal job."""
     print("Pre-flight: sft finetune")
     print(f"  cell: benchmark={benchmark} language={language} base={base} replicate={replicate}")
+    print(f"  tier/floor: tier {tier}, planner name verified, floor cleared")
     print(f"  compute: Modal GPU {gpu}, timeout {timeout}")
     print(f"  persistence: {hub_model_id} (merged model; adapter kept alongside)")
     print("  tracking: wandb finetune run with resolved config, tokens, loss curve, Hub URL")
@@ -207,11 +215,23 @@ def main() -> None:
         series = cfg.series
         bench_name, lang_code = cfg.benchmark.name, cfg.language.code
         base_role = cfg.base
+        from pipeline.preflight import check_finetune_cell
+
+        # No smoke bypass here: even a capped sft run submits a paid Modal job.
+        job = check_finetune_cell(
+            series,
+            benchmark=bench_name,
+            base=base_role,
+            language=lang_code,
+            replicate=int(cfg.replicate),
+            backend="sft",
+            hub_model_id=cfg.hub_model_id,
+            max_tier=int(cfg.max_tier),
+        )
         sft = series["sft"]
         hyperparams = require_pinned_hyperparams(series["autoscientist"]["hyperparams"])
         seed = select_seed(list(sft["seeds"]), cfg.replicate)
         trainer_args = map_trainer_args(hyperparams, seed, cfg.max_rows, cfg.epochs)
-        check_backend_slug(cfg.hub_model_id, series["naming"]["backend_slugs"]["sft"])
         gpu = cfg.gpu or sft["gpu"]
         timeout = sft["timeout"]
         from pipeline.modal_runner.budget import (
@@ -223,13 +243,13 @@ def main() -> None:
 
         rates = load_rates()
         check_budget(rates, estimate_usd(rates, gpu, timeout))
-        print_preflight(bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, gpu, timeout)
-        job = {
+        print_preflight(
+            bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, gpu, timeout, job["tier"]
+        )
+        modal_job = {
             "trainer_args": trainer_args,
             "base_model": series["base_models"][base_role],
-            "train_repo": resolve_train_repo(
-                series["naming"]["hf_dataset"], bench_name, lang_code
-            ),
+            "train_repo": job["train_dataset"],
             "hub_model_id": cfg.hub_model_id,
             "private": bool(cfg.private),
             "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate),
@@ -237,7 +257,7 @@ def main() -> None:
         }
         import time as _time
 
-        call = train_lora.spawn(job)
+        call = train_lora.spawn(modal_job)
         print(f"Modal function call id: {call.object_id}")
         started = _time.monotonic()
         result = call.get()
