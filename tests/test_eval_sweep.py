@@ -1,14 +1,20 @@
 """No-network tests for the eval sweep: filters, smoke gate, argv, export."""
 
 import json
+import os
+import time
 from types import SimpleNamespace
 
 from pipeline.evals.run_cells import (
     cell_argv,
+    cell_done,
     cell_log_dir,
     export_cell_results,
     filter_cells,
+    load_endpoints,
+    newest_log,
     order_cells_checkpoint_first,
+    override_model_argv,
     run_name_for,
     should_abort_checkpoint,
     smoke_gate,
@@ -158,3 +164,31 @@ def test_instruction_variant_reads_instruction_en(tmp_path):
         assert "unknown instruction_variant" in str(exc)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_override_model_argv_points_at_endpoint():
+    argv = ["inspect", "eval", "task.py", "--model", "hf/foo", "-T", "language=jv"]
+    out = override_model_argv(argv, "openai-api/served")
+    assert out[4] == "openai-api/served"
+    assert argv[4] == "hf/foo"
+
+
+def test_newest_log_skips_markers(tmp_path):
+    (tmp_path / "export.json").write_text("{}", encoding="utf-8")
+    old = tmp_path / "2024-eval.json"
+    old.write_text("{}", encoding="utf-8")
+    new = tmp_path / "2025-eval.json"
+    new.write_text("{}", encoding="utf-8")
+    past = time.time() - 100
+    os.utime(old, (past, past))
+    assert newest_log(str(tmp_path)) == str(new)
+    assert not cell_done(str(tmp_path))
+    (tmp_path / "completed.json").write_text("{}", encoding="utf-8")
+    assert cell_done(str(tmp_path))
+
+
+def test_load_endpoints_empty_and_file(tmp_path):
+    assert load_endpoints(None) == {}
+    path = tmp_path / "endpoints.json"
+    path.write_text(json.dumps({"m1": {"api_model": "openai-api/m1"}}), encoding="utf-8")
+    assert load_endpoints(str(path)) == {"m1": {"api_model": "openai-api/m1"}}

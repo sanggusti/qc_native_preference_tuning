@@ -57,11 +57,32 @@ def main() -> None:
 
     @hydra_main(version_base=None, config_path="../../configs", config_name="derive_split")
     def hydra_main_fn(cfg: DictConfig) -> None:
-        target = repo_id(cfg.series.naming["hf_dataset"], cfg.benchmark.name, "all")
-        print(f"pool {cfg.benchmark.name} from {cfg.languages or cfg.series.languages}")
-        print(f"target repo: {target}")
-        print("Full orchestration (Hub reads, seeded pool, push) runs with live data;")
-        print("pure cores are covered by tests/test_derive_split.py.")
+        from datasets import Dataset
+
+        from pipeline.datagenerator.derive_split import load_hf_rows, write_jsonl
+
+        bench_name = cfg.benchmark.name
+        template = cfg.series.naming["hf_dataset"]
+        languages = [c for c in (cfg.languages or cfg.series.languages) if c != "all"]
+        rows_by_language = {
+            code: load_hf_rows(repo_id(template, bench_name, code), "train")
+            for code in languages
+        }
+        selected, composition = select_pooled(
+            rows_by_language, int(cfg.series.train_rows), int(cfg.seed)
+        )
+        record = composition_record(composition, int(cfg.seed))
+        out_dir = Path(cfg.output_dir)
+        write_jsonl(selected, out_dir / f"{bench_name}-all-train.jsonl")
+        write_jsonl([record], out_dir / f"{bench_name}-all-composition.jsonl")
+        print(f"pooled {len(selected)} rows: {composition}")
+        target = cfg.push_to_hub or repo_id(template, bench_name, "all")
+        if bool(cfg.private):
+            from huggingface_hub import create_repo
+
+            create_repo(target, private=True, exist_ok=True)
+        Dataset.from_list(selected).push_to_hub(target, split="train")
+        print(f"pushed to https://huggingface.co/datasets/{target}")
 
     hydra_main_fn()
 
