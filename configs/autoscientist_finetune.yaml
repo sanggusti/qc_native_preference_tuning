@@ -14,6 +14,7 @@ replicate: 1
 hub_model_id: null     # required; planner resolves from the series naming
 train_dataset_id: null # existing raw Adaption dataset; null = upload from the Hub repo
 condition: null        # for wandb tags only; train identity is benchmark/language/base/replicate
+max_tier: 0            # highest bought tier; raise only after the tier's go/no-go rule passes
 smoke: false
 private: false
 output_dir: data/finetune

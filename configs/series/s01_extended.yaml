@@ -161,6 +161,8 @@ analysis:                   # pre-registered constants of docs/methodology.md se
   floor:                            # Phase 2 base-model selection: untuned accuracy on 250-item subsets
     gsm8k: {id: 0.30, min: 0.15}    # a language below floor contributes nothing to any contrast
   ceiling: {en: 0.80}               # English cells need headroom below the ceiling
+  floor_cleared: []               # codes that cleared the floor rule (Phase 2, issue #63);
+                                  # finetunes refuse any other train language until recorded here
 
 covariates:                 # measured per language (and per item where noted), reported with every result
   - tokenizer_fertility       # tokens per source word, per base tokenizer, per item

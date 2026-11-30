@@ -1,6 +1,7 @@
 """Tests for Inspect AI integration."""
 
 from inspect_ai import Task
+
 from src.evals.tasks.multilingual_qa import multilingual_qa
 
 

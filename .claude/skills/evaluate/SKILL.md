@@ -39,7 +39,7 @@ uv run inspect eval src/evals/tasks/multilingual_qa.py \
 ```
 
 - `--run-config` bundles task + model + generation settings in one file. `--model-role grader=...` / task `model_roles` pin the judge model separately from the model under eval.
-- Logs land in `logs/inspect/` (`minimal_config.yaml` convention; set `INSPECT_LOG_DIR` or `--log-dir`). Inspect with `uv run inspect view`.
+- Logs land in `logs/` (`output_dir` of `configs/eval_sweep.yaml`, used by `pipeline/evals/run_cells.py`; set `INSPECT_LOG_DIR` or `--log-dir`). Inspect with `uv run inspect view`.
 - Finetuned checkpoints: serve them on Modal (see the `compute` skill) and eval via the OpenAI-compatible endpoint (`--model openai-api/...`), or eval HF models directly via `--model hf/sanggusti/...` (needs `[training]` extra + GPU).
 
 ## Judging (primary metric = pairwise win rate)
