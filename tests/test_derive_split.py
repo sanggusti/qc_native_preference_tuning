@@ -8,11 +8,15 @@ import pytest
 
 from pipeline.datagenerator.derive_split import (
     build_nllb_row,
+    build_pro1_split,
     build_rt_row,
+    derive_rt_nllb,
     find_numbers,
     format_answer,
     last_expression,
+    load_input_rows,
     load_jsonl,
+    load_nllb_map,
     perturb_mapping,
     propagate_pro1,
     reinstantiate,
@@ -119,3 +123,60 @@ def test_select_pooled_raises_on_short_language():
 def test_composition_record():
     record = composition_record({"id": 4, "jv": 3}, seed=47)
     assert record == {"seed": 47, "total": 7, "per_language": {"id": 4, "jv": 3}}
+
+
+def test_load_nllb_map(tmp_path):
+    path = tmp_path / "nllb.jsonl"
+    path.write_text(
+        '{"source_id": "a", "translated_text": "A!"}\n'
+        '{"source_id": "b", "translated_text": "B!"}\n',
+        encoding="utf-8",
+    )
+    assert load_nllb_map(path) == {"a": "A!", "b": "B!"}
+
+
+def test_load_input_rows_needs_exactly_one_source():
+    with pytest.raises(ValueError, match="exactly one"):
+        load_input_rows(None, None, "test")
+    with pytest.raises(ValueError, match="exactly one"):
+        load_input_rows("a.jsonl", "user/repo", "test")
+
+
+def test_derive_rt_nllb_joins_and_rejects_gaps():
+    rows = [{
+        "id": "s-1", "target": "7", "question": JV_Q,
+        "instruction": "I", "instruction_en": "IEN",
+        "question_en": EN_Q, "answer_en": EN_A,
+    }]
+    rt = derive_rt_nllb(rows, {"s-1": "BACK"}, "rt", "jv", "ngoko")
+    assert rt[0]["question"] == "BACK" and rt[0]["language"] == "en"
+    nllb = derive_rt_nllb(rows, {"s-1": "JV2"}, "nllb", "jv", "ngoko")
+    assert nllb[0]["question"] == "JV2" and nllb[0]["language"] == "jv"
+    with pytest.raises(ValueError, match="no NLLB output"):
+        derive_rt_nllb(rows, {}, "rt", "jv", "ngoko")
+
+
+def test_build_pro1_split_substitutes_and_recomputes():
+    en = [{
+        "id": "s-1", "question": EN_Q, "question_en": EN_Q, "answer_en": EN_A,
+    }]
+    lang = [{"id": "s-1", "question": JV_Q, "target": "7"}]
+    rows, manifest = build_pro1_split(en, lang, seed=47)
+    assert rows[0]["variant"] == "pro1"
+    assert manifest["s-1"]["solved"] is True
+    assert rows[0]["target"] == manifest["s-1"]["expected"]
+    assert rows[0]["question"] != JV_Q  # same mapping applied to the translation
+
+
+def test_build_pro1_split_keeps_unsolved_items():
+    en = [{"id": "s-1", "question_en": "no numbers here", "answer_en": "no solution"}]
+    lang = [{"id": "s-1", "question": "ora ana angka", "target": "7"}]
+    rows, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["solved"] is False
+    assert rows[0]["question"] == "ora ana angka" and rows[0]["target"] == "7"
+
+
+def test_build_pro1_split_requires_shared_ids():
+    en = [{"id": "s-1", "question": EN_Q, "answer_en": EN_A}]
+    with pytest.raises(ValueError, match="lacks id"):
+        build_pro1_split(en, [], seed=47)

@@ -224,6 +224,124 @@ def propagate_pro1(
     return out, manifest
 
 
+def load_nllb_map(path: str | Path) -> dict[str, str]:
+    """Map source_id -> translated_text from a #52 NLLB output JSONL."""
+    return {row["source_id"]: row["translated_text"] for row in load_jsonl(path)}
+
+
+def load_input_rows(
+    input_jsonl: str | None, input_dataset: str | None, split: str
+) -> list[dict[str, Any]]:
+    """Input rows from local JSONL or the Hub (exactly one source)."""
+    if bool(input_jsonl) == bool(input_dataset):
+        raise ValueError("set exactly one of input_jsonl, input_dataset")
+    if input_jsonl:
+        return load_jsonl(input_jsonl)
+    return load_hf_rows(str(input_dataset), split)
+
+
+def build_pro1_split(
+    en_rows: list[dict[str, Any]], lang_rows: list[dict[str, Any]], seed: int
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Re-instantiated test rows for one language plus the per-id manifest.
+
+    The perturbation mapping derives from the English row; translated rows
+    carry no full solution, so their question is substituted and their target
+    is the recomputed English answer. Unsolvable items pass through unchanged
+    with solved=false for analysis to filter.
+    """
+    by_id = {row["id"]: row for row in lang_rows}
+    out: list[dict[str, Any]] = []
+    manifest: dict[str, dict[str, Any]] = {}
+    for en in en_rows:
+        lang = by_id.get(en["id"])
+        if lang is None:
+            raise ValueError(f"language split lacks id {en['id']}")
+        rows, item_manifest = propagate_pro1(
+            {
+                "en": {"question": en["question_en"], "answer": en["answer_en"]},
+                "lang": {"question": lang["question"], "answer": ""},
+            },
+            seed,
+        )
+        row = dict(lang)
+        row["question"] = rows["lang"][0]["question"]
+        if item_manifest["solved"]:
+            row["target"] = item_manifest["expected"]
+        row["variant"] = "pro1"
+        row["pro1_solved"] = item_manifest["solved"]
+        out.append(row)
+        manifest[str(en["id"])] = item_manifest
+    return out, manifest
+
+
+def write_jsonl(rows: list[dict[str, Any]], path: str | Path) -> Path:
+    """Persist rows locally (Hub storage is not the only copy)."""
+    import json
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target, "w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return target
+
+
+def push_test_split(
+    rows: list[dict[str, Any]], repo: str, private: bool
+) -> str:
+    """Push rows as the test split of a Hub repo."""
+    from datasets import Dataset
+
+    if private:
+        from huggingface_hub import create_repo
+
+        create_repo(repo, private=True, exist_ok=True)
+    Dataset.from_list(rows).push_to_hub(repo, split="test")
+    return f"https://huggingface.co/datasets/{repo}"
+
+
+def derive_rt_nllb(
+    input_rows: list[dict[str, Any]],
+    nllb_map: dict[str, str],
+    variant: str,
+    language: str,
+    register: str,
+) -> list[dict[str, Any]]:
+    """Join NLLB outputs onto input rows (rt reads English back-translations)."""
+    build = build_rt_row if variant == "rt" else build_nllb_row
+    out = []
+    for row in input_rows:
+        if row["id"] not in nllb_map:
+            raise ValueError(f"no NLLB output for id {row['id']}")
+        if variant == "rt":
+            out.append(
+                build(
+                    row["id"],
+                    nllb_map[row["id"]],
+                    row["target"],
+                    row["instruction_en"],
+                    row["question_en"],
+                    row["answer_en"],
+                )
+            )
+        else:
+            out.append(
+                build(
+                    row["id"],
+                    nllb_map[row["id"]],
+                    row["target"],
+                    row["instruction"],
+                    row["instruction_en"],
+                    row["question_en"],
+                    row["answer_en"],
+                    language,
+                    register,
+                )
+            )
+    return out
+
+
 def main() -> None:
     """Hydra entry point (deferred imports keep hydra out of test collection)."""
     from hydra import main as hydra_main
@@ -231,9 +349,55 @@ def main() -> None:
 
     @hydra_main(version_base=None, config_path="../../configs", config_name="derive_split")
     def hydra_main_fn(cfg: DictConfig) -> None:
-        print(f"derive_split variant={cfg.variant} benchmark={cfg.benchmark.name}")
-        print("Full orchestration (Hub reads, NLLB joins, pushes) runs with live data;")
-        print("pure cores are covered by tests/test_derive_split.py.")
+        bench_name, lang_code = cfg.benchmark.name, cfg.language.code
+        variant = cfg.variant
+        if variant == "pro1" and bench_name != "gsm8k":
+            raise ValueError("pro1 is defined for gsm8k only")
+        target = cfg.push_to_hub or (
+            repo_id(cfg.series.naming["hf_dataset"], bench_name, lang_code) + f"-{variant}"
+        )
+        if variant == "pro1":
+            if cfg.test_source == "hub":
+                template = cfg.series.naming["hf_dataset"]
+                en_rows = load_hf_rows(
+                    repo_id(template, bench_name, "en"), cfg.input_split
+                )
+                lang_rows = load_hf_rows(
+                    repo_id(template, bench_name, lang_code), cfg.input_split
+                )
+            else:
+                local = Path(cfg.test_source)
+                en_rows = load_jsonl(local / f"{bench_name}-en-{cfg.input_split}.jsonl")
+                lang_rows = load_jsonl(
+                    local / f"{bench_name}-{lang_code}-{cfg.input_split}.jsonl"
+                )
+            rows, manifest = build_pro1_split(en_rows, lang_rows, int(cfg.seed))
+            manifest_path = write_jsonl(
+                [{"id": key, **value} for key, value in manifest.items()],
+                Path(cfg.output_dir) / f"{bench_name}-{lang_code}-pro1-manifest.jsonl",
+            )
+            print(f"manifest: {manifest_path}")
+        else:
+            if not cfg.nllb_jsonl:
+                raise ValueError(f"variant {variant} needs nllb_jsonl (issue #52 output)")
+            input_rows = load_input_rows(cfg.input_jsonl, cfg.input_dataset, cfg.input_split)
+            rows = derive_rt_nllb(
+                input_rows,
+                load_nllb_map(cfg.nllb_jsonl),
+                variant,
+                lang_code,
+                cfg.language.get("register_instruction", ""),
+            )
+        if cfg.max_rows is not None:
+            rows = rows[: int(cfg.max_rows)]
+        local_path = write_jsonl(
+            rows, Path(cfg.output_dir) / f"{bench_name}-{lang_code}-{variant}.jsonl"
+        )
+        print(f"wrote {len(rows)} rows to {local_path}")
+        if cfg.max_rows is not None:
+            print("smoke cap set; skipping Hub push")
+            return
+        print(f"pushed to {push_test_split(rows, target, bool(cfg.private))}")
 
     hydra_main_fn()
 

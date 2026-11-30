@@ -174,12 +174,124 @@ def json_dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
-def run_command(argv: list[str]) -> str:
+def run_command(
+    argv: list[str], extra_env: dict[str, str] | None = None
+) -> str:
     """Run one command, returning stdout (raises on failure)."""
-    completed = subprocess.run(argv, capture_output=True, text=True, check=False)
+    import os
+
+    env = None
+    if extra_env:
+        env = dict(os.environ)
+        env.update(extra_env)
+    completed = subprocess.run(argv, capture_output=True, text=True, check=False, env=env)
     if completed.returncode != 0:
         raise RuntimeError(f"{' '.join(argv)} failed: {completed.stderr[-2000:]}")
     return completed.stdout
+
+
+def override_model_argv(argv: list[str], api_model: str) -> list[str]:
+    """Point one cell argv at a served endpoint instead of the planner model."""
+    out = list(argv)
+    position = out.index("--model")
+    out[position + 1] = api_model
+    return out
+
+
+MARKER_FILES = ("completed.json", "export.json")
+
+
+def newest_log(log_dir: str) -> str:
+    """Newest Inspect log under a cell directory (our markers excluded)."""
+    logs = [
+        path
+        for path in Path(log_dir).rglob("*")
+        if path.is_file() and path.name not in MARKER_FILES
+    ]
+    if not logs:
+        raise FileNotFoundError(f"no eval log under {log_dir}")
+    return str(max(logs, key=lambda path: path.stat().st_mtime))
+
+
+def cell_done(log_dir: str) -> bool:
+    """True when a previous run completed this cell (resume marker)."""
+    return (Path(log_dir) / "completed.json").exists()
+
+
+def smoke_samples(log_path: str) -> list[dict[str, Any]]:
+    """Per-sample score plus completion text for the smoke gate."""
+    from inspect_ai.log import read_eval_log
+
+    log = read_eval_log(log_path)
+    out = []
+    for sample in log.samples or []:
+        scores = list((sample.scores or {}).values())
+        value = scores[0].value if scores else 0
+        try:
+            score = float(value)
+        except (TypeError, ValueError):
+            score = 0.0
+        out.append({
+            "score": score,
+            "completion": sample.output.completion if sample.output else "",
+        })
+    return out
+
+
+def load_endpoints(path: str | None) -> dict[str, dict[str, str]]:
+    """Endpoint map {planner model: {api_model, base_url?}} (empty when unset)."""
+    import json
+
+    if not path:
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def execute_cell(
+    series: Any,
+    cell: dict[str, Any],
+    cfg: Any,
+    endpoints: dict[str, dict[str, str]],
+) -> dict[str, Any]:
+    """Smoke-gate one cell, run it, export results, log to wandb."""
+    from src.utils.registry import load_entry
+
+    log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
+    Path(log_dir).mkdir(parents=True, exist_ok=True)
+    if cell_done(log_dir):
+        print(f"skip {log_dir} (completed marker present)")
+        return {"skipped": True, "log_dir": log_dir}
+    scorer = str(load_entry("benchmark", cell["benchmark"]).scorer)
+    argv = cell_argv(series, cell, log_dir)
+    extra_env: dict[str, str] = {}
+    endpoint = endpoints.get(cell["model"], {})
+    if endpoint:
+        argv = override_model_argv(argv, endpoint["api_model"])
+        base_url = endpoint.get("base_url") or cfg.base_url
+        if base_url:
+            extra_env["OPENAI_BASE_URL"] = str(base_url)
+    run_command([*argv, "--limit", str(cfg.smoke_limit)], extra_env or None)
+    passes, smoke = smoke_gate(smoke_samples(newest_log(log_dir)), scorer)
+    if not passes:
+        raise RuntimeError(f"smoke gate failed for {log_dir}: {smoke}")
+    run_command(argv, extra_env or None)
+    export = export_cell_results(
+        newest_log(log_dir), int(series["generation"]["max_tokens"])
+    )
+    with open(Path(log_dir) / "export.json", "w", encoding="utf-8") as handle:
+        handle.write(json_dumps(export))
+    with open(Path(log_dir) / "completed.json", "w", encoding="utf-8") as handle:
+        handle.write(json_dumps({"cell": cell["condition"], "n": export["n"]}))
+    maybe_log_wandb(
+        cfg.wandb.project,
+        run_name_for(cell),
+        [cell["benchmark"], cell["eval_language"], cell["condition"], cell["base_role"]],
+        {"cell": cell, "log_dir": log_dir},
+        {"accuracy": export["accuracy"], "n": export["n"], "log_dir": log_dir},
+    )
+    print(f"done {log_dir}: {export['accuracy']}")
+    return {"skipped": False, "log_dir": log_dir, "export": export}
 
 
 def main() -> None:
@@ -206,7 +318,35 @@ def main() -> None:
                 log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
                 print(" ".join(cell_argv(series, cell, log_dir)))
             return
-        raise NotImplementedError("live sweep executes with deployed endpoints (Phase 2/5, gated)")
+        if cfg.serve and not (cfg.endpoints_json or cfg.base_url):
+            raise ValueError(
+                "serve=true needs endpoints_json or base_url: deploy servers first "
+                "(pipeline/evals/serve_modal.py), then point the sweep at them"
+            )
+        endpoints = load_endpoints(cfg.endpoints_json)
+        current_model: str | None = None
+        smoke_results: dict[str, bool] = {}
+        failed: list[str] = []
+        for cell in cells:
+            if cell["model"] != current_model:
+                current_model, smoke_results = cell["model"], {}
+            log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
+            if cell_done(log_dir):
+                print(f"skip {log_dir} (completed marker present)")
+                continue
+            try:
+                execute_cell(series, cell, cfg, endpoints)
+            except RuntimeError as exc:
+                print(f"FAILED {log_dir}: {exc}")
+                failed.append(log_dir)
+                smoke_results[cell["eval_language"]] = False
+            else:
+                smoke_results[cell["eval_language"]] = True
+            if should_abort_checkpoint(smoke_results):
+                print(f"abort: en+id cells failed for {current_model}")
+                break
+        if failed:
+            raise RuntimeError(f"{len(failed)} cells failed: {failed}")
 
     hydra_main_fn()
 
