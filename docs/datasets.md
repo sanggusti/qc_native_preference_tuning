@@ -4,17 +4,30 @@ Finished datasets and coverage for the S01 data phase. Updated by the agent
 whenever a dataset run completes: verify rows, gate verdict and Hub repo, then
 update the tables below and the ledger in `docs/experiments.md` section 3.
 
-Last updated: 2026-11-28 (medpool 8/8 complete, gated, published).
+Last updated: 2026-11-30 (republished under planner names with en splits, canary and mgsm tags; admission rules 4/9 evaluated).
+
+All splits live under the planner names `sanggusti/gsm8k-{lang}` and
+`sanggusti/medpool-{lang}` (renamed Nov 30 from `math-qa-*` / `medical-qa-*`,
+identical rows). English splits are built locally at zero Adaption spend:
+gsm8k-en reproduces the seeded train subset (id overlap 1000/1000 with every
+translation), medpool-en is the canonical-schema conversion of the source pool.
+Every test split carries the canary column and gsm8k tests carry the mgsm tag
+(250 items, text-matched 250/250).
+
+Admission status is partial: structure, lid_share, chrf_floor and leakage are
+evaluated (verdicts: `admission-step0.json` in `sanggusti/gsm8k-gate-reports`);
+nllb_ratio, register, human_answer and human_errors are pending. No language is
+fully admitted yet; bjn/bug are provisional and bug fails chrf_floor outright.
 
 ## Summary
 
 | Set | Coverage | Rows | Status |
 |---|---|---|---|
-| FLORES-200 calibration | 9/9 languages (8 translated + en source) | 8,096 translated | complete, gated inputs |
-| gsm8k train (1000 subset) | 8/8 complete (6 admitted, bjn/bug provisional) | 8,000 | done |
-| gsm8k test (1319) | 8/8 complete (6 admitted, bjn/bug provisional) | 10,552 | done |
-| medpool train (1000) | 8/8 complete (6 admitted, bjn/bug provisional) | 8,000 | done |
-| medpool test (250) | 8/8 complete (6 admitted, bjn/bug provisional) | 2,000 | done |
+| FLORES-200 calibration | 9/9 languages (8 translated + en source) | 8,096 translated | complete |
+| gsm8k train (1000 subset) | 9/9 incl. en (partial gate) | 9,000 | done |
+| gsm8k test (1319) | 9/9 incl. en (partial gate) | 11,871 | done |
+| medpool train (1000) | 9/9 incl. en (partial gate) | 9,000 | done |
+| medpool test (250) | 9/9 incl. en (partial gate) | 2,250 | done |
 | medqa | parked (tier 3, issue #62) | 0 | not started |
 | NLLB second-opinion set | pending Modal work | 0 | not started |
 
@@ -38,21 +51,24 @@ All wandb runs backfilled (`datagen-flores-calibration-{lang}`).
 Note: the server reuses display names from a small pool, so names repeat.
 Dataset ids are the only reliable handle. Files: `data/calibration/`.
 
-## gsm8k translation (in progress)
+## gsm8k translation (done)
 
 Seeded train subset (1,000, seed 47) plus full test (1,319) per language,
-pushed to Hub as `sanggusti/math-qa-{lang}`.
+pushed to Hub as `sanggusti/gsm8k-{lang}`. chrF columns are FLORES
+calibration (adapt vs own ref / vs Indonesian ref); the bar is 30 absolute
+and own-above-Indonesian.
 
 | Lang | Train | Test | Hub repo | Gate | Status |
 |---|---|---|---|---|---|
-| jv | 1000 | 1319 | [math-qa-jv](https://huggingface.co/datasets/sanggusti/math-qa-jv) | lid 0.94/0.94, green | 2 leaks regenned, re-pushed |
-| id | 1000 | 1319 | [math-qa-id](https://huggingface.co/datasets/sanggusti/math-qa-id) | lid 0.94/0.93, green | 0 leaks; 16 regenned, 3 repaired |
-| su | 1000 | 1319 | [math-qa-su](https://huggingface.co/datasets/sanggusti/math-qa-su) | lid 0.98/0.98, green | 1 leak regenned, re-pushed |
-| min | 1000 | 1319 | [math-qa-min](https://huggingface.co/datasets/sanggusti/math-qa-min) | lid 0.91/0.91, green | 0 leaks; test rerun after timeout |
-| ace | 1000 | 1319 | [math-qa-ace](https://huggingface.co/datasets/sanggusti/math-qa-ace) | lid 0.95/0.96, green | 1 leak regenned, re-pushed |
-| ban | 1000 | 1319 | [math-qa-ban](https://huggingface.co/datasets/sanggusti/math-qa-ban) | lid 0.93/0.93, green | 1 leak regenned, re-pushed |
-| bjn | 1000 | 1319 | [math-qa-bjn](https://huggingface.co/datasets/sanggusti/math-qa-bjn) | lid 0.67/0.68, PROVISIONAL | 4 leaks regenned, re-pushed |
-| bug | 1000 | 1319 | [math-qa-bug](https://huggingface.co/datasets/sanggusti/math-qa-bug) | lid 0.43/0.43, PROVISIONAL | 8 leaks regenned, re-pushed |
+| en | 1000 | 1319 | [gsm8k-en](https://huggingface.co/datasets/sanggusti/gsm8k-en) | source; ids reproduce translations 1000/1000 | done |
+| jv | 1000 | 1319 | [gsm8k-jv](https://huggingface.co/datasets/sanggusti/gsm8k-jv) | lid 0.94/0.94; chrf 50.7/31.4 pass | 2 leaks regenned, re-pushed |
+| id | 1000 | 1319 | [gsm8k-id](https://huggingface.co/datasets/sanggusti/gsm8k-id) | lid 0.94/0.93; chrf 66.6 pass | 0 leaks; 16 regenned, 3 repaired |
+| su | 1000 | 1319 | [gsm8k-su](https://huggingface.co/datasets/sanggusti/gsm8k-su) | lid 0.98/0.98; chrf 44.5/31.8 pass | 1 leak regenned, re-pushed |
+| min | 1000 | 1319 | [gsm8k-min](https://huggingface.co/datasets/sanggusti/gsm8k-min) | lid 0.91/0.91; chrf 50.2/37.8 pass | 0 leaks; test rerun after timeout |
+| ace | 1000 | 1319 | [gsm8k-ace](https://huggingface.co/datasets/sanggusti/gsm8k-ace) | lid 0.95/0.96; chrf 33.8/27.8 pass | 1 leak regenned, re-pushed |
+| ban | 1000 | 1319 | [gsm8k-ban](https://huggingface.co/datasets/sanggusti/gsm8k-ban) | lid 0.93/0.93; chrf 40.5/30.4 pass | 1 leak regenned, re-pushed |
+| bjn | 1000 | 1319 | [gsm8k-bjn](https://huggingface.co/datasets/sanggusti/gsm8k-bjn) | lid 0.67/0.68; chrf 45.4/39.6 pass, PROVISIONAL | 4 leaks regenned, re-pushed |
+| bug | 1000 | 1319 | [gsm8k-bug](https://huggingface.co/datasets/sanggusti/gsm8k-bug) | lid 0.43/0.43; chrf 25.0/28.0 FAIL, PROVISIONAL | 8 leaks regenned, re-pushed |
 
 All Hub repos hold the final clean data (17 leak-regen rows substituted
 across jv/su/bjn/ace/ban/bug and re-pushed). Local `data/translated/` files
@@ -61,32 +77,36 @@ match. Gate reports in `data/gate/` are current per split.
 Provisional languages (tier-2 path, user-approved 2026-11-27): bjn translator
 matches human references within 8 points (0.68 vs 0.76; the 0.90 bar is
 unachievable for Banjar by anyone). bug translator underperforms references
-(0.35 vs 0.84; emits pure Indonesian on hard sentences). Both ship flagged;
-contamination is measured by the leak_id covariate when the NLLB set lands.
+(0.35 vs 0.84; emits pure Indonesian on hard sentences) and now fails the
+chrf floor (25.0 < 30) and the leakage rule (closer to Indonesian than to
+Buginese). Both ship flagged; excluding bug from pooled composition until
+the NLLB plus post-edit path passes is proposed in issue #105 (undecided).
 
-## medpool translation (in progress)
+## medpool translation (done)
 
 Merged medqa (500+125) + medmcqa (500+125) pool, 1000 train + 250 test per
-language, pushed to Hub as `sanggusti/medical-qa-{lang}`. English source:
-[sanggusti/medpool-en](https://huggingface.co/datasets/sanggusti/medpool-en).
+language, pushed to Hub as `sanggusti/medpool-{lang}`. English split is the
+canonical-schema conversion of the source pool (target letter by index).
 LID verdicts below compare against truncated human references per language
 (see incident 5); the 0.90 bar does not transfer to fragmentary items.
 
 | Lang | Train | Test | Hub repo | Gate | Status |
 |---|---|---|---|---|---|
-| jv | 1000 | 250 | [medical-qa-jv](https://huggingface.co/datasets/sanggusti/medical-qa-jv) | lid 0.83/0.87 | verified, above truncated refs |
-| id | 1000 | 250 | [medical-qa-id](https://huggingface.co/datasets/sanggusti/medical-qa-id) | lid 0.83/0.88 | verified, above truncated refs |
-| su | 1000 | 250 | [medical-qa-su](https://huggingface.co/datasets/sanggusti/medical-qa-su) | lid 0.87/0.86 | verified, above truncated refs |
-| min | 1000 | 250 | [medical-qa-min](https://huggingface.co/datasets/sanggusti/medical-qa-min) | lid 0.82/0.83 | verified, above truncated refs |
-| ace | 1000 | 250 | [medical-qa-ace](https://huggingface.co/datasets/sanggusti/medical-qa-ace) | lid 0.87/0.87 | verified, above truncated refs |
-| ban | 1000 | 250 | [medical-qa-ban](https://huggingface.co/datasets/sanggusti/medical-qa-ban) | lid 0.85/0.93 | 1 looped row regenned, re-pushed |
-| bjn | 1000 | 250 | [medical-qa-bjn](https://huggingface.co/datasets/sanggusti/medical-qa-bjn) | lid 0.55/0.55, PROVISIONAL | 0 leaks; above truncated refs |
-| bug | 1000 | 250 | [medical-qa-bug](https://huggingface.co/datasets/sanggusti/medical-qa-bug) | lid 0.20/0.20, PROVISIONAL | 9 looped rows regenned, re-pushed |
+| en | 1000 | 250 | [medpool-en](https://huggingface.co/datasets/sanggusti/medpool-en) | source; ids align translations 1000/1000 | done |
+| jv | 1000 | 250 | [medpool-jv](https://huggingface.co/datasets/sanggusti/medpool-jv) | lid 0.83/0.87 | verified, above truncated refs |
+| id | 1000 | 250 | [medpool-id](https://huggingface.co/datasets/sanggusti/medpool-id) | lid 0.83/0.88 | verified, above truncated refs |
+| su | 1000 | 250 | [medpool-su](https://huggingface.co/datasets/sanggusti/medpool-su) | lid 0.87/0.86 | verified, above truncated refs |
+| min | 1000 | 250 | [medpool-min](https://huggingface.co/datasets/sanggusti/medpool-min) | lid 0.82/0.83 | verified, above truncated refs |
+| ace | 1000 | 250 | [medpool-ace](https://huggingface.co/datasets/sanggusti/medpool-ace) | lid 0.87/0.87 | verified, above truncated refs |
+| ban | 1000 | 250 | [medpool-ban](https://huggingface.co/datasets/sanggusti/medpool-ban) | lid 0.85/0.93 | 1 looped row regenned, re-pushed |
+| bjn | 1000 | 250 | [medpool-bjn](https://huggingface.co/datasets/sanggusti/medpool-bjn) | lid 0.55/0.55, PROVISIONAL | 0 leaks; above truncated refs |
+| bug | 1000 | 250 | [medpool-bug](https://huggingface.co/datasets/sanggusti/medpool-bug) | lid 0.20/0.20, PROVISIONAL | 9 looped rows regenned, re-pushed |
 
 ## Gate reports
 
 All 16 per-split reports plus the probe report: [gsm8k-gate-reports](https://huggingface.co/datasets/sanggusti/gsm8k-gate-reports)
-(mirror of `data/gate/`).
+(mirror of `data/gate/`). Step-0 admission verdicts (chrf_floor, leakage):
+`admission-step0.json` in the same repo.
 
 Raw AutoScientist train pairs (8 Adaption datasets) are not pushed separately:
 they derive from each train split in one line via `training_pair()`.
