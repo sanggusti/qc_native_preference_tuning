@@ -5,12 +5,12 @@ description: Launch, monitor, and harvest Adaption AutoScientist finetuning runs
 
 # Finetuning (Adaption AutoScientist, plus the transparent LoRA backend)
 
-AutoScientist is a managed loop: it optimizes data + hyperparameters, trains, evaluates against `target_win_rate`, and iterates up to `max_iterations`. Code goes in `pipeline/training/`; the series constants live in `configs/series/{series}.yaml` (`autoscientist` block) and the per-run override schema in `configs/training/autoscientist.yaml`. SDK details: `references/autoscientist.md`.
+AutoScientist is a managed loop: it optimizes data + hyperparameters, trains, evaluates against `target_win_rate`, and iterates up to `max_iterations`. Code goes in `pipeline/training/`; the series constants live in `configs/series/{series}.yaml` (`autoscientist` block) and the per-run override schema in `configs/autoscientist_finetune.yaml`. SDK details: `references/autoscientist.md`.
 
 ## Two backends
 
 - `autoscientist` (default): every finetuned condition of a series. Pinned in S01 to one iteration, no augmentation, `processing_mode="raw"`, LoRA, loss on inputs, and `hyperparams` copied verbatim from one `recommend_hyperparams` call recorded in the series file. A replicate is a fresh run with a new `idempotency_key`; the SDK has no seed.
-- `sft` (condition `sft_check`, tier 1): the same rows and the same hyperparameters, field by field, on a plain LoRA loop (peft + trl) on Modal with a fixed seed per replicate (`sft.seeds`). Entry point `pipeline/training/sft_finetune.py` (override schema `configs/training/sft.yaml`); models carry the `-sft` slug from `naming.backend_slugs`. It exists to answer whether the managed results are platform artifacts (methodology H6): the en and id `sft_check` cells must fall inside the replicate interval of the managed cells. Use the `compute` skill for the Modal mechanics; never change an AutoScientist constant to make the two agree.
+- `sft` (condition `sft_check`, tier 1): the same rows and the same hyperparameters, field by field, on a plain LoRA loop (peft + trl) on Modal with a fixed seed per replicate (`sft.seeds`). Entry point `pipeline/training/sft_finetune.py` (override schema `configs/sft_finetune.yaml`); models carry the `-sft` slug from `naming.backend_slugs`. It exists to answer whether the managed results are platform artifacts (methodology H6): the en and id `sft_check` cells must fall inside the replicate interval of the managed cells. Use the `compute` skill for the Modal mechanics; never change an AutoScientist constant to make the two agree.
 
 ## Lifecycle
 
@@ -21,7 +21,7 @@ client = Adaption()
 # 0. Dataset must be ingested/adapted and >= 1,000 rows (platform minimum, all models)
 # 1. Base model: pin an id from the model list (never omit in a controlled series)
 models = client.autoscientist.list_models().models
-# 2. Launch (constants come from configs/training/autoscientist.yaml)
+# 2. Launch (constants come from the series file; overrides in configs/autoscientist_finetune.yaml)
 run = client.autoscientist.create(
     dataset_id=dataset_id,
     model=cfg.model,                      # or omit; resolved model returned on the run
@@ -47,7 +47,7 @@ client.autoscientist.download(run.id).write_to_file("artifact.tar.gz")   # gzip 
 
 ## Controlled experiment
 
-All conditions in a series share base model, `max_iterations`, `target_win_rate`, augmentation rows, `data_format`, `training_type`, `train_on_inputs`, `processing_mode` and the pinned `hyperparams` (see AGENTS.md). Record the resolved values returned on the run object and reject a run whose `best_hyperparams` differ from the submission. Buy finetunes in tier order (`uv run python -m pipeline.plan tier=N format=commands stage=finetune`); a language must have cleared the Phase 2 floor rule (`analysis.floor`) before its finetunes are submitted.
+All conditions in a series share base model, `max_iterations`, `target_win_rate`, augmentation rows, `data_format`, `training_type`, `train_on_inputs`, `processing_mode` and the pinned `hyperparams` (see AGENTS.md). Record the resolved values returned on the run object and reject a run whose `best_hyperparams` differ from the submission. Buy finetunes in tier order (`uv run python -m pipeline.plan tier=N format=commands stage=finetune`); a language must have cleared the Phase 2 floor rule (`analysis.floor`, recorded in `analysis.floor_cleared`) before its finetunes are submitted. Both training entry points enforce this plus the exact planner-derived Hub name via `pipeline/preflight.py` (`max_tier` per run config); smoke runs bypass tier and floor but still require a known cell.
 
 ## Publish + track
 

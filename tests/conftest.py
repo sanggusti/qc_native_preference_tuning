@@ -3,7 +3,6 @@
 import sys
 from pathlib import Path
 
-import pytest
 from dotenv import load_dotenv
 
 # Ensure project root is on sys.path so `src.*` imports resolve.

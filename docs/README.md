@@ -26,7 +26,7 @@ Research project on the language of finetuning data for Indonesian and its regio
 | `configs/language/*.yaml` | language registry |
 | `configs/benchmark/*.yaml` | benchmark registry |
 | `configs/series/*.yaml` | experiment series with pinned constants, tiers and analysis bounds |
-| `configs/training/autoscientist.yaml`, `configs/training/sft.yaml` | per-run override schemas for the managed and the transparent finetuning backends |
+| `configs/autoscientist_finetune.yaml`, `configs/sft_finetune.yaml` | per-run override schemas for the managed and the transparent finetuning backends |
 | `pipeline/plan.py` | expands a series into datasets, finetunes, evals and commands |
 | `src/utils/registry.py` | registry loader and matrix expansion |
 | `src/evals/tasks/translated_benchmark.py` | the parameterized Inspect task for every translated benchmark |

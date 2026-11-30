@@ -6,7 +6,7 @@ Indonesian low-resource languages (Medicine, Programming, General, Science).
 """
 
 from inspect_ai import Task, task
-from inspect_ai.dataset import Sample, MemoryDataset
+from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.scorer import model_graded_qa
 from inspect_ai.solver import generate
 

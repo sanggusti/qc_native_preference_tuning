@@ -1,17 +1,17 @@
-from typing import Optional, Union
+
 from datasets import load_dataset
-from datasets.dataset_dict import DatasetDict, IterableDatasetDict
 from datasets.arrow_dataset import Dataset
+from datasets.dataset_dict import DatasetDict, IterableDatasetDict
 from datasets.iterable_dataset import IterableDataset
 
 
 def load_dataset_from_hub(
     dataset_name: str,
-    split: Optional[str] = None,
-    cache_dir: Optional[str] = None,
-    token: Optional[str] = None,
+    split: str | None = None,
+    cache_dir: str | None = None,
+    token: str | None = None,
     **kwargs
-) -> Union[Dataset, DatasetDict, IterableDataset, IterableDatasetDict]:
+) -> Dataset | DatasetDict | IterableDataset | IterableDatasetDict:
     """
     Load a dataset from Hugging Face Hub.
     
@@ -37,7 +37,7 @@ def load_dataset_from_hub(
         **kwargs
     )
 
-def translate_dataset(dataset: Union[Dataset, DatasetDict], target_language: str) -> Union[Dataset, DatasetDict]:
+def translate_dataset(dataset: Dataset | DatasetDict, target_language: str) -> Dataset | DatasetDict:
     """
     Translate the text fields of a dataset to a target language.
     
