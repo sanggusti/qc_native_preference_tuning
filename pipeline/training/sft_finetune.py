@@ -25,11 +25,17 @@ REQUIRED_HYPERPARAMS = (
     "n_epochs",
     "lora_r",
     "lora_alpha",
+    "lora_dropout",
+    "lora_trainable_modules",
     "batch_size",
     "train_on_inputs",
+    "lr_scheduler_type",
+    "min_lr_ratio",
+    "scheduler_num_cycles",
+    "warmup_ratio",
+    "max_grad_norm",
+    "weight_decay",
 )
-
-DEFAULT_TARGET_MODULES = ["q_proj", "v_proj"]
 
 
 def select_seed(seeds: list[int], replicate: int) -> int:
@@ -55,18 +61,58 @@ def map_trainer_args(
     seed: int,
     max_rows: int | None = None,
     epochs: int | None = None,
+    batch_size_override: int | None = None,
 ) -> dict[str, Any]:
-    """Map pinned AutoScientist fields to plain-LoRA trainer arguments."""
+    """Map pinned AutoScientist fields to plain-LoRA trainer arguments.
+
+    A pinned batch_size of "max" is model-resolved server-side and has no
+    local equivalent; it needs an explicit override, recorded as a deviation.
+    """
+    batch = hyperparams["batch_size"]
+    if batch == "max":
+        if batch_size_override is None:
+            raise ValueError(
+                'pinned batch_size is "max" (model-resolved); set batch_size '
+                "explicitly for the sft run"
+            )
+        batch = batch_size_override
     return {
         "learning_rate": float(hyperparams["learning_rate"]),
         "num_train_epochs": float(epochs if epochs is not None else hyperparams["n_epochs"]),
-        "per_device_train_batch_size": int(hyperparams["batch_size"]),
+        "per_device_train_batch_size": int(batch),
         "lora_r": int(hyperparams["lora_r"]),
         "lora_alpha": int(hyperparams["lora_alpha"]),
+        "lora_dropout": float(hyperparams["lora_dropout"]),
+        "lora_trainable_modules": str(hyperparams["lora_trainable_modules"]),
+        "lr_scheduler_type": str(hyperparams["lr_scheduler_type"]),
+        "min_lr_ratio": float(hyperparams["min_lr_ratio"]),
+        "scheduler_num_cycles": float(hyperparams["scheduler_num_cycles"]),
+        "warmup_ratio": float(hyperparams["warmup_ratio"]),
+        "max_grad_norm": float(hyperparams["max_grad_norm"]),
+        "weight_decay": float(hyperparams["weight_decay"]),
         "train_on_inputs": bool(hyperparams["train_on_inputs"]),
         "seed": seed,
         "max_rows": max_rows,
     }
+
+
+def parse_target_modules(spec: str) -> str | list[str]:
+    """PEFT target modules from the pinned spec (all-linear or comma list)."""
+    return spec if spec == "all-linear" else [part.strip() for part in spec.split(",")]
+
+
+def scheduler_deviations(args: dict[str, Any]) -> list[str]:
+    """Pinned scheduler fields HF TrainingArguments cannot express."""
+    deviations = []
+    if args["scheduler_num_cycles"] != 0.5:
+        deviations.append(
+            f"scheduler_num_cycles={args['scheduler_num_cycles']} unsupported; HF cosine uses 0.5"
+        )
+    if args["min_lr_ratio"] != 0.0:
+        deviations.append(
+            f"min_lr_ratio={args['min_lr_ratio']} unsupported; HF cosine decays to 0"
+        )
+    return deviations
 
 
 def format_example(instruction: str, question: str, target: str) -> str:
@@ -146,7 +192,8 @@ if modal is not None:
         peft_config = LoraConfig(
             r=args["lora_r"],
             lora_alpha=args["lora_alpha"],
-            target_modules=job.get("target_modules") or DEFAULT_TARGET_MODULES,
+            lora_dropout=args["lora_dropout"],
+            target_modules=parse_target_modules(args["lora_trainable_modules"]),
             task_type="CAUSAL_LM",
         )
         training_args = TrainingArguments(
@@ -154,6 +201,10 @@ if modal is not None:
             learning_rate=args["learning_rate"],
             num_train_epochs=args["num_train_epochs"],
             per_device_train_batch_size=args["per_device_train_batch_size"],
+            lr_scheduler_type=args["lr_scheduler_type"],
+            warmup_ratio=args["warmup_ratio"],
+            weight_decay=args["weight_decay"],
+            max_grad_norm=args["max_grad_norm"],
             seed=args["seed"],
             report_to=["wandb"],
             run_name=job["wandb_run"],
@@ -176,11 +227,22 @@ if modal is not None:
         merged.save_pretrained(merged_dir)
         tokenizer.save_pretrained(merged_dir)
         merged.push_to_hub(job["hub_model_id"], private=job["private"])
+        from huggingface_hub import upload_folder
+
+        upload_folder(
+            folder_path=adapter_dir,
+            path_in_repo="adapter",
+            repo_id=job["hub_model_id"],
+        )
+        deviations = scheduler_deviations(args)
+        for deviation in deviations:
+            print(f"warning: recipe deviation: {deviation}")
         return {
             "hub_model_url": f"https://huggingface.co/{job['hub_model_id']}",
             "tokens_seen_approx": tokens_seen,
             "train_loss": float(stats.training_loss),
             "adapter_dir": adapter_dir,
+            "deviations": deviations,
         }
 
 
@@ -231,8 +293,10 @@ def main() -> None:
         sft = series["sft"]
         hyperparams = require_pinned_hyperparams(series["autoscientist"]["hyperparams"])
         seed = select_seed(list(sft["seeds"]), cfg.replicate)
-        trainer_args = map_trainer_args(hyperparams, seed, cfg.max_rows, cfg.epochs)
-        gpu = cfg.gpu or sft["gpu"]
+        trainer_args = map_trainer_args(
+            hyperparams, seed, cfg.max_rows, cfg.epochs, cfg.batch_size
+        )
+        gpu = sft["gpu"]  # pinned; the Modal decorator cannot take a runtime override
         timeout = sft["timeout"]
         from pipeline.modal_runner.budget import (
             check_budget,
