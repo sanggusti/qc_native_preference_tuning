@@ -43,8 +43,8 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | 2 | 250-item base evals per candidate base and language; Belebele id, jv, su probes | | | | |
 | 2 | floor rule on id and min, ceiling on en; pinned primary and contrast base with size and cost (issue #63) | | | | |
 | 2 | English-only finetuning probe per second-benchmark candidate; decision recorded as an amendment (issue #62) | | | | |
-| 3 | gsm8k test split translation and gate per tier 0 language | 1,319 rows x 4 | 1,319 x 8 incl. tier 2 (6 admitted, bjn/bug provisional) | sanggusti/math-qa-{lang}, docs/datasets.md | 2026-11-27 |
-| 3 | gsm8k train split translation and gate per tier 0 language | 1,000 rows x 4 | 1,000 x 8 incl. tier 2 (6 admitted, bjn/bug provisional) | sanggusti/math-qa-{lang}, docs/datasets.md | 2026-11-27 |
+| 3 | gsm8k test split translation and gate per tier 0 language | 1,319 rows x 4 | 1,319 x 8 incl. tier 2 (partial gate 4/9 rules, bjn/bug provisional); renamed to planner names + en split Nov 30 | sanggusti/gsm8k-{lang}, docs/datasets.md | 2026-11-27 |
+| 3 | gsm8k train split translation and gate per tier 0 language | 1,000 rows x 4 | 1,000 x 8 incl. tier 2 (partial gate 4/9 rules, bjn/bug provisional); renamed to planner names + en split Nov 30 | sanggusti/gsm8k-{lang}, docs/datasets.md | 2026-11-27 |
 | 3 | derived splits `-rt` (NLLB-200 back-translation), `-pro1`; human-verified subsets | | | | |
 | 3 | full-split base evals on the original and `-pro1` splits (the base and base_pro1 cells) | | | | |
 | 4 | tier 0 gsm8k finetunes (primary base) | 5 languages x 3 replicates = 15 | | | |
@@ -54,7 +54,7 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | 5 | tier 1 contrast-base finetunes and evals | 5 x 3 | | | |
 | 6 | Acehnese translation, gate, finetunes and evals if admitted and above floor | test 1,319, train 1,000; 3 + 3 finetunes | | | |
 | 6 | pooled finetunes and evals on gsm8k | 1 x 3 | | | |
-| 7 | second benchmark: translation, finetunes, evals | | medpool 1000+250 x 8 translated, gated (finetunes/evals pending) | sanggusti/medical-qa-{lang}, docs/datasets.md | 2026-11-28 |
+| 7 | second benchmark: translation, finetunes, evals | | medpool 1000+250 x 8 translated, partial gate (finetunes/evals pending); renamed to planner names + en split Nov 30 | sanggusti/medpool-{lang}, docs/datasets.md | 2026-11-28 |
 
 ## 4. Amendments
 
