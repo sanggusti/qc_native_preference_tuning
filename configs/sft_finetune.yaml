@@ -2,7 +2,7 @@
 # Same override schema as the AutoScientist stage; the planner prints:
 #   uv run python -m pipeline.training.sft_finetune series=... benchmark=... \
 #     base=... language=... replicate=... hub_model_id=...
-# Smoke: add max_rows=50 epochs=1 (small GPU still applies; see gpu override).
+# Smoke: add max_rows=50 epochs=1 (still on the pinned GPU; short by row count).
 # Refuses to run while series autoscientist.hyperparams is null (pinned Phase 4).
 
 defaults:
@@ -18,6 +18,6 @@ condition: null        # for wandb tags only
 max_tier: 1            # sft_check lives at tier 1; the bought tier must cover it
 max_rows: null         # cap train rows for smoke runs (50)
 epochs: null           # override pinned n_epochs for smoke runs (1)
-gpu: null              # override series sft.gpu when set
+batch_size: null       # explicit per-device batch when pinned batch_size is "max"
 private: false
 output_dir: data/sft

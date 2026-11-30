@@ -6,9 +6,11 @@ from pipeline.training.sft_finetune import (
     check_backend_slug,
     format_example,
     map_trainer_args,
+    parse_target_modules,
     require_pinned_hyperparams,
     resolve_train_repo,
     run_name_for,
+    scheduler_deviations,
     select_seed,
 )
 
@@ -19,8 +21,16 @@ def _hyperparams():
         "n_epochs": 3,
         "lora_r": 8,
         "lora_alpha": 16,
+        "lora_dropout": 0.05,
+        "lora_trainable_modules": "q_proj,v_proj",
         "batch_size": 4,
         "train_on_inputs": True,
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.0,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.03,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.01,
     }
 
 
@@ -51,6 +61,14 @@ def test_map_trainer_args_copies_fields_and_applies_overrides():
         "per_device_train_batch_size": 4,
         "lora_r": 8,
         "lora_alpha": 16,
+        "lora_dropout": 0.05,
+        "lora_trainable_modules": "q_proj,v_proj",
+        "lr_scheduler_type": "cosine",
+        "min_lr_ratio": 0.0,
+        "scheduler_num_cycles": 0.5,
+        "warmup_ratio": 0.03,
+        "max_grad_norm": 1.0,
+        "weight_decay": 0.01,
         "train_on_inputs": True,
         "seed": 22,
         "max_rows": None,
@@ -59,6 +77,29 @@ def test_map_trainer_args_copies_fields_and_applies_overrides():
     assert smoke["num_train_epochs"] == 1.0
     assert smoke["max_rows"] == 50
     assert smoke["seed"] == 11
+
+
+def test_map_trainer_args_max_batch_needs_override():
+    fields = _hyperparams()
+    fields["batch_size"] = "max"
+    with pytest.raises(ValueError, match="set batch_size explicitly"):
+        map_trainer_args(fields, 22)
+    args = map_trainer_args(fields, 22, batch_size_override=4)
+    assert args["per_device_train_batch_size"] == 4
+
+
+def test_parse_target_modules_all_linear_or_list():
+    assert parse_target_modules("all-linear") == "all-linear"
+    assert parse_target_modules("q_proj,v_proj") == ["q_proj", "v_proj"]
+
+
+def test_scheduler_deviations_only_on_unsupported_values():
+    assert scheduler_deviations(map_trainer_args(_hyperparams(), 22)) == []
+    fields = _hyperparams()
+    fields["scheduler_num_cycles"] = 1.0
+    fields["min_lr_ratio"] = 0.1
+    deviations = scheduler_deviations(map_trainer_args(fields, 22))
+    assert len(deviations) == 2
 
 
 def test_format_example_joins_instruction_question_target():
