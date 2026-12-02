@@ -27,4 +27,4 @@ When skill content isn't enough, these endpoints serve markdown directly:
 - Modal: `https://modal.com/llms.txt`
 - wandb: `https://docs.wandb.ai/llms.txt`
 
-Verify Adaption SDK behavior against the installed package (`.venv/lib/python3.10/site-packages/adaption/`) since the SDK evolves quickly.
+Verify Adaption SDK behavior against the installed package (`.venv/lib/python3.12/site-packages/adaption/`) since the SDK evolves quickly.

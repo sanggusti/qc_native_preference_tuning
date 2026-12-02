@@ -132,7 +132,7 @@ The study is a good applied and resource topic and a weak topic for the question
 | Equivalence verdicts (TOST, 3 points) on every primary contrast; the bound is a series constant | methodology 2, 10.3, 10.5; series file `analysis` |
 | Primary family is Delta_en plus Delta_id, Holm per benchmark | methodology 10.3 |
 | Tiers compose over condition, benchmark and language through the series `tiers` block; indonesian_anchor to tier 0, ace to tier 2, medqa to tier 3 | series file; `src/utils/registry.py`; `pipeline/plan.py` |
-| Training backend as a condition key; the `sft` backend with fixed seeds, the `-sft` model slug, the `sft_check` condition in tier 1 | series file; registry; planner; `configs/training/sft.yaml`; methodology 7 |
+| Training backend as a condition key; the `sft` backend with fixed seeds, the `-sft` model slug, the `sft_check` condition in tier 1 | series file; registry; planner; `configs/sft_finetune.yaml`; methodology 7 |
 | Floor rule on id and min with size as the lever; ceiling on en | methodology 4.1; series file `analysis.floor` and `analysis.ceiling` |
 | Phases reordered: gsm8k tier 0 first (H1, H2), then the platform and contrast-base checks, then Acehnese and pooling, then the second benchmark | methodology 11; research.md 7; experiments.md |
 | Second-benchmark criteria and candidates | benchmarks.md 4 |

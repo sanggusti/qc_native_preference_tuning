@@ -51,7 +51,7 @@ Stated with the observation that would count against each in the methodology (se
 | Evaluation | one parameterized Inspect task, numeric match or option letter, temperature 0, generous token cap, output-language fidelity and token counts logged |
 | Conditions | tier 0: base, native, english_anchor, indonesian_anchor, regression, round_trip, and the base and native cells on the digit re-instantiated split; tier 1: sft_check and the native and english_anchor cells on a contrast base model; tier 2: ace and pooled; tier 3: the second benchmark |
 | Analysis | paired item bootstrap and a mixed-effects logistic model with item, item-by-language and run random effects; Holm on the primary family (Delta_en and Delta_id) with equivalence verdicts; identification analyses for the base-model factor and item-level covariates |
-| Size | tier 0 is 15 finetunes and 85 evaluation runs; the full series is 66 and 261 |
+| Size | tier 0 is 15 finetunes and 85 evaluation runs; the full series is 93 and 405 (this line read 66 and 261 before the ban/bjn/bug amendment of 2026-11-22; current counts always in `docs/experiments.md` section 2) |
 
 ## 5. Contributions
 

@@ -30,5 +30,8 @@ Research project on the language of finetuning data for Indonesian and its regio
 | `pipeline/plan.py` | expands a series into datasets, finetunes, evals and commands |
 | `src/utils/registry.py` | registry loader and matrix expansion |
 | `src/evals/tasks/translated_benchmark.py` | the parameterized Inspect task for every translated benchmark |
+| `pipeline/datagenerator/translate_benchmark.py` | registry-driven translation stage (Adaption + Hub push) |
+| `pipeline/datagenerator/gate.py` | translation quality gate |
+| `pipeline/training/autoscientist_finetune.py`, `sft_finetune.py` | managed and transparent finetuning backends, gated by `pipeline/preflight.py` |
 | `pipeline/datagenerator/evals_translate/mgsm_convert.py` | legacy Adaption translation reference, fixed for SDK 0.10.0 |
 | [multilingual_tasks.md](multilingual_tasks.md) | earlier benchmark survey, kept for reference |

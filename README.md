@@ -18,14 +18,14 @@ Inspect AI (evaluation & tracing)
 Results across benchmarks × languages
 ```
 
-**Benchmarks:** gsm8k (math) first; the second benchmark is decided in Phase 2 against stated criteria (medqa is the placeholder); arc, mmlu and humaneval registered for a later series (see [docs/benchmarks.md](docs/benchmarks.md))  
+**Benchmarks:** gsm8k (math) first; medpool (medqa + medmcqa pool) is the second benchmark by maintainer decision 2026-11-27 ([amendment](docs/experiments.md), issue #62); arc, mmlu and humaneval registered for a later series (see [docs/benchmarks.md](docs/benchmarks.md))  
 **Languages:** English (en, reference), Indonesian (id), Javanese (jv), Sundanese (su), Minangkabau (min) in tier 0; Acehnese (ace), Balinese (ban), Banjarese (bjn) and Buginese (bug) after the gate and the floor rule; more through one registry file each
 
 ## Quick Start
 
 ```bash
-# Install (uv manages the venv; extras as needed)
-uv sync
+# Install (uv manages the venv; Python pinned to 3.12 via .python-version
+# because Hydra 1.3 argparse crashes on 3.14 and Modal builds support <=3.13)
 uv sync --extra training --extra modal --extra dev
 
 # Tests (live-API tests skip when keys are missing) and lint
@@ -70,21 +70,24 @@ qc_native_preference_tuning/
 │   ├── language/              # language registry, one file per language
 │   ├── benchmark/             # benchmark registry, one file per standard task
 │   ├── series/                # experiment series with pinned constants
-│   ├── plan.yaml              # primary config for pipeline.plan
-│   ├── *_benchmark.yaml, *_finetune.yaml, *_sweep.yaml, *_kit.yaml  # stage entry configs
-│   └── datagenerator/, evals/, training/   # stage-level templates
+│   ├── *.yaml                 # per-run stage schemas at root: plan, translate_benchmark,
+│   │                          # autoscientist_finetune, sft_finetune, derive_split,
+│   │                          # eval_sweep, calibrate_flores, review_kit, modal_rates
+│   └── datagenerator/, evals/, covariates/, modal_runner/  # stage-level templates
 ├── pipeline/                  # End-to-end pipeline runners
 │   ├── plan.py                # expands a series into its matrix and commands
-│   ├── covariates/            # Phase 0 covariate scripts
-│   ├── datagenerator/         # translation, gate, derived splits, review kit
+│   ├── preflight.py           # tier/floor/name gate enforced by training stages
+│   ├── covariates/            # Phase 0 covariate scripts (fertility, bits/byte, similarity)
+│   ├── datagenerator/         # translation, gate, derived splits, pooling, review kit
 │   ├── evals/                 # eval sweep runners (serve + run cells)
 │   ├── training/              # finetuning stages (AutoScientist, transparent LoRA on Modal)
-│   └── modal_runner/          # Modal cloud launcher (NLLB, inference)
+│   └── modal_runner/          # Modal cloud launcher (NLLB, inference, budget)
 ├── src/                       # Core library
 │   ├── analysis/              # logs, inference, equivalence, report
 │   ├── evals/tasks/           # Inspect tasks (translated_benchmark, multilingual_qa)
+│   ├── prompts/               # judge and task prompt templates
 │   ├── models/                # Model loading utilities
-│   └── utils/                 # registry loader, data helpers
+│   └── utils/                 # registry loader, tracking, data helpers
 ├── tests/                     # Pytest test suite (no-network tests plus live smoke tests)
 └── docs/                      # proposal, methodology, reproducibility, literature, diagrams
 ```
@@ -99,15 +102,17 @@ qc_native_preference_tuning/
 
 ## Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `ADAPTION_API_KEY` | Adaption API key for dataset operations |
-| `HF_TOKEN` | HuggingFace Hub for datasets and models |
-| `WANDB_API_KEY` | Experiment tracking |
-| `OPENAI_API_KEY` | OpenAI API key (for judge model / baseline) |
-| `ANTHROPIC_API_KEY` | Anthropic API key (optional, for Claude baseline) |
+Status verified 2026-12-02; see AGENTS.md for the full environment notes.
 
-Modal jobs read cloud secrets named `huggingface` and `wandb`, not the local `.env`. Paid compute is Modal plus Adaption only.
+| Variable | Description | Status |
+|----------|-------------|--------|
+| `ADAPTION_API_KEY` | Adaption API key for dataset operations | set, working |
+| `HF_TOKEN` | HuggingFace Hub for datasets and models | set, working (`sanggusti`) |
+| `WANDB_API_KEY` | Experiment tracking | set, working (`gustiwinata`) |
+| `OPENAI_API_KEY` | OpenAI API key (for judge model / baseline) | missing, add before judged evals |
+| `ANTHROPIC_API_KEY` | Anthropic API key (optional, for Claude baseline) | missing |
+
+Modal authenticates via `~/.modal.toml` (`modal setup` once; profile `sanggusti` on this machine), and Modal jobs read cloud secrets named `huggingface` and `wandb`, not the local `.env`. The `MODAL_KEY`/`MODAL_SECRET` entries in `.env` are not read by any project code. Paid compute is Modal plus Adaption only.
 
 ## References
 

@@ -28,7 +28,7 @@ fully admitted yet; bjn/bug are provisional and bug fails chrf_floor outright.
 | gsm8k test (1319) | 9/9 incl. en (partial gate) | 11,871 | done |
 | medpool train (1000) | 9/9 incl. en (partial gate) | 9,000 | done |
 | medpool test (250) | 9/9 incl. en (partial gate) | 2,250 | done |
-| medqa | parked (tier 3, issue #62) | 0 | not started |
+| medqa | superseded by the medpool decision (tier 3, issue #62) | 0 | not translated; registry entry kept |
 | NLLB second-opinion set | pending Modal work | 0 | not started |
 
 ## FLORES-200 calibration (complete)
@@ -166,4 +166,4 @@ Adaption dashboard (1687 at start).
   `gsm8k-{lang}-{split}-rows{N}.jsonl` instead.
 - Row regen covers genuine defects; NLLB fallback and exclusion rungs need the
   Modal NLLB set first.
-- medqa translation awaits the issue #62 second-benchmark decision.
+- medqa translation is superseded: issue #62 decided medpool (see the medpool section above).
