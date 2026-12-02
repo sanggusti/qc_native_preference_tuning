@@ -93,6 +93,7 @@ if modal is not None:
         max_containers=1,
         secrets=[modal.Secret.from_name("huggingface")],
     )
+    @modal.concurrent(max_inputs=100)
     class VLLMServer:
         """One OpenAI-compatible endpoint per checkpoint (deploy per model)."""
 
