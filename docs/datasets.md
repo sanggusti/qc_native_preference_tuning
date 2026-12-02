@@ -108,6 +108,11 @@ All 16 per-split reports plus the probe report: [gsm8k-gate-reports](https://hug
 (mirror of `data/gate/`). Step-0 admission verdicts (chrf_floor, leakage):
 `admission-step0.json` in the same repo.
 
+Per-item quality columns are not on the published rows; they join by
+`source_id` (equal to the published row `id`) from the gate sidecar.
+Contract, sidecar naming and column list: the gate-join contract in
+`docs/reproducibility.md` section 6.
+
 Raw AutoScientist train pairs (8 Adaption datasets) are not pushed separately:
 they derive from each train split in one line via `training_pair()`.
 
