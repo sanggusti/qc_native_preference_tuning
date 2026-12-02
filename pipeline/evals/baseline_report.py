@@ -157,6 +157,10 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         target_codes={
             lang: load_entry("language", lang)["flores_code"] for lang in language_order
         },
+        language_tiers={
+            lang: int((series.get("tiers", {}).get("languages", {}) or {}).get(lang, 0))
+            for lang in language_order
+        },
         n_draws=args.draws, seed=args.seed,
     )
     if args.with_mgsm and ("gsm8k", "en") in cells:
