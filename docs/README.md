@@ -17,7 +17,7 @@ Research project on the language of finetuning data for Indonesian and its regio
 
 ## Diagrams
 
-`diagrams/` holds editable draw.io sources with SVG and PNG renders: `pipeline_flow` (configs to analysis), `language_medium_design` (the S01 matrix and estimands), `confound_structure` (what stands between the language and the measured accuracy). `make_diagrams.py` regenerates the sources from Python specs and `render.py` renders them with the draw.io viewer in headless Chromium. The older `experiment_design`, `evals_datagenerator` and `rlhf` diagrams describe the pre-revival plan.
+`diagrams/` holds editable draw.io sources with SVG and PNG renders: `pipeline_flow` (configs to analysis), `language_medium_design` (the S01 matrix and estimands), `confound_structure` (what stands between the language and the measured accuracy), `serving_flow` (serving, sweeping, and analysis as built). `make_diagrams.py` regenerates the sources from Python specs and `render.py` renders them with the draw.io viewer in headless Chromium (needs `pip install playwright`, `playwright install chromium`, and system deps via `playwright install-deps`). The older `experiment_design`, `evals_datagenerator` and `rlhf` diagrams describe the pre-revival plan.
 
 ## Key files
 
