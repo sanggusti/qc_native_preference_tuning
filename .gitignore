@@ -229,3 +229,4 @@ docs/diagrams/viewer-static.min.js
 
 # wandb local runs
 wandb/
+.agents/
