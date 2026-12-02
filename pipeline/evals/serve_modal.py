@@ -8,7 +8,13 @@ vLLM pattern and is exercised at deploy time, not in unit tests.
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+def _project_root_for(module_file: str | Path) -> Path:
+    """Repo root for local imports; the mount dir when Modal flattens the file."""
+    resolved = Path(module_file).resolve()
+    return resolved.parents[2] if len(resolved.parents) > 2 else resolved.parent
+
+
+PROJECT_ROOT = _project_root_for(__file__)
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 

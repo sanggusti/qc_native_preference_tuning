@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 from pipeline.evals.run_cells import (
@@ -20,7 +21,11 @@ from pipeline.evals.run_cells import (
     should_abort_checkpoint,
     smoke_gate,
 )
-from pipeline.evals.serve_modal import build_vllm_command, resolve_endpoint
+from pipeline.evals.serve_modal import (
+    _project_root_for,
+    build_vllm_command,
+    resolve_endpoint,
+)
 from pipeline.plan import eval_argv
 from src.evals.tasks.translated_benchmark import record_to_sample, translated_benchmark
 from src.utils.registry import load_series
@@ -114,6 +119,14 @@ def test_build_vllm_command_shape():
     cmd = build_vllm_command("org/model", 8000)
     assert cmd[:4] == ["vllm", "serve", "org/model", "--host"]
     assert "--trust-remote-code" in cmd
+
+
+def test_project_root_for_handles_flat_modal_mount(tmp_path):
+    nested = tmp_path / "a" / "b" / "c.py"
+    nested.parent.mkdir(parents=True)
+    nested.write_text("x", encoding="utf-8")
+    assert _project_root_for(nested) == tmp_path
+    assert _project_root_for(Path("/root/serve_modal.py")) == Path("/root")
 
 
 def test_export_cell_results_from_fake_log(monkeypatch):
