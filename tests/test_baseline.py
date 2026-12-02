@@ -138,6 +138,15 @@ def test_fidelity_shares_sum_to_one():
     assert shares.get("id", 0.0) > 0
 
 
+def test_flores_table_medians_and_verdicts():
+    rows = {r["language"]: r for r in base.flores_table(
+        {"jv": [50.0, 52.0, 48.0], "bug": [20.0, 25.0, 22.0]},
+        {"jv": [30.0, 32.0, 28.0], "bug": [40.0, 42.0, 38.0]})}
+    assert rows["jv"]["adapt_median"] == 50.0
+    assert rows["jv"]["floor"] == "pass" and rows["jv"]["leakage"] == "pass"
+    assert rows["bug"]["floor"] == "fail" and rows["bug"]["leakage"] == "fail"
+
+
 def test_grouped_fidelity_collapses_to_target_pivot_other():
     grouped = base.grouped_fidelity(
         {"jav_Latn": 0.1, "ind_Latn": 0.8, "eng_Latn": 0.1}, "jav_Latn")

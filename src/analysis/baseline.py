@@ -313,6 +313,36 @@ def mgsm_check(
             "n_full": float(len(values)), "n_subset": float(len(part))}
 
 
+def flores_table(
+    adapt_by_lang: dict[str, list[float]],
+    ind_by_lang: dict[str, list[float]],
+    floor: float = 30.0,
+) -> list[dict[str, Any]]:
+    """Per-language chrF medians/means vs FLORES refs plus floor verdicts.
+
+    Scores are per-item chrF++ (0-100) of the calibration translations
+    against the target-language ref (adapt) and the Indonesian ref (ind).
+    """
+    import statistics
+
+    rows = []
+    for lang in sorted(adapt_by_lang):
+        adapt = adapt_by_lang[lang]
+        ind = ind_by_lang.get(lang, [])
+        mean = statistics.fmean(adapt) if adapt else 0.0
+        ind_mean = statistics.fmean(ind) if ind else 0.0
+        rows.append({
+            "language": lang, "n": len(adapt),
+            "adapt_median": round(statistics.median(adapt), 2) if adapt else 0.0,
+            "adapt_mean": round(mean, 2),
+            "ind_median": round(statistics.median(ind), 2) if ind else 0.0,
+            # Verdicts follow the gate's mean-based rule exactly (admission-step0).
+            "floor": "pass" if mean >= floor else "fail",
+            "leakage": "pass" if mean > ind_mean else "fail",
+        })
+    return rows
+
+
 def provenance(log_files: list[str | Path]) -> dict[str, Any]:
     """Provenance record: commit plus sha256 of every source log."""
     try:
