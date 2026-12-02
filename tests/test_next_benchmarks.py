@@ -111,7 +111,7 @@ def test_code_exec_verify_scorer_constructs():
 
 def test_extended_series_expands_new_benchmarks():
     series = load_series("s01_extended")
-    assert series["benchmarks"] == ["gsm8k", "medqa", "arc", "mmlu", "humaneval"]
+    assert series["benchmarks"] == ["gsm8k", "medpool", "arc", "mmlu", "humaneval"]
     cells = expand_matrix(series)
     by_benchmark = {benchmark for benchmark in (cell["benchmark"] for cell in cells)}
     assert {"arc", "mmlu", "humaneval"} <= by_benchmark
