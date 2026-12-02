@@ -10,7 +10,8 @@ defaults:
   - _self_
 
 split: both            # train | test | both
-max_rows: null         # cap per split for smoke runs
+max_rows: null         # cap per split for smoke runs; capped runs write -rows{N} files
+overwrite: false       # full splits refuse to overwrite existing files unless true
 dataset_id: null       # resume: reuse an uploaded dataset instead of uploading again
 push_to_hub: null      # HF dataset id, e.g. sanggusti/gsm8k-jv; null = local only
 private: false

@@ -549,6 +549,29 @@ def write_upload_file(rows: list[dict[str, str]]) -> str:
         return handle.name
 
 
+def split_output_path(
+    output_dir: str | Path,
+    bench_name: str,
+    lang_code: str,
+    split: str,
+    max_rows: int | None,
+    suffix: str = ".jsonl",
+) -> Path:
+    """Local output path; capped probes get a -rows{N} suffix (issue #108)."""
+    name = f"{bench_name}-{lang_code}-{split}"
+    if max_rows is not None:
+        name += f"-rows{max_rows}"
+    return Path(output_dir) / f"{name}{suffix}"
+
+
+def require_no_clobber(path: Path, overwrite: bool) -> None:
+    """Refuse to overwrite an existing full-split file without overwrite=true."""
+    if path.exists() and not overwrite:
+        raise FileExistsError(
+            f"refusing to overwrite {path}; rerun with overwrite=true to replace it"
+        )
+
+
 def download_rows(client: Any, dataset_id: str) -> list[dict[str, Any]]:
     """Download a run as JSONL rows via the binary body (SDK 0.10.0)."""
     with tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False) as handle:
@@ -605,6 +628,13 @@ def main() -> None:
         bench_name = entry["name"]
         lang_code = language["code"]
         splits = ["train", "test"] if cfg.split == "both" else [cfg.split]
+        if cfg.max_rows is None:
+            # Fail fast before any paid call: full splits must not clobber.
+            for split in splits:
+                require_no_clobber(
+                    split_output_path(cfg.output_dir, bench_name, lang_code, split, None),
+                    bool(cfg.overwrite),
+                )
         blueprint = build_blueprint(entry, language)
         print(f"Blueprint sha {blueprint_hash(blueprint)} for {bench_name}/{lang_code}")
         from dotenv import load_dotenv
@@ -686,7 +716,9 @@ def main() -> None:
                 # later crash would otherwise strand the superseded column.
                 snapshot_dir = Path(cfg.output_dir) / "_snapshots"
                 snapshot_dir.mkdir(parents=True, exist_ok=True)
-                snapshot_path = snapshot_dir / f"{bench_name}-{lang_code}-{split}.json"
+                snapshot_path = split_output_path(
+                    snapshot_dir, bench_name, lang_code, split, cfg.max_rows, ".json"
+                )
                 snapshot_path.write_text(
                     json.dumps(
                         {"dataset_id": dataset_id, "columns": translated_columns},
@@ -806,7 +838,9 @@ def main() -> None:
                 # a completed one.
                 out_dir = Path(cfg.output_dir)
                 out_dir.mkdir(parents=True, exist_ok=True)
-                split_path = out_dir / f"{bench_name}-{lang_code}-{split}.jsonl"
+                split_path = split_output_path(
+                    out_dir, bench_name, lang_code, split, cfg.max_rows
+                )
                 with open(split_path, "w", encoding="utf-8") as handle:
                     for row in canonical:
                         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
