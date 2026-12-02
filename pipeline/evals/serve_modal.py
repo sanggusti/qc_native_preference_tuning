@@ -8,6 +8,7 @@ vLLM pattern and is exercised at deploy time, not in unit tests.
 import sys
 from pathlib import Path
 
+
 def _project_root_for(module_file: str | Path) -> Path:
     """Repo root for local imports; the mount dir when Modal flattens the file."""
     resolved = Path(module_file).resolve()
