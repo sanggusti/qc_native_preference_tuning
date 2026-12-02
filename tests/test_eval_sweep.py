@@ -229,10 +229,10 @@ def test_tunnel_url_resolves_deployed_app():
     from pipeline.evals.serve_modal import tunnel_url
 
     try:
-        url = tunnel_url("google/gemma-3-4b-it")
+        url = tunnel_url()
     except modal.exception.NotFoundError:
         pytest.skip("eval app not deployed")
     except modal.exception.AuthError:
         pytest.skip("Modal credentials absent")
     assert url.startswith("https://")
-    assert "model_id=google%2Fgemma-3-4b-it" in url
+    assert "?" not in url

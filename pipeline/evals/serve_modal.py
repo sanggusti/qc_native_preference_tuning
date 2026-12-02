@@ -5,6 +5,7 @@ dependency; the app definition below them follows the standard Modal
 vLLM pattern and is exercised at deploy time, not in unit tests.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -65,6 +66,11 @@ def resolve_endpoint(
 
 
 if modal is not None:
+    # One server per checkpoint: the model id is baked into the image env at
+    # deploy time (QC_SERVE_MODEL_ID locally), so the endpoint URL needs no
+    # parameters. Query-bound class parameters were tried first and dropped:
+    # OpenAI-compatible clients concatenate base_url + path, which corrupts
+    # a ?model_id= query into the model name (seen live).
     app = modal.App(name="qc-native-preference-eval")
     # CUDA devel base (nvcc present: 0.33.0's JIT fails without it) with a
     # cleared entrypoint (vllm-openai's ENTRYPOINT swallows Modal's runtime;
@@ -73,6 +79,7 @@ if modal is not None:
         modal.Image.from_registry("nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.12")
         .entrypoint([])
         .uv_pip_install("vllm==0.33.0", "huggingface_hub")
+        .env({"SERVE_MODEL_ID": os.environ.get("QC_SERVE_MODEL_ID", "google/gemma-3-4b-it")})
     )
 
     @app.cls(
@@ -84,23 +91,15 @@ if modal is not None:
     class VLLMServer:
         """One OpenAI-compatible endpoint per checkpoint (deploy per model)."""
 
-        model_id: str = modal.parameter()
-
         @modal.web_server(port=SERVER_PORT, startup_timeout=1800)
         def serve(self) -> None:
             import subprocess
 
-            subprocess.Popen(build_vllm_command(self.model_id, SERVER_PORT))
+            subprocess.Popen(
+                build_vllm_command(os.environ["SERVE_MODEL_ID"], SERVER_PORT)
+            )
 
-    def tunnel_url(model_id: str, app_name: str = "qc-native-preference-eval") -> str:
-        """Look up the deployed tunnel URL for a checkpoint's server.
-
-        Modal binds class parameters of web endpoints from the query
-        string, so the model id rides as ?model_id= (verified live:
-        the bare URL answers "Missing required parameter: model_id").
-        """
-        import urllib.parse
-
+    def tunnel_url(app_name: str = "qc-native-preference-eval") -> str:
+        """Look up the deployed tunnel URL for the checkpoint's server."""
         cls = modal.Cls.from_name(app_name, "VLLMServer")
-        base = str(cls(model_id=model_id).serve.get_web_url())
-        return f"{base}?model_id={urllib.parse.quote(model_id, safe='')}"
+        return str(cls.serve.get_web_url())
