@@ -23,8 +23,10 @@ from pipeline.datagenerator.translate_benchmark import (
     probe_language_expansion,
     regen_blueprint,
     require_ids,
+    require_no_clobber,
     select_train_indices,
     source_id_for,
+    split_output_path,
     training_pair,
     translated_completion,
     translator_version,
@@ -298,3 +300,21 @@ def test_latest_run_guard():
         check_run_is_latest(client, "d1", "run-old")
     with pytest.raises(RuntimeError, match="not the latest run"):
         check_run_is_latest(client, "missing", "run-old")
+
+
+def test_split_output_path_suffixes_capped_probes(tmp_path):
+    full = split_output_path(tmp_path, "gsm8k", "jv", "test", None)
+    assert full == tmp_path / "gsm8k-jv-test.jsonl"
+    probe = split_output_path(tmp_path, "gsm8k", "jv", "test", 20)
+    assert probe == tmp_path / "gsm8k-jv-test-rows20.jsonl"
+    snapshot = split_output_path(tmp_path, "gsm8k", "jv", "train", 20, ".json")
+    assert snapshot == tmp_path / "gsm8k-jv-train-rows20.json"
+
+
+def test_require_no_clobber_refuses_existing_file(tmp_path):
+    target = tmp_path / "gsm8k-jv-test.jsonl"
+    require_no_clobber(target, False)
+    target.write_text("full split")
+    with pytest.raises(FileExistsError, match="overwrite=true"):
+        require_no_clobber(target, False)
+    require_no_clobber(target, True)
