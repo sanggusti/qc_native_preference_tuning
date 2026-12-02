@@ -20,6 +20,7 @@ from pipeline.evals.run_cells import (
     run_name_for,
     should_abort_checkpoint,
     smoke_gate,
+    smoke_samples,
 )
 from pipeline.evals.serve_modal import (
     _project_root_for,
@@ -144,8 +145,8 @@ def test_export_cell_results_from_fake_log(monkeypatch):
         )
 
     fake_log = SimpleNamespace(samples=[
-        fake_sample(1, "reasoning here\nANSWER: 7", "s-1"),
-        fake_sample(0, "no answer", "s-2"),
+        fake_sample("C", "reasoning here\nANSWER: 7", "s-1"),
+        fake_sample("I", "no answer", "s-2"),
     ])
     import inspect_ai.log
 
@@ -158,6 +159,26 @@ def test_export_cell_results_from_fake_log(monkeypatch):
     assert result["samples"][0]["source_id"] == "s-1"
     assert result["samples"][0]["lid_label"] == "jav_Latn"
     assert result["samples"][0]["cap_hit_approx"] is False
+
+
+def test_smoke_samples_normalizes_letter_scores(monkeypatch):
+    fake_log = SimpleNamespace(samples=[
+        SimpleNamespace(
+            scores={"match": SimpleNamespace(value="C")},
+            output=SimpleNamespace(completion="ok\nANSWER: 1"),
+        ),
+        SimpleNamespace(
+            scores={"match": SimpleNamespace(value="I")},
+            output=SimpleNamespace(completion="wrong"),
+        ),
+    ])
+    import inspect_ai.log
+
+    monkeypatch.setattr(inspect_ai.log, "read_eval_log", lambda path: fake_log)
+    rows = smoke_samples("fake.json")
+    assert [row["score"] for row in rows] == [1.0, 0.0]
+    passes, diag = smoke_gate(rows, "numeric_match")
+    assert passes and diag["accuracy"] == 0.5
 
 
 def test_run_name_from_cell_fields():

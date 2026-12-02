@@ -20,6 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from pipeline.plan import eval_argv  # noqa: E402
+from src.analysis.logs import to_correct  # noqa: E402
 
 ANSWER_LINE = re.compile(r"^answer\s*:", re.IGNORECASE | re.MULTILINE)
 
@@ -135,7 +136,12 @@ def export_cell_results(
             sample["lid_label"] = label
     accuracy: dict[str, float] = {}
     for name in {key for sample in samples for key in sample["scores"]}:
-        values = [float(sample["scores"][name]) for sample in samples if name in sample["scores"]]
+        values = [
+            normalized
+            for sample in samples
+            if name in sample["scores"]
+            and (normalized := to_correct(sample["scores"][name])) is not None
+        ]
         accuracy[name] = statistics.fmean(values) if values else 0.0
     return {"n": len(samples), "accuracy": accuracy, "samples": samples}
 
@@ -258,12 +264,9 @@ def smoke_samples(log_path: str) -> list[dict[str, Any]]:
     for sample in log.samples or []:
         scores = list((sample.scores or {}).values())
         value = scores[0].value if scores else 0
-        try:
-            score = float(value)
-        except (TypeError, ValueError):
-            score = 0.0
+        normalized = to_correct(value)
         out.append({
-            "score": score,
+            "score": normalized if normalized is not None else 0.0,
             "completion": sample.output.completion if sample.output else "",
         })
     return out
