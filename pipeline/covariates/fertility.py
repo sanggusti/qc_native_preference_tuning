@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from hydra import main as hydra_main
-from omegaconf import DictConfig
+from omegaconf import DictConfig, OmegaConf
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
@@ -88,7 +88,10 @@ def main(cfg: DictConfig) -> None:
     series = load_series(cfg.series)
     codes = list(cfg.languages) if cfg.languages else list(series["languages"])
     tokenizers = {role: _load_tokenizer(model) for role, model in series["base_models"].items()}
-    results: dict[str, Any] = {"series": cfg.series, "tokenizers": series["base_models"]}
+    results: dict[str, Any] = {
+        "series": cfg.series,
+        "tokenizers": OmegaConf.to_container(series["base_models"], resolve=True),
+    }
     for code in codes:
         entry = load_entry("language", code)
         texts = _flores_texts(cfg, entry["flores_code"])
