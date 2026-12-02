@@ -88,6 +88,9 @@ if modal is not None:
         image=vllm_image,
         gpu=GPU,
         timeout=TIMEOUT_SECONDS,
+        # Hard cap: concurrent requests at a cold endpoint otherwise scale
+        # GPU containers toward the workspace limit instead of queueing (#137).
+        max_containers=1,
         secrets=[modal.Secret.from_name("huggingface")],
     )
     class VLLMServer:
