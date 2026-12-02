@@ -49,5 +49,5 @@ translate:
     Preserve factual content and proper nouns. Do not reveal or change the correct answer.
   prompt_template_key: multiple_choice_instruction
   variants:
-    rt: back-translation of the {language} test split into English
+    rt: back-translation of the {language} test split into English by NLLB-200
     nllb: NLLB-200 translation of the test split, second opinion on translation quality

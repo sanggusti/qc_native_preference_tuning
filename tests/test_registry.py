@@ -38,6 +38,18 @@ def test_every_benchmark_entry_is_valid():
             assert cfg.train_source.min_rows >= 1000
 
 
+def test_rt_variant_is_nllb_back_translation():
+    # methodology 5.5: -rt is an NLLB-200 back-translation (the bound); a
+    # same-translator round trip understates forward loss and is not the bound.
+    for name in list_entries("benchmark"):
+        cfg = load_entry("benchmark", name)
+        rt = cfg.translate.get("variants", {}).get("rt", "")
+        if "not applicable" in rt:  # humaneval: code is language-agnostic
+            continue
+        assert "NLLB" in rt, f"{name}: rt variant must name NLLB-200"
+        assert "same translator" not in rt, f"{name}: rt must not be same-translator"
+
+
 def test_missing_entry_raises():
     with pytest.raises(FileNotFoundError):
         load_entry("language", "zz")
