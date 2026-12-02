@@ -94,7 +94,12 @@ def test_tier0_matrix_matches_the_design():
 def test_tiers_compose_over_condition_benchmark_and_language():
     series = load_series("s01_language_medium")
     cells = expand_matrix(series)
-    assert all(c["tier"] >= 3 for c in cells if c["benchmark"] == "medqa")
+    assert any(c["benchmark"] == "medpool" for c in cells)
+    assert all(c["tier"] >= 3 for c in cells if c["benchmark"] == "medpool")
+    extended = expand_matrix(load_series("s01_extended"))
+    parked_benchmarks = {"medpool", "arc", "mmlu", "humaneval"}
+    assert parked_benchmarks <= {c["benchmark"] for c in extended}
+    assert all(c["tier"] >= 3 for c in extended if c["benchmark"] in parked_benchmarks)
     parked = {"ace", "ban", "bjn", "bug"}
     assert all(
         c["tier"] >= 2
