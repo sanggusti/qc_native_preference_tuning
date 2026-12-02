@@ -116,11 +116,12 @@ def dot_interval_plot(
         ax.axvline(value, linestyle="--", linewidth=1, label=f"{name} {value:g}")
     ax.set_yticks(positions)
     ax.set_yticklabels(labels)
+    ax.invert_yaxis()
     ax.set_xlabel("accuracy")
     ax.set_xlim(0, 1)
     ax.set_title(title)
     if reference_lines:
-        ax.legend(loc="lower right", fontsize=8)
+        ax.legend(loc="lower left", fontsize=8)
     return _save(path)
 
 
@@ -185,6 +186,28 @@ def fidelity_shares(samples: list[dict[str, Any]]) -> dict[str, float]:
     return {label: labels.count(label) / len(labels) for label in sorted(set(labels))} if labels else {}
 
 
+def grouped_fidelity(
+    shares: dict[str, float], target_code: str, pivot_code: str = "ind_Latn"
+) -> dict[str, float]:
+    """Collapse labels to target / Indonesian-pivot / other shares.
+
+    Whole-item top-1 GlotLID undercounts mixed text (methodology section 6:
+    Javanese-dominant responses with Indonesian mixing vote ind_Latn), so the
+    reportable verdict is the three-way split, not the raw 70-label tail.
+    """
+    grouped = {"target": 0.0, pivot_code: 0.0, "other": 0.0}
+    for label, share in shares.items():
+        if label == target_code:
+            grouped["target"] += share
+        elif label == pivot_code:
+            grouped[pivot_code] += share
+        else:
+            grouped["other"] += share
+    if target_code == pivot_code:
+        grouped = {"target": grouped["target"], "other": grouped["other"]}
+    return grouped
+
+
 def stacked_share_plot(
     labels: list[str],
     shares: list[dict[str, float]],
@@ -201,8 +224,9 @@ def stacked_share_plot(
         lefts = [old + new for old, new in zip(lefts, widths, strict=True)]
     ax.set_xlabel("share of responses")
     ax.set_xlim(0, 1)
+    ax.invert_yaxis()
     ax.set_title(title)
-    ax.legend(loc="lower right", fontsize=8)
+    ax.legend(loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=8)
     return _save(path)
 
 
@@ -284,6 +308,7 @@ def write_report(
     quality: dict[str, float] | None = None,
     fertility: dict[str, float] | None = None,
     exposure: dict[str, float] | None = None,
+    target_codes: dict[str, str] | None = None,
     n_draws: int = 10000,
     seed: int = 47,
 ) -> dict[str, Any]:
@@ -329,7 +354,8 @@ def write_report(
                 for lang in ordered]
             tolerant = [r["accuracy"] for r in rows]
             artifacts["figures"][f"scorer-gap-{benchmark}"] = str(rep.dumbbell_plot(
-                ordered, strict, tolerant, out / f"scorer-gap-{benchmark}.png",
+                list(reversed(ordered)), list(reversed(strict)), list(reversed(tolerant)),
+                out / f"scorer-gap-{benchmark}.png",
                 title=f"Strict vs locale-tolerant accuracy ({benchmark})",
                 before_label="strict", after_label="locale-tolerant",
             ))
@@ -356,6 +382,7 @@ def write_report(
         artifacts["figures"][f"discordance-{benchmark}"] = str(rep.accuracy_heatmap(
             present, present, matrix, out / f"discordance-{benchmark}.png",
             title=f"Pairwise discordance rate ({benchmark})",
+            colorbar_label="discordance rate",
         ))
         prow_rows = [
             {"pair": f"{left}-{right}", "n_shared": len(paired_values(
@@ -368,8 +395,14 @@ def write_report(
         (out / f"pairs-{benchmark}.md").write_text(rep.render_markdown_table(
             prow_rows, ["pair", "n_shared", "discordance", "mcnemar_p", "mde_paired"]), encoding="utf-8")
         artifacts["tables"][f"pairs-{benchmark}"] = f"pairs-{benchmark}.md"
-    fidelity_langs = [lang for (benchmark, lang) in sorted(cells) if benchmark == benchmarks[0]]
-    shares = [fidelity_shares(cells[(benchmarks[0], lang)]) for lang in fidelity_langs]
+    fidelity_langs = [lang for lang in language_order
+                      if (benchmarks[0], lang) in cells]
+    shares = []
+    for lang in fidelity_langs:
+        raw = fidelity_shares(cells[(benchmarks[0], lang)])
+        if target_codes and lang in target_codes:
+            raw = grouped_fidelity(raw, target_codes[lang])
+        shares.append(raw)
     if any(set(row) - {"unlabeled"} for row in shares):
         artifacts["figures"]["fidelity"] = str(stacked_share_plot(
             fidelity_langs, shares, out / "fidelity.png"))
@@ -383,14 +416,19 @@ def write_report(
         encoding="utf-8")
     artifacts["tables"]["cost"] = "cost.md"
     if exposure and fertility:
-        points = [
-            {"label": lang, "exposure": exposure[lang], "accuracy": by_benchmark[b][lang]["accuracy"],
-             "fertility": fertility.get(lang, 1.0), "quality": (quality or {}).get(lang, 0.5)}
-            for b in benchmarks for lang in language_order
-            if lang in by_benchmark.get(b, {}) and lang in exposure
-        ]
-        if points:
-            artifacts["figures"]["exposure"] = str(rep.exposure_scatter(
-                points, "exposure", out / "exposure.png",
-                title="Baseline accuracy against exposure"))
+        for benchmark in benchmarks:
+            points = [
+                {"label": lang, "exposure": exposure[lang],
+                 "accuracy": by_benchmark[benchmark][lang]["accuracy"],
+                 "fertility": fertility.get(lang, 1.0),
+                 "quality": (quality or {}).get(lang, 0.5)}
+                for lang in language_order
+                if lang in by_benchmark.get(benchmark, {}) and lang in exposure
+            ]
+            if points:
+                key = f"exposure-{benchmark}"
+                artifacts["figures"][key] = str(rep.exposure_scatter(
+                    points, "exposure", out / f"{key}.png",
+                    title=f"Baseline accuracy against exposure ({benchmark})",
+                    xlabel="bits per byte (primary base, FLORES devtest)"))
     return artifacts

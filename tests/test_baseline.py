@@ -121,7 +121,7 @@ def test_write_report_artifacts_and_bit_identical_rerun(tmp_path):
     assert {"baseline", "pairs-gsm8k", "pairs-medpool", "floor", "cost"} <= set(first["tables"])
     assert {"levels-gsm8k", "levels-medpool", "scorer-gap-gsm8k",
             "discordance-gsm8k", "discordance-medpool", "fidelity",
-            "exposure"} <= set(first["figures"])
+            "exposure-gsm8k", "exposure-medpool"} <= set(first["figures"])
     for group in ("tables", "figures"):
         for name, rel in first[group].items():
             a = (tmp_path / "a" / rel).read_bytes()
@@ -133,3 +133,11 @@ def test_fidelity_shares_sum_to_one():
     shares = base.fidelity_shares(_cells()[("gsm8k", "jv")])
     assert abs(sum(shares.values()) - 1.0) < 1e-9
     assert shares.get("id", 0.0) > 0
+
+
+def test_grouped_fidelity_collapses_to_target_pivot_other():
+    grouped = base.grouped_fidelity(
+        {"jav_Latn": 0.1, "ind_Latn": 0.8, "eng_Latn": 0.1}, "jav_Latn")
+    assert grouped == {"target": 0.1, "ind_Latn": 0.8, "other": 0.1}
+    same = base.grouped_fidelity({"ind_Latn": 0.9, "eng_Latn": 0.1}, "ind_Latn")
+    assert same == {"target": 0.9, "other": 0.1}

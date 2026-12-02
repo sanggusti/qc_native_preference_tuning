@@ -86,6 +86,7 @@ def exposure_scatter(
     x_key: str,
     path: str | Path,
     title: str = "Accuracy against exposure",
+    xlabel: str | None = None,
 ) -> Path:
     """Scatter of accuracy vs exposure; size is fertility, color is quality."""
     xs = [point[x_key] for point in points]
@@ -98,7 +99,7 @@ def exposure_scatter(
     for point in points:
         ax.annotate(str(point["label"]), (point[x_key], point["accuracy"]), fontsize=8,
                     xytext=(4, 4), textcoords="offset points")
-    ax.set_xlabel(x_key)
+    ax.set_xlabel(xlabel or x_key)
     ax.set_ylabel("accuracy")
     ax.set_title(title)
     plt.colorbar(scatter, ax=ax, label="translation quality")
@@ -143,6 +144,7 @@ def accuracy_heatmap(
     values: list[list[float]],
     path: str | Path,
     title: str = "Accuracy by condition and language",
+    colorbar_label: str = "accuracy",
 ) -> Path:
     """Annotated heatmap of accuracy over conditions by languages."""
     data = np.asarray(values, dtype=float)
@@ -156,7 +158,7 @@ def accuracy_heatmap(
         for col, _ in enumerate(col_labels):
             ax.text(col, row, f"{data[row, col]:.2f}", ha="center", va="center", fontsize=8)
     ax.set_title(title)
-    plt.colorbar(image, ax=ax, label="accuracy")
+    plt.colorbar(image, ax=ax, label=colorbar_label)
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(out, bbox_inches="tight")
