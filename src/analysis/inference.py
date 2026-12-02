@@ -49,6 +49,28 @@ def item_bootstrap(
     }
 
 
+def _resampled_cell_mean(runs: list[list[float]], rng: random.Random) -> float:
+    """One two-level resample of a cell mean: runs, then items within runs."""
+    sampled_runs = [rng.choice(runs) for _ in range(len(runs))]
+    pooled = [rng.choice(run) for run in sampled_runs for _ in range(len(run))]
+    return statistics.fmean(pooled)
+
+
+def _interval_summary(draws: list[float], estimate: float, n_draws: int) -> dict[str, float]:
+    """Percentile intervals and a two-sided bootstrap p-value from draws."""
+    ordered = sorted(draws)
+    frac_le_zero = sum(1 for d in ordered if d <= 0) / n_draws
+    frac_ge_zero = sum(1 for d in ordered if d >= 0) / n_draws
+    return {
+        "estimate": estimate,
+        "lo95": ordered[int(0.025 * n_draws)],
+        "hi95": ordered[min(n_draws - 1, int(0.975 * n_draws))],
+        "lo90": ordered[int(0.05 * n_draws)],
+        "hi90": ordered[min(n_draws - 1, int(0.95 * n_draws))],
+        "p_two_sided": min(1.0, 2 * min(frac_le_zero, frac_ge_zero)),
+    }
+
+
 def two_level_bootstrap(
     runs_a: list[list[float]],
     runs_b: list[list[float]],
@@ -57,23 +79,105 @@ def two_level_bootstrap(
 ) -> dict[str, float]:
     """Contrast CI resampling runs, then items within runs (10.2)."""
     rng = random.Random(seed)
+    diffs = [
+        _resampled_cell_mean(runs_a, rng) - _resampled_cell_mean(runs_b, rng)
+        for _ in range(n_draws)
+    ]
+    estimate = statistics.fmean([v for run in runs_a for v in run]) - statistics.fmean(
+        [v for run in runs_b for v in run]
+    )
+    return _interval_summary(diffs, estimate, n_draws)
 
-    def cell_mean(runs: list[list[float]]) -> float:
-        sampled_runs = [rng.choice(runs) for _ in range(len(runs))]
-        pooled = [rng.choice(run) for run in sampled_runs for _ in range(len(run))]
-        return statistics.fmean(pooled)
 
-    diffs = sorted(cell_mean(runs_a) - cell_mean(runs_b) for _ in range(n_draws))
-    frac_le_zero = sum(1 for d in diffs if d <= 0) / n_draws
-    frac_ge_zero = sum(1 for d in diffs if d >= 0) / n_draws
+def english_regression(
+    runs_regression: list[list[float]],
+    runs_anchor_en: list[list[float]],
+    runs_base_en: list[list[float]],
+    n_draws: int = 10000,
+    seed: int = 47,
+) -> dict[str, dict[str, float]]:
+    """English regression after tuning in L: Reg vs A(en), Reg_B vs B(en) (E4)."""
     return {
-        "estimate": statistics.fmean([v for run in runs_a for v in run])
-        - statistics.fmean([v for run in runs_b for v in run]),
-        "lo95": diffs[int(0.025 * n_draws)],
-        "hi95": diffs[min(n_draws - 1, int(0.975 * n_draws))],
-        "lo90": diffs[int(0.05 * n_draws)],
-        "hi90": diffs[min(n_draws - 1, int(0.95 * n_draws))],
-        "p_two_sided": min(1.0, 2 * min(frac_le_zero, frac_ge_zero)),
+        "reg": two_level_bootstrap(runs_regression, runs_anchor_en, n_draws, seed),
+        "reg_b": two_level_bootstrap(runs_regression, runs_base_en, n_draws, seed + 1),
+    }
+
+
+def contamination_did(
+    runs_en: list[list[float]],
+    runs_en_pro1: list[list[float]],
+    runs_lang: list[list[float]],
+    runs_lang_pro1: list[list[float]],
+    n_draws: int = 10000,
+    seed: int = 47,
+) -> dict[str, float]:
+    """Contamination difference-in-differences with a two-level bootstrap interval (5.5, 10.4).
+
+    [A(en) - A^pro1(en)] - [A(L) - A^pro1(L)]: the contamination drop in
+    English minus the drop in L, each cell resampled as in 10.2.
+    """
+    rng = random.Random(seed)
+    dids = [
+        (
+            _resampled_cell_mean(runs_en, rng) - _resampled_cell_mean(runs_en_pro1, rng)
+        )
+        - (
+            _resampled_cell_mean(runs_lang, rng)
+            - _resampled_cell_mean(runs_lang_pro1, rng)
+        )
+        for _ in range(n_draws)
+    ]
+
+    def pooled_mean(runs: list[list[float]]) -> float:
+        return statistics.fmean([v for run in runs for v in run])
+
+    estimate = (pooled_mean(runs_en) - pooled_mean(runs_en_pro1)) - (
+        pooled_mean(runs_lang) - pooled_mean(runs_lang_pro1)
+    )
+    return _interval_summary(dids, estimate, n_draws)
+
+
+def clean_subset_comparison(
+    differences: list[float],
+    verified: list[bool],
+    n_draws: int = 10000,
+    seed: int = 47,
+) -> dict[str, Any]:
+    """Full-set minus verified-subset estimate with an item-bootstrap interval (10.4).
+
+    Differences are per-item contrast values on the full set; verified flags
+    the human-verified rows. Each draw resamples the full set with
+    replacement and recomputes both estimates on that draw. Labelled
+    translation-limited only if the interval excludes zero.
+    """
+    if len(differences) != len(verified):
+        raise ValueError("differences and verified must have the same length")
+    if not differences or not any(verified):
+        raise ValueError("need at least one item and one verified row")
+    rng = random.Random(seed)
+    n = len(differences)
+    estimate_full = statistics.fmean(differences)
+    estimate_sub = statistics.fmean(
+        [d for d, flag in zip(differences, verified, strict=True) if flag]
+    )
+    diffs = []
+    for _ in range(n_draws):
+        while True:
+            draw = [rng.randrange(n) for _ in range(n)]
+            sub = [differences[i] for i in draw if verified[i]]
+            if sub:
+                diffs.append(statistics.fmean([differences[i] for i in draw]) - statistics.fmean(sub))
+                break
+    ordered = sorted(diffs)
+    lo = ordered[int(0.025 * n_draws)]
+    hi = ordered[min(n_draws - 1, int(0.975 * n_draws))]
+    return {
+        "estimate_full": estimate_full,
+        "estimate_subset": estimate_sub,
+        "estimate": estimate_full - estimate_sub,
+        "lo95": lo,
+        "hi95": hi,
+        "translation_limited": bool(lo > 0 or hi < 0),
     }
 
 

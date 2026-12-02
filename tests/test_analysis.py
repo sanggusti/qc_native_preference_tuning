@@ -132,6 +132,51 @@ def test_share_absorbed():
     assert inf.share_absorbed(0.0, 0.0) == 0.0
 
 
+def _level_runs(mean: float, n_runs=4, n_items=100):
+    n_ones = int(mean * n_items)
+    return [[1.0] * n_ones + [0.0] * (n_items - n_ones) for _ in range(n_runs)]
+
+
+def test_english_regression_reports_both_baselines():
+    result = inf.english_regression(
+        _level_runs(0.6), _level_runs(0.75), _level_runs(0.45),
+        n_draws=1000, seed=3,
+    )
+    assert result["reg"]["estimate"] == pytest.approx(-0.15)
+    assert result["reg_b"]["estimate"] == pytest.approx(0.15)
+    assert result["reg"]["hi95"] < 0
+    assert result["reg_b"]["lo95"] > 0
+
+
+def test_contamination_did_recovers_planted_drop():
+    result = inf.contamination_did(
+        _level_runs(0.8), _level_runs(0.6), _level_runs(0.5), _level_runs(0.5),
+        n_draws=1000, seed=4,
+    )
+    assert result["estimate"] == pytest.approx(0.2)
+    assert result["lo95"] > 0
+    assert result["p_two_sided"] < 0.05
+
+
+def test_clean_subset_comparison_labels_bias():
+    biased = inf.clean_subset_comparison(
+        [0.0] * 100 + [0.2] * 100, [False] * 100 + [True] * 100,
+        n_draws=1000, seed=5,
+    )
+    assert biased["estimate"] == pytest.approx(-0.1)
+    assert biased["translation_limited"]
+    unbiased = inf.clean_subset_comparison(
+        [1.0, 0.0] * 200, [True] * 200 + [False] * 200,
+        n_draws=1000, seed=6,
+    )
+    assert unbiased["estimate"] == pytest.approx(0.0)
+    assert not unbiased["translation_limited"]
+    with pytest.raises(ValueError):
+        inf.clean_subset_comparison([0.1], [True, False])
+    with pytest.raises(ValueError):
+        inf.clean_subset_comparison([0.1, 0.2], [False, False])
+
+
 def test_to_correct_mapping():
     assert to_correct("C") == 1.0 and to_correct("I") == 0.0
     assert to_correct("correct") == 1.0 and to_correct(0.5) == 0.5
