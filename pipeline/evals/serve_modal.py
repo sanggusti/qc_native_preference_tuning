@@ -66,11 +66,13 @@ def resolve_endpoint(
 
 if modal is not None:
     app = modal.App(name="qc-native-preference-eval")
-    # vLLM's own image ships the CUDA toolkit plus prebuilt kernels; the
-    # slim image lacks nvcc, which 0.33.0's JIT requires (seen live), and
-    # 0.8.5 cannot load gemma-3 checkpoints at all (rope_scaling, #131).
-    vllm_image = modal.Image.from_registry(
-        "vllm/vllm-openai:v0.33.0", add_python="3.12"
+    # CUDA devel base (nvcc present: 0.33.0's JIT fails without it) with a
+    # cleared entrypoint (vllm-openai's ENTRYPOINT swallows Modal's runtime;
+    # both seen live). 0.8.5 cannot load gemma-3 checkpoints (rope_scaling).
+    vllm_image = (
+        modal.Image.from_registry("nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.12")
+        .entrypoint([])
+        .uv_pip_install("vllm==0.33.0", "huggingface_hub")
     )
 
     @app.cls(
