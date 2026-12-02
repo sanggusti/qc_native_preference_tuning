@@ -97,6 +97,10 @@ def similarity_for_pair(
 
 @hydra_main(version_base=None, config_path="../../configs/covariates", config_name="covariates")
 def main(cfg: DictConfig) -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     from pipeline.covariates._common import read_parallel_csv
     from src.utils.registry import load_series
 

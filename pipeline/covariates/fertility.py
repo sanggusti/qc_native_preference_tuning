@@ -83,6 +83,10 @@ def _flores_texts(cfg: Any, flores_code: str | None) -> list[str]:
 
 @hydra_main(version_base=None, config_path="../../configs/covariates", config_name="covariates")
 def main(cfg: DictConfig) -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     from src.utils.registry import load_entry, load_series
 
     series = load_series(cfg.series)

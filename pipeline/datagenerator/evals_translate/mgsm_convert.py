@@ -138,6 +138,10 @@ def resolve_output_dir(output_dir: str) -> Path:
 	config_name="mgsm_convert",
 )
 def main(cfg: DictConfig) -> None:
+
+	from dotenv import load_dotenv
+
+	load_dotenv(PROJECT_ROOT / ".env", override=False)
 	dataset = load_source_dataset(cfg.split, cfg.source_config)
 	if cfg.max_rows is not None:
 		dataset = dataset.select(range(min(cfg.max_rows, len(dataset))))

@@ -160,6 +160,10 @@ def eval_argv(series: DictConfig, cell: dict[str, Any]) -> list[str]:
 
 @hydra_main(version_base=None, config_path="../configs", config_name="plan")
 def main(cfg: DictConfig) -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     series = load_series(cfg.series.series)
     cells = expand_matrix(series)
     if cfg.tier is not None:
