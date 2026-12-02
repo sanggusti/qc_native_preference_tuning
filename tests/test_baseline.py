@@ -1,5 +1,6 @@
 """Tests for the baseline composer on synthetic export-shaped cells."""
 
+import hashlib
 import random
 
 import pytest
@@ -9,7 +10,9 @@ from src.analysis import baseline as base
 
 def _samples(language, accuracy, n=40, scorers=("match", "numeric_match_locale"),
              seed=11, lid_leak=0.0):
-    rng = random.Random(hash((language, seed)) % (2 ** 31))
+    # Stable across processes (hash() salting broke CI once): md5, not hash().
+    stable = int(hashlib.md5(f"{language}-{seed}".encode()).hexdigest(), 16)
+    rng = random.Random(stable % (2 ** 31))
     n_hit = int(accuracy * n)
     return [
         {
