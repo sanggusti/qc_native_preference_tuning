@@ -232,7 +232,7 @@ def serving_flow():
 
     d.lane("Sweep (run_cells over planner cells)", X, 280, 1340, 170, "train")
     cells = d.box("Filter + order cells<br>checkpoint-first, en/id first", X + 20, 330, 240, 60, "train")
-    smoke = d.box("Smoke gate per cell<br>--limit 20 must score above 0", X + 290, 330, 240, 60, "gate")
+    smoke = d.box("Smoke gate per cell<br>must parse; numeric must score", X + 290, 330, 240, 60, "gate")
     full = d.box("Full cell run<br>Inspect eval, resume markers", X + 560, 330, 220, 60, "train")
     exp = d.box("export.json + completed.json<br>per-sample scores, tokens, cap hits", X + 810, 330, 260, 60, "data")
     wb = d.box("wandb run per cell<br>accuracy, log path, HF URLs", X + 1100, 330, 220, 60, "track")
