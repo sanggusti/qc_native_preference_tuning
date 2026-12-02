@@ -47,5 +47,5 @@ translate:
     keep the Indonesian or Latin term and mark nothing else. {register_instruction}
   prompt_template_key: multiple_choice_instruction   # translated once per language; keeps the literal "ANSWER: $LETTER"
   variants:
-    rt: back-translation of the {language} test split into English by the same translator
+    rt: back-translation of the {language} test split into English by NLLB-200
     nllb: NLLB-200 translation of the test split, second opinion on translation quality

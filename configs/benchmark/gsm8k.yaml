@@ -41,6 +41,6 @@ translate:
     {register_instruction}
   prompt_template_key: mgsm_cot_instruction   # translated once per language; the final line keeps "ANSWER:"
   variants:                  # eval-only derived splits, see docs/methodology.md
-    rt: back-translation of the {language} test split into English by the same translator
+    rt: back-translation of the {language} test split into English by NLLB-200
     nllb: NLLB-200 translation of the test split, second opinion on translation quality
     pro1: digit re-instantiation of the English source, propagated into every language
