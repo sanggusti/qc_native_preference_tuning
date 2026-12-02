@@ -63,8 +63,10 @@ def resolve_endpoint(
 
 if modal is not None:
     app = modal.App(name="qc-native-preference-eval")
+    # 0.8.5 cannot load gemma-3 checkpoints (rope_scaling without
+    # rope_type, seen live); 0.33.0 pins one behind latest (#131).
     vllm_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
-        "vllm==0.8.5",
+        "vllm==0.33.0",
         "huggingface_hub",
     )
 
