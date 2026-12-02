@@ -37,6 +37,9 @@ def build_vllm_command(
         "vllm", "serve", model_id,
         "--host", "0.0.0.0", "--port", str(port),
         "--trust-remote-code",
+        # Cap context far above any prompt plus the pinned 2048 output
+        # tokens: gemma-3 advertises 128k, whose KV cache does not fit A10G.
+        "--max-model-len", "8192",
         *extra_args,
     ]
 
@@ -63,11 +66,11 @@ def resolve_endpoint(
 
 if modal is not None:
     app = modal.App(name="qc-native-preference-eval")
-    # 0.8.5 cannot load gemma-3 checkpoints (rope_scaling without
-    # rope_type, seen live); 0.33.0 pins one behind latest (#131).
-    vllm_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
-        "vllm==0.33.0",
-        "huggingface_hub",
+    # vLLM's own image ships the CUDA toolkit plus prebuilt kernels; the
+    # slim image lacks nvcc, which 0.33.0's JIT requires (seen live), and
+    # 0.8.5 cannot load gemma-3 checkpoints at all (rope_scaling, #131).
+    vllm_image = modal.Image.from_registry(
+        "vllm/vllm-openai:v0.33.0", add_python="3.12"
     )
 
     @app.cls(
