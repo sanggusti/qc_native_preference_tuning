@@ -88,7 +88,7 @@ Merged medqa (500+125) + medmcqa (500+125) pool, 1000 train + 250 test per
 language, pushed to Hub as `sanggusti/medpool-{lang}`. English split is the
 canonical-schema conversion of the source pool (target letter by index).
 LID verdicts below compare against truncated human references per language
-(see incident 5); the 0.90 bar does not transfer to fragmentary items.
+(see incident 6); the 0.90 bar does not transfer to fragmentary items.
 
 | Lang | Train | Test | Hub repo | Gate | Status |
 |---|---|---|---|---|---|
@@ -159,11 +159,18 @@ Adaption dashboard (1687 at start).
    Structure checks pass them (numerals survive); only the length band flags
    them. Fixed per row by regen with verification; a repetition detector swept
    all languages (questions and choices) before release.
-6. LID thresholds do not transfer to fragments. FLORES-calibrated bars fail
-   human references truncated to 5 words (0.43-0.78 across languages), so
-   medpool verdicts compare against truncated human references per language
-   instead of the frozen 0.90 bar. No rule changed; the comparison is recorded
-   per language.
+6. LID thresholds do not transfer to fragments (converted to an amendment in
+   `docs/experiments.md` section 4, #109). FLORES-calibrated bars fail human
+   references truncated to 5 words, so medpool verdicts compare against
+   per-language truncated-reference bars instead of the frozen 0.90 bar:
+   id 0.78 (788/1012), jv 0.57 (576/1012), su 0.58 (591/1012),
+   min 0.55 (556/1012), ace 0.65 (657/1012), ban 0.48 (487/1012),
+   bjn 0.42 (430/1012), bug 0.53 (541/1012). Each bar is the share of
+   FLORES-200 devtest references, truncated to the first 5 words, labelled
+   the target code by GlotLID model_v4_small at or above the step-0
+   calibrated threshold (`calibrate_lid_threshold`, 95 percent of full
+   references pass); recompute with `FastTextLid` in
+   `pipeline/datagenerator/gate.py`.
 
 ## Follow-ups
 
