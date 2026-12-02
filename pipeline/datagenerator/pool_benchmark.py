@@ -19,6 +19,24 @@ if str(PROJECT_ROOT) not in sys.path:
 from pipeline.datagenerator.derive_split import repo_id  # noqa: E402
 
 
+def resolve_pool_languages(
+    languages: list[str], exclude: list[str] | None
+) -> tuple[list[str], list[str]]:
+    """Admitted pool languages: series order minus the exclusion list.
+
+    Raises on an excluded code that is not a series language (a typo must not
+    silently pass) and when nothing remains. The "all" pseudo-code never pools.
+    """
+    excluded = [code for code in (exclude or []) if code != "all"]
+    unknown = [code for code in excluded if code not in languages]
+    if unknown:
+        raise ValueError(f"pool_exclude names non-series languages: {unknown}")
+    admitted = [code for code in languages if code not in excluded and code != "all"]
+    if not admitted:
+        raise ValueError("pool_exclude leaves no language for the pooled set")
+    return admitted, sorted(excluded)
+
+
 def select_pooled(
     rows_by_language: dict[str, list[dict[str, Any]]], train_rows: int, seed: int
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -45,9 +63,16 @@ def select_pooled(
     return selected, composition
 
 
-def composition_record(composition: dict[str, int], seed: int) -> dict[str, Any]:
+def composition_record(
+    composition: dict[str, int], seed: int, excluded: list[str] | None = None
+) -> dict[str, Any]:
     """Card-ready composition record for the pooled set."""
-    return {"seed": seed, "total": sum(composition.values()), "per_language": composition}
+    return {
+        "seed": seed,
+        "total": sum(composition.values()),
+        "per_language": composition,
+        "excluded": sorted(excluded or []),
+    }
 
 
 def main() -> None:
@@ -63,7 +88,14 @@ def main() -> None:
 
         bench_name = cfg.benchmark.name
         template = cfg.series.naming["hf_dataset"]
-        languages = [c for c in (cfg.languages or cfg.series.languages) if c != "all"]
+        if cfg.languages:
+            # Explicit override, used as given (e.g. the pooled with/without
+            # comparison of issue #105); the default below applies pool_exclude.
+            languages, excluded = [c for c in cfg.languages if c != "all"], []
+        else:
+            languages, excluded = resolve_pool_languages(
+                list(cfg.series.languages), list(cfg.series.get("pool_exclude") or [])
+            )
         rows_by_language = {
             code: load_hf_rows(repo_id(template, bench_name, code), "train")
             for code in languages
@@ -71,11 +103,11 @@ def main() -> None:
         selected, composition = select_pooled(
             rows_by_language, int(cfg.series.train_rows), int(cfg.seed)
         )
-        record = composition_record(composition, int(cfg.seed))
+        record = composition_record(composition, int(cfg.seed), excluded)
         out_dir = Path(cfg.output_dir)
         write_jsonl(selected, out_dir / f"{bench_name}-all-train.jsonl")
         write_jsonl([record], out_dir / f"{bench_name}-all-composition.jsonl")
-        print(f"pooled {len(selected)} rows: {composition}")
+        print(f"pooled {len(selected)} rows: {composition} (excluded: {excluded})")
         target = cfg.push_to_hub or repo_id(template, bench_name, "all")
         if bool(cfg.private):
             from huggingface_hub import create_repo

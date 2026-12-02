@@ -66,6 +66,7 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | 2026-11-23 | s01_language_medium | Translate one column per Adaption run, join by id, clear expansion explicitly | live smoke showed prompt-column-only output, unstable download order, and probe config inheritance | |
 | 2026-11-26 | s01_language_medium | LID verdict whole-item (was per-sentence); bjn/bug admitted provisionally (lid 0.67/0.43; refs 0.76/0.84, bug translator emits Indonesian) | sentence GlotLID cannot separate jv/ind; tier-2 provisional path invoked | |
 | 2026-11-27 | s01_language_medium | Second benchmark is medpool (500+500 train, 125+125 test medqa+medmcqa pool); candidate evaluation skipped | maintainer decision on #62: pooled coverage within ~250cr budget; letter-answer and near-chance risks noted, not probed | |
+| 2026-12-02 | s01_language_medium, s01_extended | Pooled train set excludes provisional languages below the admission bar (`pool_exclude: [bjn, bug]` in both series files); either rejoins when its quality rules pass, and an explicit `languages=` override still builds the with-provisional set for the with/without comparison | issue #105: bug translator emits Indonesian (gsm8k lid 0.43), bjn at 0.67 vs the 0.90 bar, and the step-5 provisional clause covers reviewer unavailability, not failed translation; without the rule Indonesian-labeled-as-bug rows would enter E3 | |
 | | | | | |
 
 ## 5. Artifacts

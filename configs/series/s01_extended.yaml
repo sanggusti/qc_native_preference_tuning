@@ -23,6 +23,9 @@ base_models:
 
 languages: [en, id, jv, su, min, ace, ban, bjn, bug]   # each must exist as configs/language/{code}.yaml
 benchmarks: [gsm8k, medpool, arc, mmlu, humaneval]            # each must exist as configs/benchmark/{name}.yaml
+pool_exclude: [bjn, bug]   # provisional languages below the 0.90 LID bar stay out of the pooled
+                           # set until their quality rules pass (issue #105); bjn rejoins if it clears
+                           # after the NLLB+post-edit path
 
 # A cell's tier is the maximum of its condition tier, its benchmark tier and the tiers of its
 # evaluation and training languages. Tier 0 is the minimum publishable unit: gsm8k on the five

@@ -10,7 +10,8 @@ defaults:
   - _self_
 
 variant: rt              # rt | nllb | pro1 (derive_split only)
-languages: null          # pro1/pool language list; null = all series languages
+languages: null          # pro1/pool language list; null = series languages (pool: minus series pool_exclude);
+                        # an explicit list is used as given, e.g. for the pooled with/without comparison
 input_dataset: null      # HF id for rt/nllb input (alternative to input_jsonl)
 input_split: test
 input_jsonl: null        # local JSONL rows (alternative to input_dataset)

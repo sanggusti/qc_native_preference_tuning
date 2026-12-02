@@ -23,7 +23,11 @@ from pipeline.datagenerator.derive_split import (
     repo_id,
     substitute_numbers,
 )
-from pipeline.datagenerator.pool_benchmark import composition_record, select_pooled
+from pipeline.datagenerator.pool_benchmark import (
+    composition_record,
+    resolve_pool_languages,
+    select_pooled,
+)
 
 EN_Q = "Budi has 3 apples and buys 4 more. How many in total?"
 EN_A = "He starts with 3, then adds 4: 3 + 4 = 7. #### 7"
@@ -122,7 +126,37 @@ def test_select_pooled_raises_on_short_language():
 
 def test_composition_record():
     record = composition_record({"id": 4, "jv": 3}, seed=47)
-    assert record == {"seed": 47, "total": 7, "per_language": {"id": 4, "jv": 3}}
+    assert record == {"seed": 47, "total": 7, "per_language": {"id": 4, "jv": 3}, "excluded": []}
+    record = composition_record({"id": 4, "jv": 3}, seed=47, excluded=["bug", "bjn"])
+    assert record["excluded"] == ["bjn", "bug"]
+
+
+def test_resolve_pool_languages_excludes_provisional():
+    admitted, excluded = resolve_pool_languages(
+        ["en", "id", "jv", "bjn", "bug"], ["bjn", "bug"]
+    )
+    assert admitted == ["en", "id", "jv"]
+    assert excluded == ["bjn", "bug"]
+    admitted, excluded = resolve_pool_languages(["en", "id"], None)
+    assert (admitted, excluded) == (["en", "id"], [])
+    admitted, _ = resolve_pool_languages(["en", "all"], [])
+    assert admitted == ["en"]
+
+
+def test_resolve_pool_languages_rejects_unknown_and_empty():
+    with pytest.raises(ValueError, match="non-series"):
+        resolve_pool_languages(["en", "id"], ["xx"])
+    with pytest.raises(ValueError, match="no language"):
+        resolve_pool_languages(["bug"], ["bug"])
+
+
+def test_select_pooled_over_admitted_languages_only():
+    pool = {lang: [{"id": f"{lang}-{i}"} for i in range(10)] for lang in ("id", "jv", "bug")}
+    admitted, excluded = resolve_pool_languages(sorted(pool), ["bug"])
+    selected, composition = select_pooled({lang: pool[lang] for lang in admitted}, 10, seed=47)
+    assert composition == {"id": 5, "jv": 5}
+    assert {row["pool_language"] for row in selected} == {"id", "jv"}
+    assert composition_record(composition, seed=47, excluded=excluded)["excluded"] == ["bug"]
 
 
 def test_load_nllb_map(tmp_path):
