@@ -1,0 +1,20 @@
+| benchmark | language | scorer | n | accuracy | lo95 | hi95 | wilson_lo | wilson_hi |
+|---|---|---|---|---|---|---|---|---|
+| gsm8k | ace | numeric_match_locale | 1319 | 0.1539 | 0.135 | 0.1736 | 0.1354 | 0.1744 |
+| gsm8k | ban | numeric_match_locale | 1319 | 0.1986 | 0.1774 | 0.2199 | 0.178 | 0.221 |
+| gsm8k | bjn | numeric_match_locale | 1319 | 0.373 | 0.3472 | 0.3995 | 0.3473 | 0.3994 |
+| gsm8k | bug | numeric_match_locale | 1319 | 0.144 | 0.1251 | 0.163 | 0.1261 | 0.164 |
+| gsm8k | en | numeric_match_locale | 1319 | 0.812 | 0.79 | 0.8332 | 0.79 | 0.8321 |
+| gsm8k | id | numeric_match_locale | 1319 | 0.6255 | 0.5997 | 0.6513 | 0.599 | 0.6512 |
+| gsm8k | jv | numeric_match_locale | 1319 | 0.1797 | 0.1592 | 0.2009 | 0.1599 | 0.2013 |
+| gsm8k | min | numeric_match_locale | 1319 | 0.3002 | 0.2752 | 0.3245 | 0.2761 | 0.3255 |
+| gsm8k | su | numeric_match_locale | 1319 | 0.213 | 0.1911 | 0.235 | 0.1918 | 0.236 |
+| medpool | ace | choice | 250 | 0.376 | 0.316 | 0.436 | 0.3183 | 0.4375 |
+| medpool | ban | choice | 250 | 0.076 | 0.044 | 0.112 | 0.0492 | 0.1156 |
+| medpool | bjn | choice | 250 | 0.356 | 0.296 | 0.416 | 0.2992 | 0.4171 |
+| medpool | bug | choice | 250 | 0.212 | 0.164 | 0.264 | 0.1659 | 0.2668 |
+| medpool | en | choice | 250 | 0.68 | 0.624 | 0.736 | 0.6198 | 0.7347 |
+| medpool | id | choice | 250 | 0.444 | 0.384 | 0.508 | 0.3837 | 0.506 |
+| medpool | jv | choice | 250 | 0.388 | 0.328 | 0.448 | 0.3297 | 0.4497 |
+| medpool | min | choice | 250 | 0.4 | 0.34 | 0.46 | 0.3412 | 0.4618 |
+| medpool | su | choice | 250 | 0.452 | 0.392 | 0.516 | 0.3915 | 0.514 |
