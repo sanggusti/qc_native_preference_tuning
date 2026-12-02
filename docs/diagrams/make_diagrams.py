@@ -2,7 +2,7 @@
 import pathlib
 import xml.etree.ElementTree as ET
 
-OUT = pathlib.Path("/home/user/qc_native_preference_tuning/docs/diagrams")
+OUT = pathlib.Path(__file__).resolve().parent
 
 BOX = "rounded=1;whiteSpace=wrap;html=1;fontSize=12;"
 NOTE = "text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;"
@@ -216,9 +216,48 @@ def confounds():
     return d
 
 
+def serving_flow():
+    d = Diagram("serving_flow")
+    X = 80
+    d.note("<b>Serving and sweeping, as built.</b> One GPU server serves one checkpoint; the sweep runner smoke-gates every cell, resumes from markers, and logs each cell to wandb; the composer turns exports into versioned figures with provenance.", 20, 20, 1100, 50)
+    d.lane("Serve (one capped GPU server per checkpoint)", X, 80, 1340, 170, "eval")
+    dep = d.box("modal deploy pipeline/evals/serve_modal.py<br>CUDA image, vLLM, max_containers=1,<br>model baked into image env", X + 20, 125, 280, 70, "eval")
+    url = d.box("tunnel_url()<br>one https endpoint per checkpoint", X + 330, 125, 240, 70, "eval")
+    ep = d.box("endpoints_json<br>{planner model: api_model, base_url}", X + 600, 125, 260, 70, "config")
+    warm = d.box("Warm check: one request,<br>/v1/models must 200 before any sweep", X + 890, 125, 260, 70, "gate")
+    d.edge(dep, url)
+    d.edge(url, ep)
+    d.edge(ep, warm, "", DASH)
+    d.note("Never hammer a cold endpoint: concurrent cold requests scale containers instead of queueing (#137)", X + 890, 200, 260, 40)
+
+    d.lane("Sweep (run_cells over planner cells)", X, 280, 1340, 170, "train")
+    cells = d.box("Filter + order cells<br>checkpoint-first, en/id first", X + 20, 330, 240, 60, "train")
+    smoke = d.box("Smoke gate per cell<br>--limit 20 must score above 0", X + 290, 330, 240, 60, "gate")
+    full = d.box("Full cell run<br>Inspect eval, resume markers", X + 560, 330, 220, 60, "train")
+    exp = d.box("export.json + completed.json<br>per-sample scores, tokens, cap hits", X + 810, 330, 260, 60, "data")
+    wb = d.box("wandb run per cell<br>accuracy, log path, HF URLs", X + 1100, 330, 220, 60, "track")
+    d.edge(cells, smoke)
+    d.edge(smoke, full, "pass")
+    d.edge(full, exp)
+    d.edge(exp, wb, "", DASH)
+    d.note("en+id both failing aborts the checkpoint; completed markers make reruns resume", X + 20, 400, 500, 40)
+
+    d.lane("Analyze (composer over exports)", X, 480, 1340, 150, "outcome")
+    tidy = d.box("tidy_log joins<br>scores + quality + fidelity", X + 20, 530, 240, 60, "outcome")
+    comp = d.box("baseline_report.py<br>intervals on every estimate,<br>paired methods on shared ids", X + 290, 520, 260, 80, "outcome")
+    res = d.box("results/baseline/<br>tables, figures, provenance.json", X + 580, 530, 260, 60, "outcome")
+    led = d.box("docs/experiments.md ledger<br>actuals + artifact URLs", X + 870, 530, 240, 60, "track")
+    d.edge(tidy, comp)
+    d.edge(comp, res)
+    d.edge(res, led, "", DASH)
+    d.edge(ep, cells, "endpoint map", DASH, exit=(0.5, 1), entry=(0.5, 0))
+    d.edge(exp, tidy, "exports", DASH, exit=(0.5, 1), entry=(0.5, 0))
+    return d
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for build in (pipeline_flow, design, confounds):
+    for build in (pipeline_flow, design, confounds, serving_flow):
         dia = build()
         path = OUT / f"{dia.name}.drawio"
         path.write_text(dia.to_xml())
