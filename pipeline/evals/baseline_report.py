@@ -21,7 +21,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from pipeline.evals.run_cells import cell_log_dir, newest_log  # noqa: E402
 from src.analysis import baseline as base  # noqa: E402
 from src.analysis import report as rep  # noqa: E402
-from src.utils.registry import expand_matrix, load_series  # noqa: E402
+from src.utils.registry import expand_matrix, load_entry, load_series  # noqa: E402
 
 
 def _load_json(path: Path) -> Any:
@@ -53,6 +53,22 @@ def _attach_fidelity(
         key = str(sample.get("source_id"))
         if key in labels:
             sample["lid_label"] = labels[key]
+
+
+def _gate_quality(repo: str = "sanggusti/gsm8k-gate-reports") -> dict[str, float]:
+    """Per-language translator chrF++ (0-1) from the published step-0 verdicts."""
+    import json
+
+    from huggingface_hub import hf_hub_download
+
+    path = hf_hub_download(repo, "admission-step0.json", repo_type="dataset")
+    with open(path, encoding="utf-8") as handle:
+        verdicts = json.load(handle)["verdicts"]
+    quality = {
+        lang: float(row["adapt_chrf"]) / 100.0 for lang, row in verdicts.items()
+    }
+    quality["en"] = 1.0  # source language: no translation, perfect by construction
+    return quality
 
 
 def _mgsm_flags(dataset_repo: str) -> dict[str, bool]:
@@ -133,6 +149,10 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     artifacts = base.write_report(
         cells, language_order, out, floor=floor or None, ceiling_en=ceiling_en,
         fertility=fertility or None, exposure=exposure or None,
+        quality=_gate_quality(),
+        target_codes={
+            lang: load_entry("language", lang)["flores_code"] for lang in language_order
+        },
         n_draws=args.draws, seed=args.seed,
     )
     if args.with_mgsm and ("gsm8k", "en") in cells:
