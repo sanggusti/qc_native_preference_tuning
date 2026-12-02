@@ -19,13 +19,15 @@ def belebele_record_to_sample(record: dict) -> Sample:
     """Map one Belebele row (native passage, 4 options) to a Sample."""
     choices = [str(record[column]) for column in CHOICE_COLUMNS]
     target = chr(ord("A") + int(record["correct_answer_num"]) - 1)
+    # Several questions share one passage link; question_number disambiguates.
+    source_id = f"{record.get('link', '')}#q{record.get('question_number', '')}"
     return Sample(
-        id=str(record.get("link", "")),
+        id=source_id,
         input=f"{record['flores_passage']}\n\n{record['question']}",
         target=target,
         choices=choices,
         metadata={
-            "source_id": str(record.get("link", "")),
+            "source_id": source_id,
             "language": record.get("language"),
             "dialect": record.get("dialect"),
         },

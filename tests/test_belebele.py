@@ -20,8 +20,23 @@ def test_record_mapping_targets_letter_and_metadata():
     assert sample.target == "C"
     assert sample.choices == ["a", "b", "c", "d"]
     assert "P" in sample.input and "Q?" in sample.input
-    assert sample.metadata["source_id"] == "L"
+    assert sample.metadata["source_id"] == "L#q"
     assert sample.metadata["language"] == "id"
+
+
+def test_shared_passage_link_yields_unique_ids():
+    first = belebele_record_to_sample({
+        "link": "L", "question_number": 1, "flores_passage": "P",
+        "question": "Q1?", "mc_answer1": "a", "mc_answer2": "b",
+        "mc_answer3": "c", "mc_answer4": "d", "correct_answer_num": 1,
+    })
+    second = belebele_record_to_sample({
+        "link": "L", "question_number": 2, "flores_passage": "P",
+        "question": "Q2?", "mc_answer1": "a", "mc_answer2": "b",
+        "mc_answer3": "c", "mc_answer4": "d", "correct_answer_num": 2,
+    })
+    assert first.id != second.id
+    assert first.id == "L#q1"
 
 
 def test_fixture_task_builds_with_choice_layout():
