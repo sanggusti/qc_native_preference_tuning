@@ -13,14 +13,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from hydra import main as hydra_main
-from omegaconf import DictConfig, OmegaConf
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+def _project_root_for(module_file: str | Path) -> Path:
+    """Repo root for local imports; the mount dir when Modal flattens the file."""
+    resolved = Path(module_file).resolve()
+    return resolved.parents[2] if len(resolved.parents) > 2 else resolved.parent
+
+
+PROJECT_ROOT = _project_root_for(__file__)
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
-
-from pipeline.covariates._common import maybe_log_wandb, write_json  # noqa: E402
 
 try:
     import modal
@@ -76,44 +78,55 @@ def run_bpb(model_id: str, texts: list[str]) -> dict[str, float]:
     return aggregate(nlls, byte_counts)
 
 
-@hydra_main(version_base=None, config_path="../../configs/covariates", config_name="covariates")
-def main(cfg: DictConfig) -> None:
+def main() -> None:
+    """Hydra entry point (deferred imports keep hydra out of Modal containers)."""
     import json
 
-    from pipeline.covariates._common import flores_sentences
+    from hydra import main as hydra_main
+    from omegaconf import DictConfig, OmegaConf
+
+    from pipeline.covariates._common import (
+        flores_sentences,
+        maybe_log_wandb,
+        write_json,
+    )
     from src.utils.registry import load_entry, load_series
 
-    print("Pre-flight: GPU job, run on Modal with timeout set; outputs persist via this JSON.")
-    series = load_series(cfg.series)
-    codes = list(cfg.languages) if cfg.languages else list(series["languages"])
-    heldout: dict[str, list[str]] = {}
-    if cfg.heldout_items:
-        with open(cfg.heldout_items, encoding="utf-8") as handle:
-            for line in handle:
-                row = json.loads(line)
-                heldout.setdefault(row["language"], []).append(row["text"])
-    results: dict[str, Any] = {
-        "series": cfg.series,
-        "models": OmegaConf.to_container(series["base_models"], resolve=True),
-    }
-    for code in codes:
-        entry = load_entry("language", code)
-        texts = flores_sentences(
-            cfg.flores_dataset, entry["flores_code"], cfg.flores_split,
-            cfg.flores_tarball_url, cfg.output_dir,
+    @hydra_main(version_base=None, config_path="../../configs/covariates", config_name="covariates")
+    def hydra_main_fn(cfg: DictConfig) -> None:
+        print("Pre-flight: GPU job, run on Modal with timeout set; outputs persist via this JSON.")
+        series = load_series(cfg.series)
+        codes = list(cfg.languages) if cfg.languages else list(series["languages"])
+        heldout: dict[str, list[str]] = {}
+        if cfg.heldout_items:
+            with open(cfg.heldout_items, encoding="utf-8") as handle:
+                for line in handle:
+                    row = json.loads(line)
+                    heldout.setdefault(row["language"], []).append(row["text"])
+        results: dict[str, Any] = {
+            "series": cfg.series,
+            "models": OmegaConf.to_container(series["base_models"], resolve=True),
+        }
+        for code in codes:
+            entry = load_entry("language", code)
+            texts = flores_sentences(
+                cfg.flores_dataset, entry["flores_code"], cfg.flores_split,
+                cfg.flores_tarball_url, cfg.output_dir,
+            )
+            results[code] = {}
+            for role, model in series["base_models"].items():
+                cell: dict[str, Any] = {"flores": run_bpb(model, texts)}
+                if code in heldout:
+                    cell["heldout"] = run_bpb(model, heldout[code])
+                results[code][role] = cell
+        path = write_json(results, cfg.output_dir, "bits_per_byte.json")
+        print(f"Wrote {path}")
+        maybe_log_wandb(
+            cfg.wandb.project, f"{cfg.wandb.run_prefix}-bits-per-byte", cfg,
+            {"series": cfg.series, "languages": codes},
         )
-        results[code] = {}
-        for role, model in series["base_models"].items():
-            cell: dict[str, Any] = {"flores": run_bpb(model, texts)}
-            if code in heldout:
-                cell["heldout"] = run_bpb(model, heldout[code])
-            results[code][role] = cell
-    path = write_json(results, cfg.output_dir, "bits_per_byte.json")
-    print(f"Wrote {path}")
-    maybe_log_wandb(
-        cfg.wandb.project, f"{cfg.wandb.run_prefix}-bits-per-byte", cfg,
-        {"series": cfg.series, "languages": codes},
-    )
+
+    hydra_main_fn()
 
 
 if modal is not None:
@@ -158,7 +171,7 @@ if modal is not None:
         """Modal CLI: uv run modal run pipeline/covariates/bits_per_byte.py [--max-rows 20]."""
         import time as _time
 
-        from pipeline.covariates._common import flores_sentences
+        from pipeline.covariates._common import flores_sentences, write_json
         from pipeline.modal_runner.budget import (
             check_budget,
             estimate_usd,
