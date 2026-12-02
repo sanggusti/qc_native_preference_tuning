@@ -40,7 +40,7 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | 1 | 50-row gsm8k probe per language with the full quality columns | 250 rows | 50 rows jv, gate green lid 0.92 (amended item rule) | data/translated, data/gate | 2026-11-27 |
 | 1 | admitted languages and deferred languages with scores | | | | |
 | 2 | 250-item gsm8k test subset translation per admitted language | about 1,250 rows | | | |
-| 2 | 250-item base evals per candidate base and language; Belebele id, jv, su probes | | | | |
+| 2 | 250-item base evals per candidate base and language; Belebele id, jv, su probes | | Belebele on gemma-3-4b-it (900 native items each): id 667/900 = .741 [.712,.769], jv 511/900 = .568 [.535,.600], su 485/900 = .539 [.506,.571]; exposure-ordered, all far above chance. 250-item subsets superseded by full base cells (Phase 3 row). | logs/belebele-{id,jv,su}/ | 2026-12-02 |
 | 2 | floor rule on id and min, ceiling on en; pinned primary and contrast base with size and cost (issue #63) | | | | |
 | 2 | English-only finetuning probe per second-benchmark candidate; decision recorded as an amendment (issue #62) | | | | |
 | 3 | gsm8k test split translation and gate per tier 0 language | 1,319 rows x 4 | 1,319 x 8 incl. tier 2 (partial gate 4/9 rules, bjn/bug provisional); renamed to planner names + en split Nov 30 | sanggusti/gsm8k-{lang}, docs/datasets.md | 2026-11-27 |
