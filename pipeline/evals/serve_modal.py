@@ -80,5 +80,5 @@ if modal is not None:
 
     def tunnel_url(model_id: str, app_name: str = "qc-native-preference-eval") -> str:
         """Look up the deployed tunnel URL for a checkpoint's server."""
-        cls = modal.Cls.lookup(app_name, "VLLMServer")
+        cls = modal.Cls.from_name(app_name, "VLLMServer")
         return str(cls(model_id=model_id).serve.get_web_url())

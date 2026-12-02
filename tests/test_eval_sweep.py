@@ -9,6 +9,7 @@ from pipeline.evals.run_cells import (
     cell_argv,
     cell_done,
     cell_log_dir,
+    endpoint_env,
     export_cell_results,
     filter_cells,
     load_endpoints,
@@ -168,8 +169,8 @@ def test_instruction_variant_reads_instruction_en(tmp_path):
 
 def test_override_model_argv_points_at_endpoint():
     argv = ["inspect", "eval", "task.py", "--model", "hf/foo", "-T", "language=jv"]
-    out = override_model_argv(argv, "openai-api/served")
-    assert out[4] == "openai-api/served"
+    out = override_model_argv(argv, "openai-api/modal/google/gemma-3-4b-it")
+    assert out[4] == "openai-api/modal/google/gemma-3-4b-it"
     assert argv[4] == "hf/foo"
 
 
@@ -190,5 +191,34 @@ def test_newest_log_skips_markers(tmp_path):
 def test_load_endpoints_empty_and_file(tmp_path):
     assert load_endpoints(None) == {}
     path = tmp_path / "endpoints.json"
-    path.write_text(json.dumps({"m1": {"api_model": "openai-api/m1"}}), encoding="utf-8")
-    assert load_endpoints(str(path)) == {"m1": {"api_model": "openai-api/m1"}}
+    path.write_text(json.dumps({"m1": {"api_model": "openai-api/modal/m1"}}), encoding="utf-8")
+    assert load_endpoints(str(path)) == {"m1": {"api_model": "openai-api/modal/m1"}}
+
+
+def test_endpoint_env_derives_service_vars():
+    env = endpoint_env("openai-api/modal/google/gemma-3-4b-it", "https://srv/v1")
+    assert env == {"MODAL_API_KEY": "EMPTY", "MODAL_BASE_URL": "https://srv/v1"}
+    env = endpoint_env("openai-api/my-svc/m", "https://srv/v1", api_key="k")
+    assert env == {"MY_SVC_API_KEY": "k", "MY_SVC_BASE_URL": "https://srv/v1"}
+    assert endpoint_env("openai-api/modal/m", None) == {"MODAL_API_KEY": "EMPTY"}
+    assert endpoint_env("hf/org-model", "https://x") == {"OPENAI_BASE_URL": "https://x"}
+    assert endpoint_env("hf/org-model", None) == {}
+
+
+def test_tunnel_url_resolves_deployed_app():
+    """Live: the tunnel URL resolves (skips without Modal creds/app)."""
+    import pytest
+
+    try:
+        import modal
+    except ImportError:
+        pytest.skip("modal not installed")
+    from pipeline.evals.serve_modal import tunnel_url
+
+    try:
+        url = tunnel_url("google/gemma-3-4b-it")
+    except modal.exception.NotFoundError:
+        pytest.skip("eval app not deployed")
+    except modal.exception.AuthError:
+        pytest.skip("Modal credentials absent")
+    assert url.startswith("https://")
