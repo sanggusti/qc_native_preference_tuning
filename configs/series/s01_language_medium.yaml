@@ -98,6 +98,11 @@ conditions:
     bases: [contrast]
     benchmarks: [gsm8k]
     description: English-anchor cells on the contrast base model
+  base_contrast:
+    train: null
+    tier: 1
+    bases: [contrast]
+    description: untuned contrast base in each language (E7 baseline; amendment #145)
   pooled:
     train: all
     tier: 2
@@ -116,6 +121,7 @@ active_conditions:
   - sft_check
   - native_contrast
   - english_anchor_contrast
+  - base_contrast
   - pooled
 
 # A replicate is a fresh AutoScientist run with identical arguments and a new idempotency_key

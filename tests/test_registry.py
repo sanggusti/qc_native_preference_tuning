@@ -142,9 +142,14 @@ def test_full_matrix_has_no_duplicate_cells_and_derives_names():
     pooled = [c for c in cells if c["condition"] == "pooled"]
     assert pooled and all(c["train_language"] == "all" for c in pooled)
     contrast = [c for c in cells if c["base_role"] == "contrast"]
-    assert contrast and all(c["benchmark"] == "gsm8k" for c in contrast)
-    assert all(c["base_model"] == series.base_models.contrast for c in contrast)
-    assert all("llama32-3b" in c["model"] for c in contrast)
+    assert contrast and all(c["base_model"] == series.base_models.contrast for c in contrast)
+    finetuned_contrast = [c for c in contrast if c["train_language"] is not None]
+    assert finetuned_contrast and all(c["benchmark"] == "gsm8k" for c in finetuned_contrast)
+    assert all("llama32-3b" in c["model"] for c in finetuned_contrast)
+    untuned_contrast = [c for c in contrast if c["train_language"] is None]
+    assert untuned_contrast and all(
+        c["model"] == series.base_models.contrast for c in untuned_contrast
+    )
     sft = [c for c in cells if c["condition"] == "sft_check"]
     assert sft and all(c["backend"] == "sft" and c["tier"] == 1 for c in sft)
     assert {c["eval_language"] for c in sft} == {"en", "id"}
@@ -154,6 +159,20 @@ def test_full_matrix_has_no_duplicate_cells_and_derives_names():
     datasets = {d["repo"] for d in unique_datasets(cells)}
     assert "sanggusti/gsm8k-jv" in datasets and "sanggusti/gsm8k-jv-rt" in datasets
     assert "sanggusti/gsm8k-all" in datasets
+
+
+def test_base_contrast_cells_are_eval_only_on_contrast():
+    series = load_series("s01_language_medium")
+    cells = expand_matrix(series)
+    contrast_base = [c for c in cells if c["condition"] == "base_contrast"]
+    assert len(contrast_base) == 18
+    assert all(c["base_role"] == "contrast" for c in contrast_base)
+    assert all(c["train_language"] is None for c in contrast_base)
+    assert all(c["replicate"] == 0 and c["backend"] is None for c in contrast_base)
+    assert all(c["tier"] >= 1 for c in contrast_base)
+    assert all(c["model"] == series.base_models.contrast for c in contrast_base)
+    assert {c["benchmark"] for c in contrast_base} == {"gsm8k", "medpool"}
+    assert len(unique_finetunes(cells)) == 93
 
 
 def test_transfer_condition_is_off_diagonal():
