@@ -3,12 +3,14 @@
 import json
 import os
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 from pipeline.evals.run_cells import (
     cell_argv,
     cell_done,
     cell_log_dir,
+    endpoint_env,
     export_cell_results,
     filter_cells,
     load_endpoints,
@@ -19,7 +21,11 @@ from pipeline.evals.run_cells import (
     should_abort_checkpoint,
     smoke_gate,
 )
-from pipeline.evals.serve_modal import build_vllm_command, resolve_endpoint
+from pipeline.evals.serve_modal import (
+    _project_root_for,
+    build_vllm_command,
+    resolve_endpoint,
+)
 from pipeline.plan import eval_argv
 from src.evals.tasks.translated_benchmark import record_to_sample, translated_benchmark
 from src.utils.registry import load_series
@@ -94,6 +100,12 @@ def test_cell_argv_matches_planner_plus_log_dir_and_limit():
     assert "--log-dir" in argv and "logs/cell" in argv
     assert argv[-2:] == ["--limit", "20"]
     assert " ".join(argv).count("--model ") == 1
+    assert cell_argv(series, cell, "logs/cell") == [
+        arg for arg in cell_argv(series, cell, "logs/cell", max_connections=None)
+    ]
+    assert cell_argv(series, cell, "logs/cell", max_connections=60)[-2:] == [
+        "--max-connections", "60",
+    ]
 
 
 def test_resolve_endpoint_exact_single_default_and_missing():
@@ -113,6 +125,14 @@ def test_build_vllm_command_shape():
     cmd = build_vllm_command("org/model", 8000)
     assert cmd[:4] == ["vllm", "serve", "org/model", "--host"]
     assert "--trust-remote-code" in cmd
+
+
+def test_project_root_for_handles_flat_modal_mount(tmp_path):
+    nested = tmp_path / "a" / "b" / "c.py"
+    nested.parent.mkdir(parents=True)
+    nested.write_text("x", encoding="utf-8")
+    assert _project_root_for(nested) == tmp_path
+    assert _project_root_for(Path("/root/serve_modal.py")) == Path("/root")
 
 
 def test_export_cell_results_from_fake_log(monkeypatch):
@@ -168,8 +188,8 @@ def test_instruction_variant_reads_instruction_en(tmp_path):
 
 def test_override_model_argv_points_at_endpoint():
     argv = ["inspect", "eval", "task.py", "--model", "hf/foo", "-T", "language=jv"]
-    out = override_model_argv(argv, "openai-api/served")
-    assert out[4] == "openai-api/served"
+    out = override_model_argv(argv, "openai-api/modal/google/gemma-3-4b-it")
+    assert out[4] == "openai-api/modal/google/gemma-3-4b-it"
     assert argv[4] == "hf/foo"
 
 
@@ -190,5 +210,35 @@ def test_newest_log_skips_markers(tmp_path):
 def test_load_endpoints_empty_and_file(tmp_path):
     assert load_endpoints(None) == {}
     path = tmp_path / "endpoints.json"
-    path.write_text(json.dumps({"m1": {"api_model": "openai-api/m1"}}), encoding="utf-8")
-    assert load_endpoints(str(path)) == {"m1": {"api_model": "openai-api/m1"}}
+    path.write_text(json.dumps({"m1": {"api_model": "openai-api/modal/m1"}}), encoding="utf-8")
+    assert load_endpoints(str(path)) == {"m1": {"api_model": "openai-api/modal/m1"}}
+
+
+def test_endpoint_env_derives_service_vars():
+    env = endpoint_env("openai-api/modal/google/gemma-3-4b-it", "https://srv/v1")
+    assert env == {"MODAL_API_KEY": "EMPTY", "MODAL_BASE_URL": "https://srv/v1"}
+    env = endpoint_env("openai-api/my-svc/m", "https://srv/v1", api_key="k")
+    assert env == {"MY_SVC_API_KEY": "k", "MY_SVC_BASE_URL": "https://srv/v1"}
+    assert endpoint_env("openai-api/modal/m", None) == {"MODAL_API_KEY": "EMPTY"}
+    assert endpoint_env("hf/org-model", "https://x") == {"OPENAI_BASE_URL": "https://x"}
+    assert endpoint_env("hf/org-model", None) == {}
+
+
+def test_tunnel_url_resolves_deployed_app():
+    """Live: the tunnel URL resolves (skips without Modal creds/app)."""
+    import pytest
+
+    try:
+        import modal
+    except ImportError:
+        pytest.skip("modal not installed")
+    from pipeline.evals.serve_modal import tunnel_url
+
+    try:
+        url = tunnel_url()
+    except modal.exception.NotFoundError:
+        pytest.skip("eval app not deployed")
+    except modal.exception.AuthError:
+        pytest.skip("Modal credentials absent")
+    assert url.startswith("https://")
+    assert "?" not in url

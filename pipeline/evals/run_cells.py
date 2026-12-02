@@ -85,12 +85,22 @@ def cell_log_dir(log_root: str, series: str, cell: dict[str, Any]) -> str:
 
 
 def cell_argv(
-    series: Any, cell: dict[str, Any], log_dir: str, limit: int | None = None
+    series: Any,
+    cell: dict[str, Any],
+    log_dir: str,
+    limit: int | None = None,
+    max_connections: int | None = None,
 ) -> list[str]:
-    """Planner argv for one cell plus log dir and an optional smoke limit."""
+    """Planner argv for one cell plus log dir, smoke limit, and parallelism.
+
+    max_connections only sets client parallelism against the served
+    endpoint; at temperature 0 it cannot change greedy-decoded results.
+    """
     argv = ["uv", "run", *eval_argv(series, cell), "--log-dir", log_dir]
     if limit is not None:
         argv += ["--limit", str(limit)]
+    if max_connections is not None:
+        argv += ["--max-connections", str(max_connections)]
     return argv
 
 
@@ -198,6 +208,27 @@ def override_model_argv(argv: list[str], api_model: str) -> list[str]:
     return out
 
 
+def endpoint_env(
+    api_model: str, base_url: str | None, api_key: str | None = None
+) -> dict[str, str]:
+    """Env for a served endpoint, derived from its model arg (issue #131).
+
+    The Inspect openai-api provider requires openai-api/<service>/<model>
+    names and reads {SERVICE}_BASE_URL plus {SERVICE}_API_KEY; plain
+    OPENAI_BASE_URL is ignored. vLLM needs no auth, so the key defaults to
+    "EMPTY" unless the endpoint entry overrides it. Non-openai-api model
+    args keep the legacy OPENAI_BASE_URL behavior.
+    """
+    parts = api_model.split("/")
+    if len(parts) >= 3 and parts[0] == "openai-api":
+        service = parts[1].upper().replace("-", "_")
+        env = {f"{service}_API_KEY": api_key or "EMPTY"}
+        if base_url:
+            env[f"{service}_BASE_URL"] = str(base_url)
+        return env
+    return {"OPENAI_BASE_URL": str(base_url)} if base_url else {}
+
+
 MARKER_FILES = ("completed.json", "export.json")
 
 
@@ -239,7 +270,7 @@ def smoke_samples(log_path: str) -> list[dict[str, Any]]:
 
 
 def load_endpoints(path: str | None) -> dict[str, dict[str, str]]:
-    """Endpoint map {planner model: {api_model, base_url?}} (empty when unset)."""
+    """Endpoint map {planner model: {api_model, base_url?, api_key?}} (empty when unset)."""
     import json
 
     if not path:
@@ -263,14 +294,15 @@ def execute_cell(
         print(f"skip {log_dir} (completed marker present)")
         return {"skipped": True, "log_dir": log_dir}
     scorer = str(load_entry("benchmark", cell["benchmark"]).scorer)
-    argv = cell_argv(series, cell, log_dir)
+    argv = cell_argv(series, cell, log_dir, max_connections=cfg.get("max_connections"))
     extra_env: dict[str, str] = {}
     endpoint = endpoints.get(cell["model"], {})
     if endpoint:
         argv = override_model_argv(argv, endpoint["api_model"])
         base_url = endpoint.get("base_url") or cfg.base_url
-        if base_url:
-            extra_env["OPENAI_BASE_URL"] = str(base_url)
+        extra_env.update(
+            endpoint_env(endpoint["api_model"], base_url, endpoint.get("api_key"))
+        )
     run_command([*argv, "--limit", str(cfg.smoke_limit)], extra_env or None)
     passes, smoke = smoke_gate(smoke_samples(newest_log(log_dir)), scorer)
     if not passes:
