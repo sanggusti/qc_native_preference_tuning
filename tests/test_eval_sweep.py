@@ -222,3 +222,4 @@ def test_tunnel_url_resolves_deployed_app():
     except modal.exception.AuthError:
         pytest.skip("Modal credentials absent")
     assert url.startswith("https://")
+    assert "model_id=google%2Fgemma-3-4b-it" in url

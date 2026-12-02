@@ -79,6 +79,14 @@ if modal is not None:
             subprocess.Popen(build_vllm_command(self.model_id, SERVER_PORT))
 
     def tunnel_url(model_id: str, app_name: str = "qc-native-preference-eval") -> str:
-        """Look up the deployed tunnel URL for a checkpoint's server."""
+        """Look up the deployed tunnel URL for a checkpoint's server.
+
+        Modal binds class parameters of web endpoints from the query
+        string, so the model id rides as ?model_id= (verified live:
+        the bare URL answers "Missing required parameter: model_id").
+        """
+        import urllib.parse
+
         cls = modal.Cls.from_name(app_name, "VLLMServer")
-        return str(cls(model_id=model_id).serve.get_web_url())
+        base = str(cls(model_id=model_id).serve.get_web_url())
+        return f"{base}?model_id={urllib.parse.quote(model_id, safe='')}"
