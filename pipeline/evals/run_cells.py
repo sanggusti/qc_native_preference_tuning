@@ -65,11 +65,21 @@ def should_abort_checkpoint(smoke_results: dict[str, bool]) -> bool:
 def smoke_gate(
     samples: list[dict[str, Any]], scorer: str
 ) -> tuple[bool, dict[str, Any]]:
-    """Smoke verdict from limit-20 rows: parsed answers plus ANSWER lines for choice."""
+    """Smoke verdict: plumbing must parse; a scorable zero is data, not failure.
+
+    Choice cells pass when every sample parses (the multiple_choice solver
+    reads letters itself, so ANSWER lines stay diagnostic only). Numeric
+    cells keep the stricter rule: the ANSWER marker is load-bearing there.
+    """
     accuracy = statistics.fmean([sample["score"] for sample in samples]) if samples else 0.0
     answer_lines = sum(1 for sample in samples if ANSWER_LINE.search(sample.get("completion", "")))
-    passes = accuracy > 0 and (scorer != "choice" or answer_lines > 0)
-    return passes, {"accuracy": accuracy, "answer_lines": answer_lines, "n": len(samples)}
+    scored = sum(1 for sample in samples if sample.get("scored", False))
+    if scorer == "choice":
+        passes = bool(samples) and scored == len(samples)
+    else:
+        passes = accuracy > 0 and answer_lines > 0
+    return passes, {"accuracy": accuracy, "answer_lines": answer_lines,
+                    "n": len(samples), "scored": scored}
 
 
 def cell_log_dir(log_root: str, series: str, cell: dict[str, Any]) -> str:
@@ -267,6 +277,7 @@ def smoke_samples(log_path: str) -> list[dict[str, Any]]:
         normalized = to_correct(value)
         out.append({
             "score": normalized if normalized is not None else 0.0,
+            "scored": normalized is not None,
             "completion": sample.output.completion if sample.output else "",
         })
     return out

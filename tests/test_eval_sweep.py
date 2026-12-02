@@ -71,16 +71,27 @@ def test_should_abort_checkpoint_only_when_en_and_id_fail():
 
 
 def test_smoke_gate_parsed_answers_and_choice_lines():
-    good = [{"score": 1, "completion": "x\nANSWER: 7"}, {"score": 0, "completion": "y"}]
+    good = [{"score": 1, "scored": True, "completion": "x\nANSWER: 7"},
+            {"score": 0, "scored": True, "completion": "y"}]
     passes, diag = smoke_gate(good, "numeric_match")
     assert passes and diag["accuracy"] == 0.5
     passes, _ = smoke_gate(good, "choice")
     assert passes
-    zero = [{"score": 0, "completion": "nothing parsed here"}]
+    zero = [{"score": 0, "scored": True, "completion": "nothing parsed here"}]
     assert not smoke_gate(zero, "numeric_match")[0]
-    no_lines = [{"score": 1, "completion": "just a letter"}]
-    assert not smoke_gate(no_lines, "choice")[0]
     assert not smoke_gate([], "numeric_match")[0]
+    assert not smoke_gate([], "choice")[0]
+
+
+def test_smoke_gate_choice_passes_scorable_zero_rejects_unparsed():
+    scored_zero = [{"score": 0.0, "scored": True, "completion": "Pilihan C"}]
+    passes, diag = smoke_gate(scored_zero, "choice")
+    assert passes and diag["scored"] == 1
+    unparsed = [{"score": 0.0, "scored": False, "completion": ""}]
+    assert not smoke_gate(unparsed, "choice")[0]
+    mixed = [{"score": 1.0, "scored": True, "completion": "B"},
+             {"score": 0.0, "scored": False, "completion": ""}]
+    assert not smoke_gate(mixed, "choice")[0]
 
 
 def test_cell_log_dir_unique_per_cell():
