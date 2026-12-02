@@ -100,6 +100,12 @@ def test_cell_argv_matches_planner_plus_log_dir_and_limit():
     assert "--log-dir" in argv and "logs/cell" in argv
     assert argv[-2:] == ["--limit", "20"]
     assert " ".join(argv).count("--model ") == 1
+    assert cell_argv(series, cell, "logs/cell") == [
+        arg for arg in cell_argv(series, cell, "logs/cell", max_connections=None)
+    ]
+    assert cell_argv(series, cell, "logs/cell", max_connections=60)[-2:] == [
+        "--max-connections", "60",
+    ]
 
 
 def test_resolve_endpoint_exact_single_default_and_missing():

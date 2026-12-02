@@ -15,6 +15,7 @@ filter:
   base: null
 
 smoke_limit: 20
+max_connections: 60     # client parallelism vs the served endpoint (temp-0 safe)
 dry_run: true             # flip to false only with gate approval for live runs
 serve: false              # spawn Modal servers (needs the modal package + approval)
 gpu: A10G

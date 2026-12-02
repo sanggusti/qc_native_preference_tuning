@@ -85,12 +85,22 @@ def cell_log_dir(log_root: str, series: str, cell: dict[str, Any]) -> str:
 
 
 def cell_argv(
-    series: Any, cell: dict[str, Any], log_dir: str, limit: int | None = None
+    series: Any,
+    cell: dict[str, Any],
+    log_dir: str,
+    limit: int | None = None,
+    max_connections: int | None = None,
 ) -> list[str]:
-    """Planner argv for one cell plus log dir and an optional smoke limit."""
+    """Planner argv for one cell plus log dir, smoke limit, and parallelism.
+
+    max_connections only sets client parallelism against the served
+    endpoint; at temperature 0 it cannot change greedy-decoded results.
+    """
     argv = ["uv", "run", *eval_argv(series, cell), "--log-dir", log_dir]
     if limit is not None:
         argv += ["--limit", str(limit)]
+    if max_connections is not None:
+        argv += ["--max-connections", str(max_connections)]
     return argv
 
 
@@ -284,7 +294,7 @@ def execute_cell(
         print(f"skip {log_dir} (completed marker present)")
         return {"skipped": True, "log_dir": log_dir}
     scorer = str(load_entry("benchmark", cell["benchmark"]).scorer)
-    argv = cell_argv(series, cell, log_dir)
+    argv = cell_argv(series, cell, log_dir, max_connections=cfg.get("max_connections"))
     extra_env: dict[str, str] = {}
     endpoint = endpoints.get(cell["model"], {})
     if endpoint:

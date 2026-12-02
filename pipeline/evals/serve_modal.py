@@ -26,7 +26,9 @@ except ImportError:
     modal = None  # type: ignore[assignment]
 
 GPU = "A10G"  # fits 3-4B instruct models with KV cache; size up per model
-TIMEOUT_SECONDS = 7200  # one server lives for all of its checkpoint's cells
+# One server lives for all of its checkpoint's cells: the 18-cell base sweep
+# calibrates to ~3.5h at 60/min, so 6h bounds cost at ~$3.60 worst case.
+TIMEOUT_SECONDS = 21600
 SERVER_PORT = 8000
 
 
