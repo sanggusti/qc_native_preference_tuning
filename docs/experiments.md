@@ -17,9 +17,9 @@ Every series, every paid run and every artifact is recorded here. The planner ou
 |---|---|---|
 | Datasets (translated and derived) | 14 | 45 |
 | Finetune runs | 15 | 93 |
-| Evaluation runs | 85 | 405 |
+| Evaluation runs | 85 | 423 |
 
-Per tier (finetunes / evaluations): tier 0, gsm8k on en, id, jv, su, min with the native, English-anchor and Indonesian-pivot arms, 15 / 85; tier 1, the transparent-backend check on en and id (6 runs on Modal) and the contrast base on gsm8k (15), 21 / 33; tier 2, Acehnese, Balinese, Banjarese and Buginese in every lower-tier condition and the pooled model, 27 / 131; tier 3, the second benchmark (medqa as placeholder), 30 / 156.
+Per tier (finetunes / evaluations): tier 0, gsm8k on en, id, jv, su, min with the native, English-anchor and Indonesian-pivot arms, 15 / 85; tier 1, the transparent-backend check on en and id (6 runs on Modal) and the contrast base on gsm8k (15), plus base_contrast on tier-0 gsm8k languages (5, amendment #145), 21 / 38; tier 2, Acehnese, Balinese, Banjarese and Buginese in every lower-tier condition and the pooled model, plus base_contrast on tier-2 gsm8k languages (4), 27 / 135; tier 3, the second benchmark (medpool), plus base_contrast on medpool (9), 30 / 165.
 
 Base models (provisional until the Phase 2 floor rule, issue #63): primary `google/gemma-3-4b-it`, contrast `meta-llama/Llama-3.2-3B-Instruct`. Neither id is on the live catalogue of 2026-12-02 (section 8); the floor rule picks from that list. Languages: en, id, jv, su, min (tier 0), ace, ban, bjn, bug (tier 2). Benchmarks: gsm8k (tier 0); medpool (tier 3, decided 2026-11-27). Replicates: 3 (to be confirmed or revised by the Phase 4 rule).
 
@@ -74,6 +74,7 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | 2026-12-02 | s01_language_medium | Pre-registration recorded late as 9bf22cb (last commit before the first paid probe runs); methodology frozen, future changes via amendments only (#109) | hash unrecorded through the Nov 27-28 paid runs; #89 edited the LID rule in place after paid probes began (covered by the Nov 26 row, spirit met, letter restored by this freeze); later series edits are the medpool switch (Nov 27 row) and the floor_cleared enforcement key (Nov 30, empty default, no constant changed); pool_exclude carries its own row (#105 row) | |
 | 2026-12-02 | s01_language_medium | Primary family (10.3) is 15 contrasts with all nine languages admitted (eight Delta_en plus seven Delta_id); tier-0 seven stands, tier-2 eight (ace, ban, bjn, bug crossed with the en and id contrasts); provisional languages count as admitted for family size and are flagged; exploratory pairwise count is 10 at tier 0 and 36 with all nine (#109; the 'nine once ace is admitted' and '15 pairwise' parentheticals are stale since ban, bjn, bug joined) | ban, bjn, bug admission (Nov 22) grew the family without updating the count; Holm runs over 15 per benchmark | |
 | 2026-12-02 | s01_language_medium | 10.5 replicate formula takes s_r as a fraction (points divided by 100); the s_r bands (1.5, 2.0, 2.5) stay in points as written and the k values are unchanged; code already converts (src/analysis/inference.py replicate_k_needed, mde_with_replicates) (#109) | formula mixes units as written (s_r in points breaks it); clarification only, not a design change | |
+| 2026-12-02 | s01_language_medium | New tier-1 eval-only condition base_contrast (train null, bases [contrast], both benchmarks): 18 evals, 0 finetunes, 0 datasets; series totals now 45 / 93 / 423 with tiers 15/85, 21/38, 27/135, 30/165 | #145: E7 needs a contrast-base baseline and #63 needs contrast floor evidence; no new constants, decoding and analysis unchanged | |
 | | | | | |
 
 ## 5. Artifacts
