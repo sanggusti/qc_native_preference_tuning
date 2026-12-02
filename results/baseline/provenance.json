@@ -1,0 +1,77 @@
+{
+  "commit": "8abbf09881c60ffc8476ebccc555b1ff4d857e20",
+  "logs": [
+    {
+      "path": "logs/s01_language_medium/gsm8k/en/base/primary-r0/2026-12-02T12-13-45-00-00_translated-benchmark_CWFhaqNABiidepLvrRAXvZ.eval",
+      "sha256": "05e485650f2af27b955db9eff8091447007b27d851214d157abb030f9f0967ff"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/id/base/primary-r0/2026-12-02T12-19-52-00-00_translated-benchmark_BtncNisrWCUgdWTAmVh4Lc.eval",
+      "sha256": "7d27fc8438a6ae0fda80c0ff9951092b8ad36f68d9c621bce912705d7fd886da"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/jv/base/primary-r0/2026-12-02T12-52-29-00-00_translated-benchmark_Fqd828H6ouqxAvCntCibva.eval",
+      "sha256": "bfb6d6da204e3ab403e1e96526f33dcef85ffb3c0109154f2100f3d65aee49ea"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/su/base/primary-r0/2026-12-02T13-05-05-00-00_translated-benchmark_iXnrf2sLgJY4E8B7Lt4Ybh.eval",
+      "sha256": "e5c018f249be2a0563845cd61709320a1e9af29d36def6785553a572b5c70ee2"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/min/base/primary-r0/2026-12-02T12-58-07-00-00_translated-benchmark_YYTvuANJz7SUGCRuWxaFm6.eval",
+      "sha256": "e8dd2d342f1ac732973c9e49c944081199e01a12e59538e82e733dfdd70fbf7b"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/ace/base/primary-r0/2026-12-02T12-25-18-00-00_translated-benchmark_ehHF6JCMjXg3MLymff5MzM.eval",
+      "sha256": "30233b33275cf5524d7b416c59fb66502a1c90b093fc8f1dee23a4c9c1932453"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/ban/base/primary-r0/2026-12-02T12-31-26-00-00_translated-benchmark_bggbwae6PPzBkPSCMjFewY.eval",
+      "sha256": "cac93dabd77eafa79ee762488bf20aa932c58b1619f350b839d451567aa37a02"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/bjn/base/primary-r0/2026-12-02T12-38-37-00-00_translated-benchmark_acCBGRBwYiiwXqSUsWyvph.eval",
+      "sha256": "053fbc76a10dc49b71dadc13c86d9a921a4c8e9992b6f71af38f3ba1b71fff1e"
+    },
+    {
+      "path": "logs/s01_language_medium/gsm8k/bug/base/primary-r0/2026-12-02T12-44-22-00-00_translated-benchmark_eGLtbxr8MVqY9kihEicuVZ.eval",
+      "sha256": "9f2f91ea1ed1f05a11d2872e69c89992088a6ec2d342d65ef4eb81b0f8ccef86"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/en/base/primary-r0/2026-12-02T12-18-44-00-00_translated-benchmark_FRTMcYPRxxEUH86bSR2PYc.eval",
+      "sha256": "93e55ca04277714d4b5942884ea59b4b30aa1548fbc0cecf89c78d383600cb81"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/id/base/primary-r0/2026-12-02T12-24-08-00-00_translated-benchmark_YqBFTainR7STicZL5kYCeQ.eval",
+      "sha256": "bf93564a63cf29e5ec7525c6825ecfd827449fd2bd2b3aec2b30158145d40c48"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/jv/base/primary-r0/2026-12-02T12-57-11-00-00_translated-benchmark_8JyFyC8dQQz5z27dUP6yYY.eval",
+      "sha256": "c2a2685872ff02ee613b3830ee177c5dd78d446fd54ebaa8211b64c2a0c66d97"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/su/base/primary-r0/2026-12-02T13-10-48-00-00_translated-benchmark_B4ECqMSkdLVKC5dARAw2Ls.eval",
+      "sha256": "538c1ae237c88f8cdb63a53e58912245e11c87fe1faf407416054b63fe2529bc"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/min/base/primary-r0/2026-12-02T13-03-07-00-00_translated-benchmark_HmtxpX78pwKRHRpC2MvCZW.eval",
+      "sha256": "052507de09bd0f745670143ee7d6309c1d0e1937a0cd869dfd56902edc01c037"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/ace/base/primary-r0/2026-12-02T12-30-18-00-00_translated-benchmark_WRBRxCXKyQCPUSswJqDTKY.eval",
+      "sha256": "a9ee183e1276095c0c4138daff67525d8a79980daea21d12b9a47fff44d9dc6d"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/ban/base/primary-r0/2026-12-02T12-37-31-00-00_translated-benchmark_PfsPrS3ufWoqmQgbkVq6Up.eval",
+      "sha256": "49d0cc75a9e0ecc1acc498bb0dcc38527a86fee35ac6a50369a53d6bb544b599"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/bjn/base/primary-r0/2026-12-02T12-43-16-00-00_translated-benchmark_Sif7QDfat2RYNv9QEb2REh.eval",
+      "sha256": "951f5132d4ca7e0d02546b9d4077ec1d75fe70ce1bff4b4096771f45ce48e255"
+    },
+    {
+      "path": "logs/s01_language_medium/medpool/bug/base/primary-r0/2026-12-02T12-51-25-00-00_translated-benchmark_7RywSeMCdaNaWkQLi6ei39.eval",
+      "sha256": "e1c6aa950a1df666e926fc8db3d91e8e5e87255aa7d9e1e2d251113f4fa3a8e9"
+    }
+  ]
+}
