@@ -79,6 +79,10 @@ def run_bpb(model_id: str, texts: list[str]) -> dict[str, float]:
 
 
 def main() -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     """Hydra entry point (deferred imports keep hydra out of Modal containers)."""
     import json
 

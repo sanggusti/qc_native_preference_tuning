@@ -75,7 +75,7 @@ Adaption runs, AutoScientist training, Modal GPU jobs, and eval sweeps cost mone
 
 ## Environment
 
-Loaded from `.env` at repo root (via `python-dotenv`; `tests/conftest.py` loads it for tests). Status verified 2026-12-02:
+Loaded from `.env` at repo root (via `python-dotenv`; `tests/conftest.py` loads it for tests, and every pipeline `main()` loads it with `override=False`). Status verified 2026-12-02:
 
 - `ADAPTION_API_KEY` -> Adaption (dataset enhancement, AutoScientist finetuning). Set and working: `autoscientist.list_models()` and `datasets.list` succeed. Note the series base ids (`google/gemma-3-4b-it`, `meta-llama/Llama-3.2-3B-Instruct`) are not on the live catalogue; the catalogue is copied into `docs/experiments.md` Phase 0.
 - `HF_TOKEN` -> HuggingFace Hub (datasets, models, repos). Set and working as user `sanggusti`; reads of `sanggusti/gsm8k-jv` succeed.

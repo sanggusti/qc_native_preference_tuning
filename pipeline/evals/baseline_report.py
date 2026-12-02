@@ -80,6 +80,10 @@ def _mgsm_flags(dataset_repo: str) -> dict[str, bool]:
 
 
 def main(argv: list[str] | None = None) -> dict[str, Any]:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     parser = argparse.ArgumentParser(description="Assemble the baseline report.")
     parser.add_argument("--log-root", default="logs")
     parser.add_argument("--series", default="s01_language_medium")

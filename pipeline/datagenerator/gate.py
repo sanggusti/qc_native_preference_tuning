@@ -533,6 +533,10 @@ def write_report(report: dict[str, Any], output_dir: str | Path, name: str) -> P
 
 
 def main() -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     """Hydra entry point (deferred import keeps hydra out of test collection)."""
     from hydra import main as hydra_main
     from omegaconf import DictConfig

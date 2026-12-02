@@ -91,6 +91,10 @@ def record_spend(
 
 
 def main(argv: list[str] | None = None) -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     """CLI: status | check --gpu GPU --hours H | record --gpu GPU --seconds S --job J."""
     parser = argparse.ArgumentParser(prog="budget", description="Modal spend ledger")
     sub = parser.add_subparsers(dest="command", required=True)

@@ -76,6 +76,10 @@ def composition_record(
 
 
 def main() -> None:
+
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     """Hydra entry point (deferred imports keep hydra out of test collection)."""
     from hydra import main as hydra_main
     from omegaconf import DictConfig
