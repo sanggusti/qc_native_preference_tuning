@@ -1,5 +1,6 @@
 """No-network tests for the AutoScientist stage with a stub client."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,7 @@ from pipeline.training.autoscientist_finetune import (
     recommend_for_series,
     run_name_for,
     validate_base,
+    write_run_handle,
     write_series_hyperparams,
 )
 
@@ -140,3 +142,17 @@ def test_check_match_pass_and_mismatch():
 
 def test_count_tokens_uses_injected_encode():
     assert count_tokens(["ab cd", "e"], lambda text: text.split()) == 3
+
+
+def test_write_run_handle_persists_run_id(tmp_path):
+    path = write_run_handle(
+        tmp_path / "finetune",
+        "s01-gsm8k-en-primary-r1",
+        {"run_id": "run_123", "dataset_id": "ds", "model": "m"},
+    )
+    assert path.name == "s01-gsm8k-en-primary-r1.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["run_id"] == "run_123"
+    assert payload["dataset_id"] == "ds"
+    assert payload["idempotency_key"] == "s01-gsm8k-en-primary-r1"
+    assert payload["written_at"]

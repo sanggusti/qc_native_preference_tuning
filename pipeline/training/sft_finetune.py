@@ -7,7 +7,9 @@ series autoscientist.hyperparams is null. Heavy imports (torch, transformers,
 peft, trl) live inside the Modal function so tests run without them.
 """
 
+import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -134,6 +136,41 @@ def check_backend_slug(hub_model_id: str, slug: str) -> None:
     """Warn when the Hub id lacks the backend slug (planner should provide it)."""
     if slug and slug not in hub_model_id:
         print(f"warning: hub_model_id {hub_model_id} lacks the backend slug {slug!r}")
+
+
+def write_call_handle(output_dir: str | Path, key: str, payload: dict[str, Any]) -> Path:
+    """Persist the spawned Modal call id so a crash cannot orphan the job.
+
+    Called immediately after spawn(), before the blocking get(): the
+    operator resumes the harvest with resume_call_id=<call_id>.
+    """
+    directory = Path(output_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{key}.json"
+    path.write_text(
+        json.dumps(
+            {**payload, "handle_key": key, "written_at": datetime.now(timezone.utc).isoformat()},
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def get_with_spend(call: Any, record_fn: Any) -> Any:
+    """Block on a Modal call, reporting elapsed wall time even on failure.
+
+    The finally block keeps crashed jobs in the spend ledger the cap
+    enforces; a later resume records its own wait, so the ledger stays
+    additive across the crash.
+    """
+    import time as _time
+
+    started = _time.monotonic()
+    try:
+        return call.get()
+    finally:
+        record_fn(_time.monotonic() - started)
 
 
 if modal is not None:
@@ -319,16 +356,30 @@ def main() -> None:
             "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate),
             "resolved_config": OmegaConf.to_container(cfg, resolve=True),
         }
-        import time as _time
-
-        call = train_lora.spawn(modal_job)
-        print(f"Modal function call id: {call.object_id}")
-        started = _time.monotonic()
-        result = call.get()
-        record_spend(
-            rates, gpu, _time.monotonic() - started,
-            f"sft-{bench_name}-{lang_code}-{base_role}-r{cfg.replicate}",
-            series["base_models"][base_role],
+        job_label = f"sft-{bench_name}-{lang_code}-{base_role}-r{cfg.replicate}"
+        if cfg.resume_call_id:
+            call_id = str(cfg.resume_call_id)
+            print(f"resuming Modal call {call_id} (harvest-only; no spawn)")
+            call = modal.FunctionCall.from_id(call_id)
+        else:
+            call = train_lora.spawn(modal_job)
+            call_id = call.object_id
+            print(f"Modal function call id: {call_id}")
+            handle_path = write_call_handle(
+                cfg.output_dir,
+                job_label,
+                {
+                    "call_id": call_id,
+                    "gpu": gpu,
+                    "timeout": timeout,
+                    "hub_model_id": cfg.hub_model_id,
+                    "train_repo": job["train_dataset"],
+                },
+            )
+            print(f"call handle written to {handle_path}")
+        base_model = series["base_models"][base_role]
+        result = get_with_spend(
+            call, lambda seconds: record_spend(rates, gpu, seconds, job_label, base_model)
         )
         print(f"Pushed to {result['hub_model_url']}; loss {result['train_loss']}")
 
