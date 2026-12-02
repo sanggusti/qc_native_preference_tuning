@@ -1,5 +1,7 @@
 # Methodology: language as the medium of finetuning and evaluation
 
+> Frozen for S01 at commit 9bf22cb (recorded 2026-12-02, issue #109): no further in-place edits; every change goes to `docs/experiments.md` section 4.
+
 This document is the pre-registered design for experiment series S01 (`configs/series/s01_language_medium.yaml`). It fixes the question, the estimands, the conditions, the data and translation protocol, the finetuning and evaluation protocols, the analysis plan and the go/no-go rules before any paid run is submitted. Changes after the first run are recorded as amendments in `docs/experiments.md`, never edited in place. The literature that motivates each choice is in [docs/research/5_language_as_medium.md](research/5_language_as_medium.md); the evaluation of the original plan is in [docs/plan_review.md](plan_review.md); the mechanics of running the matrix are in [docs/reproducibility.md](reproducibility.md).
 
 ![Pipeline flow from configs to analysis](diagrams/pipeline_flow.png)
