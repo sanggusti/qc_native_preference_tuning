@@ -33,6 +33,7 @@ def run_inference(config_yaml: str): ...
 - Container storage is ephemeral: persist outputs via `push_to_hub` or a `modal.Volume`.
 - Pass the experiment's Hydra config (path or dump) into the function; don't hardcode parameters.
 - Pick the smallest GPU that fits; smoke-test with a few rows before full runs.
+- Serving deployments cap at one container (`max_containers=1`); warm a fresh deploy with one request and confirm `/v1/models` 200 before any sweep, or concurrent cold requests stampede GPU containers (#137).
 
 ## Pre-flight
 
