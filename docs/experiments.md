@@ -32,9 +32,9 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | Phase | Unit | Planned | Actual | Artifacts and run URLs | Date |
 |---|---|---|---|---|---|
 | 0 | live model catalogue (`client.autoscientist.list_models()`) with per-size cost | | 17 models listed 2026-12-02 (see below); per-size cost unavailable, no billing endpoint | | 2026-12-02 |
-| 0 | fertility, characters per item, bits per byte per language and base | | | | |
-| 0 | NusaX identical-content-token share and chrF++ of each regional language against Indonesian (leakage threshold, D2 covariate) | | | | |
-| 0 | register and orthography audit of the FLORES-200 references (jv, min, ace, ban, bjn, bug) | | | | |
+| 0 | fertility, characters per item, bits per byte per language and base | | fertility (primary tpm: en 1.30, id 1.65, jv 2.07, su 2.14, min 2.13, ace 2.38, ban 2.14, bjn 2.04, bug 2.57; id/en ratio 1.27, inside the 1.2-1.6 premise band) and bits/byte (primary: en 1.28, id 1.49, jv 2.66, su 2.83, min 3.23, ace 3.92, ban 3.23, bjn 3.07, bug 3.87; contrast lower on all 9) on FLORES devtest 1012 items | data/covariates/fertility.json, bits_per_byte.json (local) + wandb datagen-covariates runs | 2026-12-02 |
+| 0 | NusaX identical-content-token share and chrF++ of each regional language against Indonesian (leakage threshold, D2 covariate) | | 400 pairs/language: identical-token share min 0.28, bjn 0.25, ban 0.20, jv 0.19, su 0.18, ace 0.13, bug 0.07 (en 0.02); chrF++ min 49.4, bjn 44.7, ban 37.2, jv 36.1, su 35.9, ace 30.1, bug 23.8 | data/covariates/similarity.json (local) + wandb datagen-covariates-similarity | 2026-12-02 |
+| 0 | register and orthography audit of the FLORES-200 references (jv, min, ace, ban, bjn, bug) | | jv refs: ngoko 459/1012, krama 0 (pin holds); diacritics as pinned (ace o-with-diaeresis/circumflex 1.7% non-ascii; bug e-acute/grave 2.7%; ban e-acute 0.3%; min/bjn quotes only) | data/covariates/reference_audit.json (local) + wandb datagen-covariates run | 2026-12-02 |
 | 1 | `language_expansion` probe with `estimate=True` per code | | | | |
 | 1 | FLORES-200 devtest calibration per language (Adaption and NLLB-200 chrF++, QE diagnostics) | about 5,000 rows | 8,096 rows Adaption (8/8 verified; NLLB pending) | data/calibration, docs/datasets.md | 2026-11-27 |
 | 1 | 50-row gsm8k probe per language with the full quality columns | 250 rows | 50 rows jv, gate green lid 0.92 (amended item rule) | data/translated, data/gate | 2026-11-27 |
