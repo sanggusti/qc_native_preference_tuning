@@ -13,6 +13,7 @@ base: primary          # base role in series base_models
 replicate: 1
 hub_model_id: null     # required; planner resolves from the series naming
 train_dataset_id: null # existing raw Adaption dataset; null = upload from the Hub repo
+resume_run_id: null  # set to an AutoScientist run id to skip create and harvest that run
 condition: null        # for wandb tags only; train identity is benchmark/language/base/replicate
 max_tier: 0            # highest bought tier; raise only after the tier's go/no-go rule passes
 smoke: false

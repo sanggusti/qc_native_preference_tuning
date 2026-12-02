@@ -1,10 +1,13 @@
 """No-network tests for the SFT backend: mapping, seeds, naming."""
 
+import json
+
 import pytest
 
 from pipeline.training.sft_finetune import (
     check_backend_slug,
     format_example,
+    get_with_spend,
     map_trainer_args,
     parse_target_modules,
     require_pinned_hyperparams,
@@ -12,6 +15,7 @@ from pipeline.training.sft_finetune import (
     run_name_for,
     scheduler_deviations,
     select_seed,
+    write_call_handle,
 )
 
 
@@ -122,3 +126,36 @@ def test_check_backend_slug_warns_only(capsys):
     assert capsys.readouterr().out == ""
     check_backend_slug("m", "-sft")
     assert "warning" in capsys.readouterr().out
+
+
+def test_write_call_handle_persists_call_id(tmp_path):
+    path = write_call_handle(
+        tmp_path / "sft",
+        "sft-gsm8k-en-primary-r1",
+        {"call_id": "call_123", "gpu": "A100", "hub_model_id": "m"},
+    )
+    assert path.name == "sft-gsm8k-en-primary-r1.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["call_id"] == "call_123"
+    assert payload["handle_key"] == "sft-gsm8k-en-primary-r1"
+    assert payload["written_at"]
+
+
+class _Call:
+    def __init__(self, result=None, error=None):
+        self.result = result
+        self.error = error
+
+    def get(self):
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def test_get_with_spend_records_on_success_and_failure():
+    seen = []
+    assert get_with_spend(_Call(result={"ok": True}), seen.append) == {"ok": True}
+    assert len(seen) == 1 and seen[0] >= 0
+    with pytest.raises(RuntimeError, match="boom"):
+        get_with_spend(_Call(error=RuntimeError("boom")), seen.append)
+    assert len(seen) == 2 and seen[1] >= 0

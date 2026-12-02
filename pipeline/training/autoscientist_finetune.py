@@ -12,7 +12,7 @@ import json
 import subprocess
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -81,7 +81,15 @@ def build_create_kwargs(
 
 
 def idempotency_key_for(series: str, benchmark: str, language: str, base: str, replicate: int) -> str:
-    """Fresh idempotency key per replicate."""
+    """Fresh idempotency key per replicate.
+
+    Server retry semantics (per the installed Adaption SDK docstring, not yet
+    probed live): the key is scoped to dataset_id, so repeating create()
+    while a run with this key is still in progress returns that run instead
+    of starting a second one. Once the run is terminal the key no longer
+    matches and the same request starts (and bills) a new run. Probe the live
+    behavior with a paid create before Phase 4.
+    """
     return f"{series}-{benchmark}-{language}-{base}-r{replicate}"
 
 
@@ -175,6 +183,26 @@ def print_preflight(
     print("  tracking: wandb finetune run with resolved config + best_win_rate")
 
 
+def write_run_handle(output_dir: str | Path, key: str, payload: dict[str, Any]) -> Path:
+    """Persist the submitted run handle so a crash cannot orphan a paid run.
+
+    Called immediately after create(), before the blocking wait: on a
+    TrainingTimeout the operator resumes the harvest with
+    resume_run_id=<run_id> instead of submitting a second run.
+    """
+    directory = Path(output_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{key}.json"
+    path.write_text(
+        json.dumps(
+            {**payload, "idempotency_key": key, "written_at": datetime.now(timezone.utc).isoformat()},
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
 def download_artifact(client: Any, run_id: str, output_dir: str | Path) -> Path:
     """Download the best checkpoint via the binary body (SDK 0.10.0)."""
     directory = Path(output_dir)
@@ -249,7 +277,7 @@ def main() -> None:
 
     @hydra_main(version_base=None, config_path="../../configs", config_name="autoscientist_finetune")
     def hydra_main_fn(cfg: DictConfig) -> None:
-        from adaption import Adaption
+        from adaption import Adaption, TrainingTimeout
 
         series = cfg.series
         bench_name, lang_code = cfg.benchmark.name, cfg.language.code
@@ -311,10 +339,37 @@ def main() -> None:
         print_preflight(
             bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, dataset_id, job["tier"]
         )
-        run = client.autoscientist.create(**kwargs)
-        final = client.autoscientist.wait_for_completion(run.id)
+        if cfg.resume_run_id:
+            if needs_pinning(hyperparams):
+                raise ValueError(
+                    "cannot resume with unpinned hyperparams: run the English gsm8k primary cell first"
+                )
+            run_id = str(cfg.resume_run_id)
+            print(f"resuming AutoScientist run {run_id} (harvest-only; no create)")
+        else:
+            run = client.autoscientist.create(**kwargs)
+            run_id = run.id
+            handle_path = write_run_handle(
+                cfg.output_dir,
+                key,
+                {
+                    "run_id": run_id,
+                    "dataset_id": dataset_id,
+                    "model": model,
+                    "hub_model_id": cfg.hub_model_id,
+                },
+            )
+            print(f"submitted run {run_id}; handle written to {handle_path}")
+        try:
+            final = client.autoscientist.wait_for_completion(run_id)
+        except TrainingTimeout:
+            print(
+                f"wait timed out; run {run_id} continues server-side, "
+                f"resume with resume_run_id={run_id}"
+            )
+            raise
         check_match(dict(hyperparams), auto["max_iterations"], final)
-        artifact = download_artifact(client, run.id, cfg.output_dir)
+        artifact = download_artifact(client, run_id, cfg.output_dir)
         url = push_artifact(artifact, cfg.hub_model_id, bool(cfg.private))
         print(f"Pushed to {url}")
         maybe_log_wandb(
