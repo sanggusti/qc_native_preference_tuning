@@ -66,7 +66,7 @@ Legend for the scorer column: agnostic (numeric, letter or execution), English-d
 
 ## 4. The second benchmark and the roadmap
 
-S01 runs gsm8k in tier 0. MedQA, the original second benchmark, is parked at tier 3 through the series `tiers` block because a thousand rows of letter answers teach the answer format rather than the task, the base sits near chance in the regional languages, and the borrowing policy keeps the medical terms Indonesian or Latin so the medium is barely varied. Phase 2 decides the second benchmark against five criteria, recorded as an amendment in `docs/experiments.md`:
+S01 runs gsm8k in tier 0. Decided 2026-11-27 (experiments.md section 4, issue #62): the second benchmark is medpool, a medqa + medmcqa pool (500+500 train, 125+125 test), parked at tier 3; the candidate probes below were skipped by maintainer decision. MedQA, the original second benchmark, stays in the registry unused because a thousand rows of letter answers teach the answer format rather than the task, the base sits near chance in the regional languages, and the borrowing policy keeps the medical terms Indonesian or Latin so the medium is barely varied. The criteria below now apply to any future benchmark decision, recorded as an amendment in `docs/experiments.md`:
 
 1. Finetuning on 1,000 rows moves the primary base by at least the target detectable difference (`analysis.target_mde_points`) in English, measured with an English-only probe that costs no translation: finetune on the English train subset with the pinned recipe and evaluate on the English test split. A benchmark that does not move in English cannot show a medium effect either.
 2. The scorer is language-agnostic (section 1).

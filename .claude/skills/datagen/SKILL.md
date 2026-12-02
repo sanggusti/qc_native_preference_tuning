@@ -5,7 +5,7 @@ description: Create, translate, or enhance training/eval datasets with Adaption 
 
 # Dataset generation (Adaption Adaptive Data + HF)
 
-Reference pipeline: `pipeline/datagenerator/evals_translate/mgsm_convert.py` (HF load -> Adaption translate -> preference pairs -> `save_to_disk` + `push_to_hub`). Extend it via configs, not forks. SDK details: `references/adaption-datasets.md`.
+Reference pipeline: `pipeline/datagenerator/translate_benchmark.py` (registry-driven: source load -> one-column-per-run Adaption translate -> canonical schema + quality columns -> `push_to_hub`). Extend it via configs, not forks. `evals_translate/mgsm_convert.py` is the legacy preference-pair reference (fixed for SDK 0.10.0, not used in S01). SDK details: `references/adaption-datasets.md`.
 
 ## Lifecycle
 
@@ -61,4 +61,4 @@ client.datasets.download(ds.dataset_id, file_format="jsonl").write_to_file("adap
 
 ## Config
 
-Each datagen experiment = one YAML in `configs/datagenerator/translate/` (template: `_template.yaml`). Existing example: `configs/datagenerator/evals_convert/mgsm_convert.yaml`.
+Each datagen run = the root schema `configs/translate_benchmark.yaml` (Hydra groups `series`/`benchmark`/`language` + CLI overrides, e.g. `benchmark=gsm8k language=jv split=test max_rows=20 push_to_hub=sanggusti/gsm8k-jv`). Gating is `pipeline/datagenerator/gate.py` (`configs/datagenerator/gate.yaml`); FLORES calibration is `calibrate_flores.py`; the review kit is `review_export.py`/`review_import.py` (`configs/review_kit.yaml`). Legacy example: `configs/datagenerator/evals_convert/mgsm_convert.yaml`.

@@ -6,7 +6,7 @@ Every series, every paid run and every artifact is recorded here. The planner ou
 
 | Series | Config | Question | Status | Pre-registration commit |
 |---|---|---|---|---|
-| S01 | `configs/series/s01_language_medium.yaml` | which language of finetuning data is best for each target language: native, English anchor, Indonesian pivot or pooled (docs/methodology.md) | designed and re-reviewed (docs/plan_review.md section 5); Phase 0 not started | to be recorded at the first paid run |
+| S01 | `configs/series/s01_language_medium.yaml` | which language of finetuning data is best for each target language: native, English anchor, Indonesian pivot or pooled (docs/methodology.md) | in progress: gsm8k + medpool translated with partial gate (`docs/datasets.md`), live catalogue recorded (section 8); covariates, NLLB set, finetunes and evals pending | to be recorded at the first paid run |
 | S02 | to be created from S01 with `max_iterations: 3`, `target_win_rate: 1.0` | does the adaptive AutoScientist loop change the language ranking | planned after S01 tier 0 | |
 | S03 | to be created | preference tuning with cross-lingual consistency pairs | planned | |
 | S04 | to be created | additional benchmarks and the second language wave (ban, bjn, bug, mad) | planned | |
@@ -21,7 +21,7 @@ Every series, every paid run and every artifact is recorded here. The planner ou
 
 Per tier (finetunes / evaluations): tier 0, gsm8k on en, id, jv, su, min with the native, English-anchor and Indonesian-pivot arms, 15 / 85; tier 1, the transparent-backend check on en and id (6 runs on Modal) and the contrast base on gsm8k (15), 21 / 33; tier 2, Acehnese, Balinese, Banjarese and Buginese in every lower-tier condition and the pooled model, 27 / 131; tier 3, the second benchmark (medqa as placeholder), 30 / 156.
 
-Base models (provisional until the Phase 2 floor rule, issue #63): primary `google/gemma-3-4b-it`, contrast `meta-llama/Llama-3.2-3B-Instruct`. Languages: en, id, jv, su, min (tier 0), ace, ban, bjn, bug (tier 2). Benchmarks: gsm8k (tier 0); medpool (tier 3, decided 2026-11-27). Replicates: 3 (to be confirmed or revised by the Phase 4 rule).
+Base models (provisional until the Phase 2 floor rule, issue #63): primary `google/gemma-3-4b-it`, contrast `meta-llama/Llama-3.2-3B-Instruct`. Neither id is on the live catalogue of 2026-12-02 (section 8); the floor rule picks from that list. Languages: en, id, jv, su, min (tier 0), ace, ban, bjn, bug (tier 2). Benchmarks: gsm8k (tier 0); medpool (tier 3, decided 2026-11-27). Replicates: 3 (to be confirmed or revised by the Phase 4 rule).
 
 s01_extended (S01 constants plus arc, mmlu, humaneval at tier 3; issue #57): 99 datasets, 183 finetunes, 873 evals; tiers 0-2 unchanged (15/85, 21/33, 27/131).
 
@@ -31,7 +31,7 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 
 | Phase | Unit | Planned | Actual | Artifacts and run URLs | Date |
 |---|---|---|---|---|---|
-| 0 | live model catalogue (`client.autoscientist.list_models()`) with per-size cost | | | | |
+| 0 | live model catalogue (`client.autoscientist.list_models()`) with per-size cost | | 17 models listed 2026-12-02 (see below); per-size cost unavailable, no billing endpoint | | 2026-12-02 |
 | 0 | fertility, characters per item, bits per byte per language and base | | | | |
 | 0 | NusaX identical-content-token share and chrF++ of each regional language against Indonesian (leakage threshold, D2 covariate) | | | | |
 | 0 | register and orthography audit of the FLORES-200 references (jv, min, ace, ban, bjn, bug) | | | | |
@@ -78,24 +78,54 @@ Datasets `sanggusti/{benchmark}-{language}` (splits train, test), derived splits
 
 ## 6. Roadmap of stage modules
 
-Tracked as follow-up issues; the planner prints these entry points.
+Tracked as follow-up issues; the planner prints these entry points. All modules are implemented with tests (204 pass, 2026-12-02); what remains is running them in phase order.
 
 | Module | Needed by | Status |
 |---|---|---|
-| `pipeline/covariates/fertility.py`, `bits_per_byte.py` | Phase 0 | not started (#49) |
-| `pipeline/datagenerator/translate_benchmark.py` | Phase 1 | not started (#50; reference: `evals_translate/mgsm_convert.py`, fixed for SDK 0.10.0) |
-| `pipeline/datagenerator/gate.py` | Phase 1 | not started (#51) |
-| `pipeline/modal_runner/nllb_translate.py` | Phase 1 | not started (#52) |
-| `pipeline/evals/serve_modal.py` | Phase 2 | not started (#55) |
-| `pipeline/datagenerator/derive_split.py` | Phase 3 | not started (#53) |
-| `pipeline/training/autoscientist_finetune.py` | Phase 4 | not started (#54) |
-| `pipeline/training/sft_finetune.py` | Phase 5 | not started (#61) |
-| `pipeline/datagenerator/pool_benchmark.py` | Phase 6 | not started (#53) |
-| `src/analysis/` | Phase 4 | not started (#56; equivalence test #64) |
+| `pipeline/covariates/fertility.py`, `bits_per_byte.py` (+ `similarity.py`, `reference_audit.py`) | Phase 0 | implemented (#49; `tests/test_covariates.py`), not yet run |
+| `pipeline/datagenerator/translate_benchmark.py` | Phase 1 | implemented (#50; `tests/test_translate_benchmark.py`); ran for gsm8k, medpool, FLORES calibration (see `docs/datasets.md`) |
+| `pipeline/datagenerator/gate.py` | Phase 1 | implemented (#51; `tests/test_gate.py`); ran partial gate 4/9 rules (see `docs/datasets.md`) |
+| `pipeline/datagenerator/calibrate_flores.py` | Phase 1 | implemented (`tests/test_calibrate_flores.py`); ran 8,096 rows |
+| `pipeline/datagenerator/review_export.py`, `review_import.py` | Phase 1 | implemented (#58; `tests/test_review_kit.py`), review not yet run |
+| `pipeline/modal_runner/nllb_translate.py` | Phase 1 | implemented (#52; `tests/test_nllb.py`), NLLB set not yet run |
+| `pipeline/modal_runner/budget.py` | Phase 1 | implemented (`tests/test_modal_budget.py`) |
+| `pipeline/evals/serve_modal.py`, `pipeline/evals/run_cells.py` | Phase 2 | implemented (#55; `tests/test_eval_sweep.py`), sweeps not yet run |
+| `pipeline/datagenerator/derive_split.py` | Phase 3 | implemented (#53; `tests/test_derive_split.py`), `-rt`/`-pro1` splits not yet run |
+| `pipeline/training/autoscientist_finetune.py` | Phase 4 | implemented (#54; `tests/test_autoscientist_finetune.py`), finetunes not yet run (blocked: zero Adaption credits, hyperparams unpinned) |
+| `pipeline/training/sft_finetune.py` | Phase 5 | implemented (#61; `tests/test_sft_finetune.py`), not yet run (blocked: same recipe decision, see `docs/modal_cost_model.md`) |
+| `pipeline/datagenerator/pool_benchmark.py` | Phase 6 | implemented (#53; `tests/test_medpool.py`), pooled set not yet built |
+| `src/analysis/` | Phase 4 | implemented (#56; equivalence test #64; `tests/test_analysis.py`, `tests/test_equivalence.py`), no eval logs to analyze yet |
 | `src/evals/tasks/translated_benchmark.py` | Phase 2 | implemented incl. code_exec sandbox scoring and arc/mmlu/humaneval layouts (#57) |
+| `pipeline/preflight.py` | Phase 4 | implemented (`tests/test_preflight.py`); tier/floor/name gate enforced by both training entry points |
 
 Decisions pending, each recorded as an amendment when made: the second benchmark (#62, Phase 2) and the base model size against the floor rule (#63, Phase 2). Execution of Phases 0 to 2 is #59; the human review kit is #58.
 
 ## 7. Pre-flight record for the first paid run
 
 Before the first `datasets.run` or `autoscientist.create` of S01, this section is filled with the items of the AGENTS.md checklist: the config path, the dataset verification, the model verification from the live catalogue, the push targets, the wandb run names, the cost from `estimate=True`, and the smoke run that preceded it.
+
+## 8. Live model catalogue (Phase 0, 2026-12-02)
+
+From `client.autoscientist.list_models()` (Adaption SDK 0.10.0). The methodology (4.1) names this list authoritative for base-model selection.
+
+| Model id | Methods | Training types |
+|---|---|---|
+| google/gemma-3-4b-pt | sft | lora, full |
+| google/gemma-4-31B-it | sft, dpo | lora, full |
+| google/gemma-4-31B-it-VLM | sft, dpo | lora |
+| openai/gpt-oss-120b | sft, dpo | lora |
+| openai/gpt-oss-20b | sft, dpo | lora |
+| meta-llama/Llama-3.3-70B-Instruct-Reference | sft, dpo | lora, full |
+| meta-llama/Llama-4-Scout-17B-16E-Instruct | sft, dpo | lora |
+| mistralai/Mixtral-8x7B-Instruct-v0.1 | sft, dpo | lora, full |
+| nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16 | sft, dpo | lora |
+| nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16 | sft, dpo | lora |
+| Qwen/Qwen3-4B-Base | sft, dpo | lora, full |
+| Qwen/Qwen3.5-122B-A10B | sft, dpo | lora |
+| Qwen/Qwen3.5-2B | sft, dpo | lora, full |
+| Qwen/Qwen3.5-4B | sft, dpo | lora, full |
+| Qwen/Qwen3.5-9B | sft, dpo | lora |
+| Qwen/Qwen3.6-27B | sft, dpo | lora, full |
+| Qwen/Qwen3.6-35B-A3B | sft, dpo | lora |
+
+Finding: neither provisional S01 base id is on the list. `google/gemma-3-4b-it` is absent (only the `-pt` pretraining checkpoint at 4B); `meta-llama/Llama-3.2-3B-Instruct` is absent (no Llama 3.2 at all). The Phase 2 floor rule (issue #63) must therefore pick from this catalogue, and the series `base_models` will move by amendment when it does. No design text changes until then.

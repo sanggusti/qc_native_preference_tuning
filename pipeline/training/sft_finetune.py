@@ -138,7 +138,7 @@ def check_backend_slug(hub_model_id: str, slug: str) -> None:
 
 if modal is not None:
     app = modal.App(name="qc-native-preference")
-    sft_image = modal.Image.debian_slim().uv_pip_install(
+    sft_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
         "torch==2.9.1",
         "transformers==4.56.2",
         "accelerate",

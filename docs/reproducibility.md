@@ -42,7 +42,7 @@ Template: `configs/language/_template.yaml`. Entries today: en, id, jv, su, min,
 | `translate.prompt_template_key` | the instruction template that is translated once per language |
 | `translate.variants` | derived eval-only splits (`rt`, `nllb`, `pro1`) |
 
-Template: `configs/benchmark/_template.yaml`. Entries today: gsm8k, medqa.
+Template: `configs/benchmark/_template.yaml`. Entries today: gsm8k, medpool (the S01 second benchmark), medqa (registry placeholder, unused since the medpool decision), arc, mmlu, humaneval (parked at tier 3 of s01_extended).
 
 ### 2.3 Series: `configs/series/{series}.yaml`
 
@@ -50,7 +50,7 @@ A series is one controlled experiment. It names the base models (`primary`, `con
 
 Condition keys: `train` (`null`, `same`, `other`, `all`, or a language code), `tier`, `description`, and optionally `eval_languages`, `exclude_eval_languages`, `benchmarks`, `bases`, `eval_variant`, `backend` (default `autoscientist`; any other backend needs an entry in `naming.backend_slugs` and the `{backend_slug}` slot in the model template).
 
-A cell's tier is the maximum of its condition tier, its benchmark tier (`tiers.benchmarks`) and the tiers of its evaluation and training languages (`tiers.languages`). Parking medqa at tier 3 or Acehnese at tier 2 is one line in the `tiers` block; no condition changes, and the cells reappear at their tier when the go/no-go rule passes.
+A cell's tier is the maximum of its condition tier, its benchmark tier (`tiers.benchmarks`) and the tiers of its evaluation and training languages (`tiers.languages`). Parking medpool at tier 3 or Acehnese at tier 2 is one line in the `tiers` block; no condition changes, and the cells reappear at their tier when the go/no-go rule passes.
 
 ## 3. The planner
 
@@ -84,23 +84,23 @@ Base and backend slugs are declared in the series file (`naming.base_slugs`, `na
 
 ## 5. Stage commands
 
-The planner prints one command per unit of work. The eval command is runnable today for any split whose Hub repository exists; the datagen and finetune modules are on the roadmap (section 8) and the printed commands are their specification.
+The planner prints one command per unit of work. Every stage module below is implemented with tests (section 8); the eval command is runnable for any split whose Hub repository exists, and the datagen and finetune commands run against Adaption and Modal with the pre-flight checklist from AGENTS.md.
 
 ```bash
-# datagen (planned module): one Adaption translation run per benchmark x language
+# datagen: one Adaption translation run per benchmark x language
 uv run python -m pipeline.datagenerator.translate_benchmark benchmark=gsm8k language=jv \
     series=s01_language_medium push_to_hub=sanggusti/gsm8k-jv
 
-# derived eval splits (planned module): round trip, NLLB-200, digit re-instantiation
+# derived eval splits: round trip, NLLB-200, digit re-instantiation
 uv run python -m pipeline.datagenerator.derive_split benchmark=gsm8k language=jv variant=rt \
     series=s01_language_medium push_to_hub=sanggusti/gsm8k-jv-rt
 
-# finetune (planned module): one AutoScientist run per benchmark x base x train language x replicate
+# finetune: one AutoScientist run per benchmark x base x train language x replicate
 uv run python -m pipeline.training.autoscientist_finetune series=s01_language_medium \
     benchmark=gsm8k base=primary language=jv replicate=1 \
     hub_model_id=sanggusti/gsm8k-jv-s01_language_medium-gemma3-4b-r1
 
-# finetune, transparent backend (planned module): the sft_check cells, plain LoRA on Modal with a fixed seed
+# finetune, transparent backend: the sft_check cells, plain LoRA on Modal with a fixed seed
 uv run python -m pipeline.training.sft_finetune series=s01_language_medium \
     benchmark=gsm8k base=primary language=id replicate=1 \
     hub_model_id=sanggusti/gsm8k-id-s01_language_medium-gemma3-4b-sft-r1
@@ -148,27 +148,30 @@ Adding a benchmark:
 
 ## 8. What exists and what remains
 
-Implemented in this revision:
+All stage modules are implemented with tests (204 tests pass, 2026-12-02):
 
-- Registries for languages, benchmarks and series; the loader and matrix expansion in `src/utils/registry.py`; the planner `pipeline/plan.py`; tests.
-- The evaluation task `src/evals/tasks/translated_benchmark.py` with fixture tests.
-- The legacy MGSM converter fixed for Adaption SDK 0.10.0 (`mgsm_convert.py`) with stub-client tests.
+- Registries for languages, benchmarks and series; the loader and matrix expansion in `src/utils/registry.py`; the planner `pipeline/plan.py` (`tests/test_registry.py`); the tier/floor/name gate in `pipeline/preflight.py` (`tests/test_preflight.py`).
+- The evaluation task `src/evals/tasks/translated_benchmark.py` with fixture tests (`tests/test_translated_benchmark.py`).
+- The legacy MGSM converter fixed for Adaption SDK 0.10.0 (`mgsm_convert.py`) with stub-client tests (`tests/test_mgsm_convert.py`).
 - Diagrams under `docs/diagrams/` (draw.io sources, SVG and PNG renders, and the generator and renderer scripts).
 
-Remaining stage modules, in the order the phases need them (tracked in `docs/experiments.md`):
+| Stage module | Purpose | Tests |
+|---|---|---|
+| `pipeline/covariates/fertility.py`, `bits_per_byte.py`, `similarity.py`, `reference_audit.py` | per-language, per-item token counts, base-model bits per byte on FLORES-200 devtest (runs on Modal), NusaX similarity, reference audit | `tests/test_covariates.py` |
+| `pipeline/datagenerator/translate_benchmark.py` | registry-driven translation: fixed item subset, blueprint route with pinned settings, canonical schema, quality columns, gate, Hub push, raw-mode upload | `tests/test_translate_benchmark.py` |
+| `pipeline/datagenerator/gate.py` | structural checks, GlotLID, leakage, register, chrF++ against references, thresholds, report into the dataset card | `tests/test_gate.py` |
+| `pipeline/modal_runner/nllb_translate.py` | NLLB-200 3.3B on Modal: FLORES calibration translations, second-opinion translations, back-translations for the quality columns and the round-trip split (Phase 1) | `tests/test_nllb.py` |
+| `pipeline/modal_runner/budget.py` | Modal spend ledger against `configs/modal_rates.yaml` | `tests/test_modal_budget.py` |
+| `pipeline/datagenerator/derive_split.py` | round-trip, NLLB-200 and digit re-instantiation splits, calling the NLLB job | `tests/test_derive_split.py` |
+| `pipeline/datagenerator/pool_benchmark.py` | the pooled training set at equal total rows | `tests/test_medpool.py` |
+| `pipeline/datagenerator/calibrate_flores.py` | FLORES-200 calibration runs per language | `tests/test_calibrate_flores.py` |
+| `pipeline/datagenerator/review_export.py`, `review_import.py` | human review kit export and error-span import | `tests/test_review_kit.py` |
+| `pipeline/training/autoscientist_finetune.py` | pinned create call, `best_hyperparams` check, artifact download, Hub push, wandb logging | `tests/test_autoscientist_finetune.py` |
+| `pipeline/training/sft_finetune.py` | the transparent backend: LoRA SFT on Modal with the pinned hyperparameters copied field by field and a fixed seed per replicate; Hub push under the `-sft` slug; wandb logging | `tests/test_sft_finetune.py` |
+| `pipeline/evals/serve_modal.py`, `pipeline/evals/run_cells.py` | one vLLM server per checkpoint, Inspect through the OpenAI-compatible provider, smoke wrapper; sweep runner over planner cells | `tests/test_eval_sweep.py` |
+| `src/analysis/` | log reader, paired bootstrap, mixed models, contrast tables with corrections, figures, the identification statement | `tests/test_analysis.py`, `tests/test_equivalence.py` |
 
-| Module | Purpose |
-|---|---|
-| `pipeline/covariates/fertility.py`, `bits_per_byte.py` | per-language, per-item token counts and base-model bits per byte on FLORES-200 devtest (runs on Modal) |
-| `pipeline/datagenerator/translate_benchmark.py` | registry-driven translation: fixed item subset, blueprint route with pinned settings, canonical schema, quality columns, gate, Hub push, raw-mode upload |
-| `pipeline/datagenerator/gate.py` | structural checks, GlotLID, leakage, register, chrF++ against references, thresholds, report into the dataset card |
-| `pipeline/modal_runner/nllb_translate.py` | NLLB-200 3.3B on Modal: FLORES calibration translations, second-opinion translations, back-translations for the quality columns and the round-trip split (Phase 1) |
-| `pipeline/datagenerator/derive_split.py` | round-trip, NLLB-200 and digit re-instantiation splits, calling the NLLB job |
-| `pipeline/datagenerator/pool_benchmark.py` | the pooled training set at equal total rows |
-| `pipeline/training/autoscientist_finetune.py` | pinned create call, `best_hyperparams` check, artifact download, Hub push, wandb logging |
-| `pipeline/training/sft_finetune.py` | the transparent backend: LoRA SFT on Modal with the pinned hyperparameters copied field by field and a fixed seed per replicate; Hub push under the `-sft` slug; wandb logging |
-| `pipeline/evals/serve_modal.py` | one vLLM server per checkpoint, Inspect through the OpenAI-compatible provider, smoke wrapper |
-| `src/analysis/` | log reader, paired bootstrap, mixed models, contrast tables with corrections, figures, the identification statement |
+What remains is execution, not code: the modules above have run for translation and gating (see `docs/datasets.md`), while finetunes, full eval sweeps and the analysis report await their phases in `docs/experiments.md`.
 
 ## 9. Environment and tracking
 

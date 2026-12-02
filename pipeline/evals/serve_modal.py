@@ -56,7 +56,7 @@ def resolve_endpoint(
 
 if modal is not None:
     app = modal.App(name="qc-native-preference-eval")
-    vllm_image = modal.Image.debian_slim().uv_pip_install(
+    vllm_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
         "vllm==0.8.5",
         "huggingface_hub",
     )

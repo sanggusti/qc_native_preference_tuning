@@ -84,8 +84,8 @@ def render_table(series: DictConfig, cells: list[dict]) -> str:
 
 def render_commands(series: DictConfig, cells: list[dict], stage: str) -> str:
     lines: list[str] = [
-        "# Entry points below are the stage modules specified in docs/reproducibility.md;",
-        "# a module that does not exist yet is on the roadmap in docs/experiments.md.",
+        "# Entry points below are the implemented stage modules (docs/reproducibility.md 8);",
+        "# run every paid command only after the AGENTS.md pre-flight checklist.",
     ]
     if stage in ("all", "datagen"):
         lines.append(

@@ -11,11 +11,12 @@ This is a research repo, not a product. The workflow is tool-driven:
 ## Setup and commands
 
 - Package manager is `uv`. Always use the repo venv, never system Python: `uv run <cmd>` or `.venv/bin/python`.
-- Install: `uv sync` (add `--extra training --extra modal --extra dev` as needed).
+- Python is pinned to 3.12 (`.python-version`, `requires-python <3.14`): Hydra 1.3 argparse crashes on 3.14 and the Modal image builder supports 3.10 to 3.13 only. `uv sync` picks the pinned version automatically.
+- Install: `uv sync --extra training --extra modal --extra dev` (all extras; every stage needs them).
 - Tests: `uv run pytest` (live-API tests skip automatically when keys are missing).
 - Lint: `uv run ruff check .`
-- Run an Inspect eval: `uv run inspect eval src/evals/tasks/multilingual_qa.py --model [publisher/target_model] -T language=jv -T domain=medicine`
-- Run a pipeline (Hydra, config + CLI overrides): `uv run python -m pipeline.datagenerator.evals_translate.mgsm_convert target_language=Javanese max_rows=50`
+- Smoke an Inspect eval with no model and no Hub access: `uv run inspect eval src/evals/tasks/translated_benchmark.py --model mockllm/model -T benchmark=gsm8k -T language=id -T dataset_path=../../../tests/fixtures/gsm8k_id_sample.jsonl --limit 2` (`multilingual_qa.py` is kept only for secondary judged metrics).
+- Run a pipeline (Hydra registry groups + CLI overrides): `uv run python -m pipeline.datagenerator.translate_benchmark benchmark=gsm8k language=jv split=test max_rows=20`
 
 ## Tool routing
 
@@ -31,13 +32,13 @@ Use the platform built for the job. Do not hand-roll what a platform already doe
 | Publishing datasets and models | HF Hub (`push_to_hub`) | after datagen / finetune |
 | GPU compute (inference, custom training, batch jobs) | Modal | `pipeline/modal_runner/` |
 
-Reuse existing functions before writing new ones. Reference implementations: `pipeline/datagenerator/evals_translate/mgsm_convert.py` (Adaption translate -> preference pairs -> HF push), `src/evals/tasks/multilingual_qa.py` (parameterized Inspect task), `pipeline/modal_runner/sample_modal_inference.py` (Modal app + secrets).
+Reuse existing functions before writing new ones. Reference implementations: `pipeline/datagenerator/translate_benchmark.py` (registry-driven Adaption translate -> gate columns -> HF push; `evals_translate/mgsm_convert.py` is the legacy preference-pair reference, not used in S01), `src/evals/tasks/translated_benchmark.py` (parameterized Inspect task for every benchmark and language), `pipeline/modal_runner/sample_modal_inference.py` (Modal app + secrets; pin `python_version="3.12"` on images).
 
 ## Experiment configuration
 
 **Pipelines are generic; experiments are configs.** This is mandatory.
 
-- Three registries define an experiment: `configs/language/{code}.yaml` (one file per language), `configs/benchmark/{name}.yaml` (one file per standard task; the scorer must be language-agnostic), and `configs/series/{series}.yaml` (base models, languages, benchmarks, a `tiers` block that parks a benchmark or a language above the minimum publishable unit, conditions with tiers and an optional training `backend`, replicates, pinned AutoScientist, `sft` and translation constants, `analysis` constants such as the equivalence bound and the floor rule, naming templates). Templates: `configs/language/_template.yaml`, `configs/benchmark/_template.yaml`; stage-level templates remain under `configs/datagenerator/` and `configs/evals/`; per-run stage schemas live at `configs/` root.
+- Three registries define an experiment: `configs/language/{code}.yaml` (one file per language), `configs/benchmark/{name}.yaml` (one file per standard task; the scorer must be language-agnostic), and `configs/series/{series}.yaml` (base models, languages, benchmarks, a `tiers` block that parks a benchmark or a language above the minimum publishable unit, conditions with tiers and an optional training `backend`, replicates, pinned AutoScientist, `sft` and translation constants, `analysis` constants such as the equivalence bound and the floor rule, naming templates). Templates: `configs/language/_template.yaml`, `configs/benchmark/_template.yaml`; stage-level templates remain under `configs/datagenerator/` and `configs/evals/`; per-run stage schemas live at `configs/` root (`translate_benchmark.yaml`, `autoscientist_finetune.yaml`, `sft_finetune.yaml`, `derive_split.yaml`, `eval_sweep.yaml`, `calibrate_flores.yaml`, `review_kit.yaml`, `plan.yaml`). There is no `configs/training/` directory.
 - `uv run python -m pipeline.plan [series=...] [tier=0] [format=commands stage=datagen|finetune|eval]` expands a series into every dataset, finetune and eval cell with its derived names and command. A cell's tier is the maximum of its condition, benchmark and language tiers; `tier=0` is the minimum publishable unit and tiers are bought in order, each after its go/no-go rule in `docs/methodology.md` section 11. Paste the plan into `docs/experiments.md` before the first paid run of a series.
 - Never hardcode experiment parameters (language, benchmark, model, dataset repo, row counts, register, seeds, bounds) in pipeline code. New language or benchmark = one registry file plus its code in the series list (and a `tiers` entry if it must wait for a gate); new experiment = new series file plus CLI overrides, reusing the existing stage modules. Parking or promoting a benchmark, a language or a condition is a tier change in the series file, never a deletion.
 - If a pipeline can't express a new experiment, extend it with new config keys, keeping old configs working.
@@ -74,14 +75,17 @@ Adaption runs, AutoScientist training, Modal GPU jobs, and eval sweeps cost mone
 
 ## Environment
 
-Loaded from `.env` at repo root (via `python-dotenv`; `tests/conftest.py` loads it for tests):
+Loaded from `.env` at repo root (via `python-dotenv`; `tests/conftest.py` loads it for tests). Status verified 2026-12-02:
 
-- `ADAPTION_API_KEY` -> Adaption (dataset enhancement, AutoScientist finetuning)
-- `HF_TOKEN` -> HuggingFace Hub (datasets, models, repos)
-- `WANDB_API_KEY` -> wandb tracking
-- `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` -> judge/baseline models for Inspect evals
+- `ADAPTION_API_KEY` -> Adaption (dataset enhancement, AutoScientist finetuning). Set and working: `autoscientist.list_models()` and `datasets.list` succeed. Note the series base ids (`google/gemma-3-4b-it`, `meta-llama/Llama-3.2-3B-Instruct`) are not on the live catalogue; the catalogue is copied into `docs/experiments.md` Phase 0.
+- `HF_TOKEN` -> HuggingFace Hub (datasets, models, repos). Set and working as user `sanggusti`; reads of `sanggusti/gsm8k-jv` succeed.
+- `WANDB_API_KEY` -> wandb tracking. Set and working as entity `gustiwinata` (project `qc_native_preference_tuning`).
+- `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` -> judge/baseline models for Inspect evals. Missing from `.env`; add before any judged eval or OpenAI/Anthropic baseline run.
+- `MODAL_KEY` / `MODAL_SECRET` in `.env` are not read by any project code. Modal authenticates via `~/.modal.toml` (run `modal setup` once; this machine uses profile `sanggusti`). Verified working with `python_version="3.12"` images; local Python 3.14 cannot build Modal images.
+- `LIGHTNING_API_KEY` / `LITAI_MODEL` are legacy keys; Lightning AI is down, never route work to Lightning/litai.
+- `METR_KEY` is productivity-study tooling, unrelated to the research workflow.
 
-Modal jobs read cloud secrets named `huggingface` and `wandb` (`modal.Secret.from_name(...)`), not the local `.env`.
+Modal jobs read cloud secrets named `huggingface` and `wandb` (`modal.Secret.from_name(...)`), not the local `.env`. Both secrets exist in the `sanggusti` workspace (verified 2026-12-02).
 
 ## Literature first
 

@@ -15,7 +15,8 @@ Reference: `pipeline/modal_runner/sample_modal_inference.py` (app `qc-native-pre
 import modal
 
 app = modal.App(name="qc-native-preference")
-image = modal.Image.debian_slim().uv_pip_install("torch", "transformers", "peft", "trl", "wandb", "datasets")
+# Pin the image Python: the builder supports 3.10-3.13 and the repo venv is 3.12.
+image = modal.Image.debian_slim(python_version="3.12").uv_pip_install("torch", "transformers", "peft", "trl", "wandb", "datasets")
 
 @app.function(
     image=image,
@@ -26,8 +27,9 @@ image = modal.Image.debian_slim().uv_pip_install("torch", "transformers", "peft"
 def run_inference(config_yaml: str): ...
 ```
 
-- Secrets are **cloud secrets** named `huggingface` and `wandb` (not local `.env`). Manage at modal.com or `uv run modal secret list`.
-- Run: `uv run modal run pipeline/modal_runner/<file>.py` (needs `--extra modal`; auth once via `modal setup`).
+- Secrets are **cloud secrets** named `huggingface` and `wandb` (not local `.env`). Manage at modal.com or `uv run modal secret list`. Both exist in the `sanggusti` workspace.
+- Auth is via `~/.modal.toml` (`modal setup` once; this machine uses profile `sanggusti`), not the `MODAL_KEY`/`MODAL_SECRET` entries in `.env`, which no project code reads.
+- Run: `uv run modal run pipeline/modal_runner/<file>.py` (needs `--extra modal`).
 - Container storage is ephemeral: persist outputs via `push_to_hub` or a `modal.Volume`.
 - Pass the experiment's Hydra config (path or dump) into the function; don't hardcode parameters.
 - Pick the smallest GPU that fits; smoke-test with a few rows before full runs.

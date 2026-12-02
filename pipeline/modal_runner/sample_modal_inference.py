@@ -2,7 +2,8 @@ import modal
 
 app = modal.App(name="qc-native-preference")
 
-image = modal.Image.debian_slim().env({"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}).uv_pip_install(
+# Pin the image Python: the Modal builder supports 3.10-3.13 (repo venv is 3.12).
+image = modal.Image.debian_slim(python_version="3.12").env({"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}).uv_pip_install(
         # Core ML
         "torch==2.9.1",
         "torchvision",

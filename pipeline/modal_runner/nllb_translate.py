@@ -181,7 +181,7 @@ def maybe_log_wandb(project: str, run_name: str, config: Any, row_count: int) ->
 if modal is not None:
     app = modal.App(name="qc-native-preference")
     image = (
-        modal.Image.debian_slim()
+        modal.Image.debian_slim(python_version="3.12")
         .env({"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
         .uv_pip_install(
             "torch==2.9.1",
