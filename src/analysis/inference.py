@@ -111,7 +111,7 @@ def contamination_did(
     n_draws: int = 10000,
     seed: int = 47,
 ) -> dict[str, float]:
-    """Contamination difference-in-differences with a two-level bootstrap interval (5.5, E9).
+    """Contamination difference-in-differences with a two-level bootstrap interval (5.5, 10.4).
 
     [A(en) - A^pro1(en)] - [A(L) - A^pro1(L)]: the contamination drop in
     English minus the drop in L, each cell resampled as in 10.2.
