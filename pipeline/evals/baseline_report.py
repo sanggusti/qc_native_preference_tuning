@@ -96,6 +96,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--lid-model", default=None)
     parser.add_argument("--covariates-dir", default=None)
     parser.add_argument("--with-mgsm", action="store_true")
+    parser.add_argument("--flores-quality", action="store_true",
+                        help="score calibration translations vs FLORES refs")
     args = parser.parse_args(argv)
 
     series = load_series(args.series)
@@ -186,6 +188,31 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         (out / "mgsm.md").write_text(rep.render_markdown_table(
             rows, ["split", "accuracy", "lo95", "hi95", "n"]), encoding="utf-8")
         artifacts["tables"]["mgsm"] = "mgsm.md"
+    if args.flores_quality:
+        from datasets import load_dataset
+
+        from pipeline.covariates._common import flores_sentences
+        from pipeline.covariates.similarity import chrf_plusplus
+
+        ind_refs = flores_sentences("facebook/flores", "ind_Latn", "devtest")
+        adapt, ind = {}, {}
+        for lang in ("id", "jv", "su", "min", "ace", "ban", "bjn", "bug"):
+            code = load_entry("language", lang)["flores_code"]
+            refs = flores_sentences("facebook/flores", code, "devtest")
+            rows = load_dataset(f"sanggusti/flores200-calibration-{lang}", split="train")
+            by_pos = {int(str(r["source_id"]).rsplit(":", 1)[-1]): str(r["translated_text"])
+                      for r in rows}
+            assert len(by_pos) == 1012 and set(by_pos) == set(range(1012)), lang
+            adapt[lang] = [chrf_plusplus(by_pos[i], refs[i]) for i in range(1012)]
+            ind[lang] = [chrf_plusplus(by_pos[i], ind_refs[i]) for i in range(1012)]
+        table = base.flores_table(adapt, ind)
+        for row in table:
+            if row["language"] == "id":
+                row["leakage"] = "n/a"  # target ref IS the Indonesian ref
+        (out / "flores_quality.md").write_text(rep.render_markdown_table(
+            table, ["language", "n", "adapt_median", "adapt_mean",
+                    "ind_median", "floor", "leakage"]), encoding="utf-8")
+        artifacts["tables"]["flores_quality"] = "flores_quality.md"
     (out / "provenance.json").write_text(
         json.dumps(base.provenance(log_files), indent=2), encoding="utf-8")
     print(f"wrote {len(artifacts['tables'])} tables, "

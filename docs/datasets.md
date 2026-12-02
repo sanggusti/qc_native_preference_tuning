@@ -51,6 +51,12 @@ All wandb runs backfilled (`datagen-flores-calibration-{lang}`).
 Note: the server reuses display names from a small pool, so names repeat.
 Dataset ids are the only reliable handle. Files: `data/calibration/`.
 
+Translation quality vs the FLORES refs (chrF++ mean, 1012 items, recomputed
+2026-12-02 from the published sets; matches admission-step0.json exactly):
+id 66.6, jv 50.7, min 50.2, bjn 45.4, su 44.5, ban 40.5, ace 33.8, bug 25.0.
+Floor 30 passes all but bug; own-above-Indonesian holds everywhere but bug
+(id is n/a by construction). Full table: `results/baseline/flores_quality.md`.
+
 ## gsm8k translation (done)
 
 Seeded train subset (1,000, seed 47) plus full test (1,319) per language,
