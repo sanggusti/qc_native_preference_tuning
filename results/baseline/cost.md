@@ -1,0 +1,20 @@
+| benchmark | language | n | mean_words | max_words | cap_hits |
+|---|---|---|---|---|---|
+| gsm8k | ace | 1319 | 150.7 | 1909 | 0 |
+| gsm8k | ban | 1319 | 232.2 | 1478 | 0 |
+| gsm8k | bjn | 1319 | 176.3 | 1447 | 0 |
+| gsm8k | bug | 1319 | 272.9 | 1638 | 0 |
+| gsm8k | en | 1319 | 209.7 | 1402 | 0 |
+| gsm8k | id | 1319 | 153.1 | 1323 | 0 |
+| gsm8k | jv | 1319 | 165.2 | 1521 | 0 |
+| gsm8k | min | 1319 | 172.7 | 1393 | 0 |
+| gsm8k | su | 1319 | 180.6 | 1977 | 0 |
+| medpool | ace | 250 | 2.0 | 2 | 0 |
+| medpool | ban | 250 | 2.0 | 2 | 0 |
+| medpool | bjn | 250 | 2.0 | 2 | 0 |
+| medpool | bug | 250 | 2.0 | 2 | 0 |
+| medpool | en | 250 | 106.7 | 295 | 0 |
+| medpool | id | 250 | 113.2 | 304 | 0 |
+| medpool | jv | 250 | 2.7 | 140 | 0 |
+| medpool | min | 250 | 122.7 | 865 | 0 |
+| medpool | su | 250 | 67.1 | 244 | 0 |
