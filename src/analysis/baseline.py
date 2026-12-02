@@ -93,6 +93,21 @@ def baseline_table(
     return rows
 
 
+_LINE_STYLES = (
+    ("chance", {"color": "#999999", "linestyle": ":"}),
+    ("floor", {"color": "#2ca02c", "linestyle": "--"}),
+    ("ceiling", {"color": "#d62728", "linestyle": "--"}),
+)
+_LINE_FALLBACK = {"color": "#1f77b4", "linestyle": "--"}
+
+
+def _line_style(name: str) -> dict[str, str]:
+    for keyword, style in _LINE_STYLES:
+        if keyword in name:
+            return style
+    return _LINE_FALLBACK
+
+
 def dot_interval_plot(
     labels: list[str],
     estimates: list[float],
@@ -101,27 +116,41 @@ def dot_interval_plot(
     path: str | Path,
     title: str = "Baseline accuracy with 95% intervals",
     reference_lines: dict[str, float] | None = None,
+    groups: list[str] | None = None,
 ) -> Path:
-    """Dot-interval panel in given order with annotated reference lines."""
+    """Dot-interval panel: first label on top, tier-colored points.
+
+    Reference lines carry distinct styles with direct labels (no legend
+    lookups); point groups get one legend entry each.
+    """
     positions = list(range(len(labels)))
     _, ax = plt.subplots(figsize=(6.5, max(2.5, 0.55 * len(labels) + 1)))
-    import numpy as np
 
-    ax.errorbar(
-        estimates, positions,
-        xerr=[np.subtract(estimates, lower), np.subtract(upper, estimates)],
-        fmt="o", capsize=3, color="black", ecolor="#444444",
-    )
+    series = sorted(set(groups)) if groups else [None]
+    palette = {name: f"C{i}" for i, name in enumerate(series)}
+    for name in series:
+        idx = [i for i, g in enumerate(groups or [None] * len(labels)) if g == name]
+        ax.errorbar(
+            [estimates[i] for i in idx], [positions[i] for i in idx],
+            xerr=[[estimates[i] - lower[i] for i in idx],
+                  [upper[i] - estimates[i] for i in idx]],
+            fmt="o", capsize=3, color=palette[name] if groups else "black",
+            ecolor="#444444", label=name,
+        )
     for name, value in (reference_lines or {}).items():
-        ax.axvline(value, linestyle="--", linewidth=1, label=f"{name} {value:g}")
+        style = _line_style(name)
+        ax.axvline(value, linewidth=1, **style)
+        ax.text(value, 0.97, f" {name} {value:g}",
+                transform=ax.get_xaxis_transform(), rotation=90,
+                va="top", ha="left", fontsize=8, color=style["color"])
     ax.set_yticks(positions)
     ax.set_yticklabels(labels)
     ax.invert_yaxis()
     ax.set_xlabel("accuracy")
     ax.set_xlim(0, 1)
     ax.set_title(title)
-    if reference_lines:
-        ax.legend(loc="lower left", fontsize=8)
+    if groups:
+        ax.legend(loc="lower right", fontsize=8)
     return _save(path)
 
 
@@ -309,6 +338,7 @@ def write_report(
     fertility: dict[str, float] | None = None,
     exposure: dict[str, float] | None = None,
     target_codes: dict[str, str] | None = None,
+    language_tiers: dict[str, int] | None = None,
     n_draws: int = 10000,
     seed: int = 47,
 ) -> dict[str, Any]:
@@ -333,7 +363,9 @@ def write_report(
     for benchmark in benchmarks:
         ordered = [lang for lang in language_order if lang in by_benchmark[benchmark]]
         rows = [by_benchmark[benchmark][lang] for lang in ordered]
-        references = {"chance": 0.25 if benchmark == "medpool" else 0.0}
+        references = {}
+        if benchmark == "medpool":
+            references["chance"] = 0.25
         if floor and benchmark == "gsm8k":
             references.update({f"floor-{lang}": value for lang, value in sorted(floor.items())})
         if ceiling_en is not None:
@@ -343,21 +375,19 @@ def write_report(
             [r["hi95"] for r in rows], out / f"levels-{benchmark}.png",
             title=f"Baseline accuracy ({benchmark}) with 95% intervals",
             reference_lines=references,
+            groups=[f"tier {language_tiers.get(lang, 0)}" for lang in ordered]
+            if language_tiers else None,
         ))
-        gaps = []
-        for lang in ordered:
-            gap = scorer_gap(cells[(benchmark, lang)])
-            gaps.append(gap["estimate"] if gap else 0.0)
-        if any(gaps):
-            strict = [cell_summary(
-                score_values(cells[(benchmark, lang)], "match"), n_draws, seed)["accuracy"]
-                for lang in ordered]
-            tolerant = [r["accuracy"] for r in rows]
-            artifacts["figures"][f"scorer-gap-{benchmark}"] = str(rep.dumbbell_plot(
-                list(reversed(ordered)), list(reversed(strict)), list(reversed(tolerant)),
+        paired = [(lang, scorer_gap(cells[(benchmark, lang)])) for lang in ordered]
+        present = [(lang, gap) for lang, gap in paired if gap is not None]
+        if present:
+            artifacts["figures"][f"scorer-gap-{benchmark}"] = str(rep.forest_plot(
+                [lang for lang, _ in present],
+                [gap["estimate"] for _, gap in present],
+                [gap["lo95"] for _, gap in present],
+                [gap["hi95"] for _, gap in present],
                 out / f"scorer-gap-{benchmark}.png",
-                title=f"Strict vs locale-tolerant accuracy ({benchmark})",
-                before_label="strict", after_label="locale-tolerant",
+                title=f"Tolerant-minus-strict accuracy gap ({benchmark})",
             ))
     langs = [lang for lang in language_order if any((b, lang) in cells for b in benchmarks)]
     for benchmark in benchmarks:
