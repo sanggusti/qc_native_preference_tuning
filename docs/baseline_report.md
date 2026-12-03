@@ -4,7 +4,7 @@ Date: 2026-12-02. Status: complete for the primary and contrast bases; `-pro1` s
 
 ## 0. Takeaway
 
-The untuned primary base (google/gemma-3-4b-it) is strongly exposure-ordered on both benchmarks, clears both floor gates with headroom, but trips the English ceiling flag on gsm8k (0.892 > 0.85), so English contrasts there will be ceiling-limited. The contrast base (meta-llama/Llama-3.2-3B-Instruct) preserves the ordering (Kendall tau 0.78 on gsm8k, p = 0.002) at much lower regional levels, which is the first E7 evidence. Measured pair discordance (q 0.16-0.68) widens the paired MDE to 3.1-6.4 points at n = 1319, against 3.4 planned at q = 0.2. Nothing in the baseline blocks the tier-0 finetunes.
+The untuned primary base (google/gemma-3-4b-it) is strongly exposure-ordered on both benchmarks, clears both floor gates with headroom, but trips the English ceiling flag on gsm8k (0.892 > 0.85), so English contrasts there will be ceiling-limited. The contrast base (meta-llama/Llama-3.2-3B-Instruct) preserves the ordering (Kendall tau 0.78 on gsm8k, p = 0.002; 0.54 on medpool, p = 0.046) at much lower regional levels. The paired primary-minus-contrast gap is positive in all 9 gsm8k languages (largest mid-exposure: jv +0.38, su +0.31) but compatible with zero in 6 of 9 medpool languages, with one reversal (llama beats gemma by 0.18 on English medpool): the E7 interaction is task-dependent, large on reasoning, negligible on knowledge retrieval. Measured pair discordance (q 0.16-0.68) widens the paired MDE to 3.1-6.4 points at n = 1319, against 3.4 planned at q = 0.2. Nothing in the baseline blocks the tier-0 finetunes.
 
 ## 1. What was run
 
@@ -61,13 +61,36 @@ Thirty-six base cells (2 bases × 9 languages × gsm8k 1319 + medpool 250, full 
 
 *Table 3. Contrast B(L) point estimates (intervals in `results/baseline-contrast/baseline_table.md`).*
 
-The ordering agrees with the primary base (Kendall tau 0.78 on gsm8k, p = 0.002; 0.54 on medpool, p = 0.046, n = 9 languages), but the levels collapse on regional gsm8k: jv/su fall to ~0.20 against the primary's ~0.53-0.56. That split, ordering-stable but level-sensitive, is the first E7 datum: the language ranking travels across bases while the gaps do not. The medpool-ban cell at 0.076 (19/250, Wilson [0.049, 0.116]) sits systematically below chance with valid parsed scores, the only such cell in all 36; section 6 returns to it.
+The ordering agrees with the primary base (Kendall tau 0.78 on gsm8k, p = 0.002; 0.54 on medpool, p = 0.046, n = 9 languages), but the levels collapse on regional gsm8k: jv/su fall to ~0.20 against the primary's ~0.53-0.56. That split, ordering-stable but level-sensitive, is the first E7 datum: the language ranking travels across bases while the gaps do not. The medpool-ban cell at 0.076 (19/250, Wilson [0.049, 0.116]) sits systematically below chance with valid parsed scores, the only such cell in all 36; section 7 returns to it.
 
 ![Baseline accuracy with 95% intervals, medpool, contrast base](../results/baseline-contrast/levels-medpool.png)
 
 *Figure 4. B(L) on medpool, contrast base. Note ban below the chance line.*
 
-## 4. Gate decisions this report answers
+## 4. Cross-model gaps (E7)
+
+Paired primary-minus-contrast differences on shared items, item-bootstrap 95% intervals, n = 1319 (gsm8k) and 250 (medpool):
+
+| Benchmark | en | id | jv | su | min | ace | ban | bjn | bug |
+|---|---|---|---|---|---|---|---|---|---|
+| gsm8k | +0.080 | +0.180 | +0.376 | +0.306 | +0.237 | +0.096 | +0.168 | +0.180 | +0.086 |
+| 95% CI | [.058,.101] | [.153,.208] | [.347,.405] | [.276,.337] | [.206,.267] | [.071,.121] | [.140,.197] | [.149,.210] | [.062,.111] |
+| medpool | -0.180 | +0.020 | +0.052 | -0.076 | +0.040 | -0.016 | +0.308 | +0.036 | +0.144 |
+| 95% CI | [-.252,-.112] | [-.056,+.096] | [-.020,+.124] | [-.152,+.000] | [-.040,+.120] | [-.092,+.056] | [+.240,+.376] | [-.040,+.108] | [+.072,+.216] |
+
+*Table 4. Paired accuracy gaps; bold reading: every gsm8k gap excludes zero, medpool gaps mostly cover it.*
+
+Three things follow. First, the gsm8k gap is an inverted U over exposure: largest where the primary succeeds and the contrast base fails (jv, su, min), compressed at the top where both pass (en) and at the bottom where both fail (bug, ace). That is exactly what floor and ceiling effects predict, and it validates gating on them: measurable model differences live mid-range. Second, the interaction is task-dependent: reasoning gaps are large and systematic while knowledge-retrieval gaps are mostly noise, mirroring the crossed-designs consensus that transfer language matters little for knowledge and much for reasoning, here observed across bases at eval time rather than across tuning languages. Third, the English medpool reversal (llama +0.18 over gemma, CI far from zero) rules out any global "primary dominates" story: base quality is benchmark-specific, plausibly post-training mix (Llama 3.2's post-training vs Gemma 3's rebalancing) rather than language, and a single-benchmark base ranking would mislead #63. The ban gap (+0.308) is the 0.076 collapse seen from the other side.
+
+![Baseline accuracy against exposure, gsm8k, contrast base](../results/baseline-contrast/exposure-gsm8k.png)
+
+*Figure 5. Contrast exposure scatter: same monotone fall as the primary (Spearman -0.77 gsm8k, -0.83 medpool), compressed into the lower half by the weaker levels.*
+
+![Output-language fidelity per eval language, contrast base](../results/baseline-contrast/fidelity.png)
+
+*Figure 6. Contrast fidelity: near-total Indonesian leakage outside en/id, stronger than the primary's, consistent with the weaker regional levels.*
+
+## 5. Gate decisions this report answers
 
 - **Floor (id 0.30, min 0.15, gsm8k):** clears on both bases (primary id [0.784, 0.826], min [0.510, 0.564]; contrast id [0.599, 0.651], min [0.276, 0.326]). Verdicts: `results/baseline*/floor.md`.
 - **Ceiling (en 0.80/0.85, gsm8k):** tripped on both bases (primary 0.892, contrast 0.812). English contrasts on gsm8k are ceiling-limited and must carry that label; headroom for detecting positive transfer there is 3-9 points, not 15+.
@@ -75,35 +98,35 @@ The ordering agrees with the primary base (Kendall tau 0.78 on gsm8k, p = 0.002;
 - **Power:** measured discordance replaces the q = 0.2 assumption. gsm8k pairs run q 0.16-0.68 (MDE 3.1-6.4 at n = 1319); the 5-point replicate target holds for q ≤ ~0.45 but not for the farthest pairs. medpool pairs run q 0.23-0.41 (MDE 8.5-11.4 at n = 250), confirming the amendment that tier-3 medpool contrasts are descriptive only. Full pair tables: `results/baseline*/pairs-{gsm8k,medpool}.md`.
 - **Tier buys:** nothing in the baseline blocks tier-0 finetunes; the tier-1 contrast cells already ran early (eval-only, no finetune spend).
 
-## 5. Exposure analysis
+## 6. Exposure analysis
 
 Accuracy falls monotonically with bits per byte on both bases and benchmarks (Spearman: gsm8k -0.93 primary / -0.77 contrast; medpool -0.85 / -0.83; all p < 0.02, n = 9), and with fertility (gsm8k primary -0.98). The two covariates are near-collinear here, so this section reports association, not attribution, exactly as the design frames covariates.
 
 ![Baseline accuracy against exposure, gsm8k](../results/baseline/exposure-gsm8k.png)
 
-*Figure 5. Accuracy against bits per byte (primary base, FLORES devtest); point size is fertility, color is translator chrF. Per-benchmark panels for both bases are committed alongside.*
+*Figure 7. Accuracy against bits per byte (primary base, FLORES devtest); point size is fertility, color is translator chrF. Per-benchmark panels for both bases are committed alongside.*
 
 External anchors agree. Belebele (native passages, no project translation): id 0.741 [.712, .769], jv 0.568 [.535, .600], su 0.539 [.506, .571] on the primary base, exposure-ordered and far above chance; no published per-language figures exist for these checkpoints, so these stand as first measurements. Corpus context (MADLAD-400 clean characters, Kudugunta et al., 2023): Indonesian 148B vs Javanese 376M vs Sundanese 287M vs single-digit millions for min/ace/ban, a 400-650x cliff that predicts the measured ordering. Vendor lists concur in the negative: Llama 3.2 supports eight languages with no Indonesian (Meta, 2024), while Gemma 3 claims 140+ with rebalancing (Gemma Team, 2025). Fertility lands inside the premise band (id/en 1.27 tokens/word vs 1.2-1.6) and far below the Llama-2-era Komodo figures for Indonesian (2.9 vs 1.7 English), as expected across tokenizer generations (Owen et al., 2024).
 
-## 6. Measurement validity
+## 7. Measurement validity
 
 Six independent checks, all passing. **Row-count parity:** 18/18 primary and 18/18 contrast exports match their splits exactly (1319/250), canary present, mgsm 250/250 recoverable. **Scorer order:** strict never exceeds locale-tolerant on any cell; the paired gap is exactly zero in 8 of 9 gsm8k languages (ban: +1 item), so numeral conventions are not a confound here.
 
 ![Tolerant-minus-strict accuracy gap, gsm8k](../results/baseline/scorer-gap-gsm8k.png)
 
-*Figure 6. Paired tolerant-minus-strict gaps with 95% intervals. Eight languages pin at zero; ban repairs one item.*
+*Figure 8. Paired tolerant-minus-strict gaps with 95% intervals. Eight languages pin at zero; ban repairs one item.*
 
 **Smoke consistency:** all 36 full cells fall inside their own 20-item smokes' Wilson intervals. **Published anchors:** gemma en gsm8k 0.892 matches an independent 89.2% lab figure for the same checkpoint (third-party harness, noted as approximate); llama en 0.812 zero-shot sits by Meta's 77.7 8-shot CoT figure (Meta, 2024) as expected given the harness gap. **Determinism:** the report regenerates byte-identically (proven across runs), and every number below was hand-rescored from the exports. **Discordance symmetry:** all four pair matrices are symmetric with zero diagonals by construction check.
 
 ![Output-language fidelity per eval language](../results/baseline/fidelity.png)
 
-*Figure 7. Response language shares (target / Indonesian / other) on gsm8k, primary base.*
+*Figure 9. Response language shares (target / Indonesian / other) on gsm8k, primary base.*
 
 Two findings qualify the numbers rather than invalidating them. First, **responses mix Indonesian heavily**: whole-item top-1 GlotLID votes ind_Latn on most regional responses, including Javanese-dominant text verified by eye, so fidelity is reported as a target/pivot/other split. This reproduces the known GlotLID weakness on close relatives (Kargaran et al., 2023; the survey notes ind precision 0.724) and means output-language leakage is under-measured by top-1 labels, exactly the caveat the design pre-registered. Second, **medpool answer verbosity splits by language** (2 vs ~100 words), an instruction-following difference with no established cause; scores parse either way.
 
 Contamination is the open threat: en gsm8k near 0.9 on both bases is consistent with heavy GSM8K pretraining exposure (GSM1k shows fresh-item drops; Zhang et al., 2024), and contamination crosses languages (Yao et al., 2024), so the English anchor may be inflated relative to translations the model never saw. The design answers this with the contamination DiD once `-pro1` splits exist (implemented, awaiting data); until then no English-anchored claim is made beyond the ceiling flag. Relatedly, token caps can swing native-vs-English gaps by tens of points (Mind the Cap, 2026), which is why the 2048 cap is pinned and cap hits are reported (zero in all 36 cells).
 
-## 7. Limitations and open items
+## 8. Limitations and open items
 
 - `-pro1` splits (digit re-instantiation, following MGSM-Pro) don't exist yet, so the contamination DiD and clean-subset comparisons are implemented but unrunnable.
 - No human review has run; translator quality rests on chrF floors plus the incident-6 bars, and translated benchmarks inherit translation error by construction (Artetxe et al., 2020; the MGSM-Rev2 and European-audit results say the same).
@@ -111,11 +134,11 @@ Contamination is the open threat: en gsm8k near 0.9 on both bases is consistent 
 - Base cells are single-run by design (replicate 0); temp-0 greedy decoding is near-deterministic, but finetuned phases still need the replicate rule given documented seed variance (Dodge et al., 2020).
 - No LLM judge anywhere in these numbers, per design; judged metrics stay secondary with fixed judges (the judge-bias literature is unambiguous that multilingual win rates are noisy).
 
-## 8. Reproducibility
+## 9. Reproducibility
 
 Serve: `QC_SERVE_MODEL_ID=<id> modal deploy pipeline/evals/serve_modal.py`, warm-check `/v1/models`, then `python -m pipeline.evals.run_cells series=s01_language_medium filter.condition={base,base_contrast} dry_run=false serve=true endpoints_json=...`. Analyze: `pipeline/evals/baseline_report.py` with `--lid-model`, `--covariates-dir`, `--with-mgsm`, `--flores-quality`. Code at the merge commits listed in the ledger; figures regenerate byte-identically; `results/baseline*/provenance.json` pins all 36 log SHAs. Per-cell wandb runs plus report runs carry the same numbers. No paid step beyond Modal A10G time (~4.5h wall across both sweeps plus debugging cold starts).
 
-## 9. References
+## 10. References
 
 - Bandarkar et al., 2023. Belebele. ACL 2024. [arXiv:2308.16884](https://arxiv.org/abs/2308.16884)
 - Cahyawijaya et al., 2024. Cendol. ACL 2024. [arXiv:2404.06138](https://arxiv.org/abs/2404.06138)
