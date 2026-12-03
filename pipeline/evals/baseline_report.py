@@ -163,6 +163,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             lang: int((series.get("tiers", {}).get("languages", {}) or {}).get(lang, 0))
             for lang in language_order
         },
+        model_label=f"{args.base_role} base",
         n_draws=args.draws, seed=args.seed,
     )
     if args.with_mgsm and ("gsm8k", "en") in cells:

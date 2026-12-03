@@ -369,6 +369,7 @@ def write_report(
     exposure: dict[str, float] | None = None,
     target_codes: dict[str, str] | None = None,
     language_tiers: dict[str, int] | None = None,
+    model_label: str | None = None,
     n_draws: int = 10000,
     seed: int = 47,
 ) -> dict[str, Any]:
@@ -376,6 +377,7 @@ def write_report(
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     benchmarks = sorted({benchmark for benchmark, _ in cells})
+    tagged = f", {model_label}" if model_label else ""
     artifacts: dict[str, Any] = {"tables": {}, "figures": {}}
     table = baseline_table(cells, n_draws, seed)
     (out / "baseline_table.md").write_text(
@@ -403,7 +405,7 @@ def write_report(
         artifacts["figures"][f"levels-{benchmark}"] = str(dot_interval_plot(
             ordered, [r["accuracy"] for r in rows], [r["lo95"] for r in rows],
             [r["hi95"] for r in rows], out / f"levels-{benchmark}.png",
-            title=f"Baseline accuracy ({benchmark}) with 95% intervals",
+            title=f"Baseline accuracy ({benchmark}{tagged}) with 95% intervals",
             reference_lines=references,
             groups=[f"tier {language_tiers.get(lang, 0)}" for lang in ordered]
             if language_tiers else None,
@@ -417,7 +419,7 @@ def write_report(
                 [gap["lo95"] for _, gap in present],
                 [gap["hi95"] for _, gap in present],
                 out / f"scorer-gap-{benchmark}.png",
-                title=f"Tolerant-minus-strict accuracy gap ({benchmark})",
+                title=f"Tolerant-minus-strict accuracy gap ({benchmark}{tagged})",
             ))
     langs = [lang for lang in language_order if any((b, lang) in cells for b in benchmarks)]
     for benchmark in benchmarks:
@@ -441,7 +443,7 @@ def write_report(
             mcps.append(prow)
         artifacts["figures"][f"discordance-{benchmark}"] = str(rep.accuracy_heatmap(
             present, present, matrix, out / f"discordance-{benchmark}.png",
-            title=f"Pairwise discordance rate ({benchmark})",
+            title=f"Pairwise discordance rate ({benchmark}{tagged})",
             colorbar_label="discordance rate",
         ))
         prow_rows = [
@@ -465,7 +467,10 @@ def write_report(
         shares.append(raw)
     if any(set(row) - {"unlabeled"} for row in shares):
         artifacts["figures"]["fidelity"] = str(stacked_share_plot(
-            fidelity_langs, shares, out / "fidelity.png"))
+            fidelity_langs, shares, out / "fidelity.png",
+            title=(f"Output-language fidelity per eval language ({model_label})"
+                   if model_label else
+                   "Output-language fidelity per eval language")))
     if floor is not None and ceiling_en is not None and "gsm8k" in by_benchmark:
         verdicts = floor_verdicts(by_benchmark["gsm8k"], floor, ceiling_en)
         (out / "floor.md").write_text(rep.render_markdown_table(
@@ -489,6 +494,8 @@ def write_report(
                 key = f"exposure-{benchmark}"
                 artifacts["figures"][key] = str(rep.exposure_scatter(
                     points, "exposure", out / f"{key}.png",
-                    title=f"Baseline accuracy against exposure ({benchmark})",
-                    xlabel="bits per byte (primary base, FLORES devtest)"))
+                    title=f"Baseline accuracy against exposure ({benchmark}{tagged})",
+                    xlabel=(f"bits per byte ({model_label}, FLORES devtest)"
+                            if model_label else
+                            "bits per byte (FLORES devtest)")))
     return artifacts
