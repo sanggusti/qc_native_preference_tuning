@@ -239,6 +239,24 @@ def test_newest_log_skips_markers(tmp_path):
     assert cell_done(str(tmp_path))
 
 
+def test_newest_log_prefers_most_samples_over_mtime(tmp_path, monkeypatch):
+    import inspect_ai.log
+
+    partial = tmp_path / "partial.eval"
+    partial.write_text("{}", encoding="utf-8")
+    full = tmp_path / "full.eval"
+    full.write_text("{}", encoding="utf-8")
+    past = time.time() - 100
+    os.utime(full, (past, past))
+
+    def fake_read(path):
+        count = 20 if path.endswith("partial.eval") else 1319
+        return SimpleNamespace(samples=[SimpleNamespace()] * count)
+
+    monkeypatch.setattr(inspect_ai.log, "read_eval_log", fake_read)
+    assert newest_log(str(tmp_path)) == str(full)
+
+
 def test_load_endpoints_empty_and_file(tmp_path):
     assert load_endpoints(None) == {}
     path = tmp_path / "endpoints.json"

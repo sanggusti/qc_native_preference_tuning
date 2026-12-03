@@ -249,7 +249,13 @@ MARKER_FILES = ("completed.json", "export.json")
 
 
 def newest_log(log_dir: str) -> str:
-    """Newest Inspect log under a cell directory (our markers excluded)."""
+    """Most complete Inspect log under a cell directory (markers excluded).
+
+    Killed and retried runs leave partial logs behind, so the key is sample
+    count first, mtime second; unparseable files count as empty.
+    """
+    from inspect_ai.log import read_eval_log
+
     logs = [
         path
         for path in Path(log_dir).rglob("*")
@@ -257,7 +263,14 @@ def newest_log(log_dir: str) -> str:
     ]
     if not logs:
         raise FileNotFoundError(f"no eval log under {log_dir}")
-    return str(max(logs, key=lambda path: path.stat().st_mtime))
+
+    def completeness(path: Path) -> tuple[int, float]:
+        try:
+            return len(read_eval_log(str(path)).samples or []), path.stat().st_mtime
+        except (OSError, ValueError):
+            return 0, path.stat().st_mtime
+
+    return str(max(logs, key=completeness))
 
 
 def cell_done(log_dir: str) -> bool:
