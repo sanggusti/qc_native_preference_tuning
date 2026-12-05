@@ -1,9 +1,11 @@
 """Pinned AutoScientist finetuning runs (issue #54).
 
 One run per benchmark x base x train language x replicate. Hyperparameters are
-pinned once from recommend_hyperparams on the English gsm8k primary dataset and
-passed verbatim to every later run; the submission is compared against
-best_hyperparams and iterations_completed and any mismatch fails loudly.
+pinned once from recommend_hyperparams on the English gsm8k primary dataset,
+with the pre-registered series constants (train_on_inputs, training_type)
+enforced over the recommendation (issue #171), and passed verbatim to every
+later run; the submission is compared against best_hyperparams and
+iterations_completed and any mismatch fails loudly.
 """
 
 from __future__ import annotations
@@ -56,6 +58,45 @@ def check_dataset(client: Any, dataset_id: str, expected_rows: int) -> dict[str,
     return record
 
 
+# Hyperparameter fields the series file pins independently of the endpoint
+# recommendation (methodology section 7). The live endpoint returns
+# train_on_inputs=False (issue #171); submitting that would silently null the
+# treatment, since the gsm8k completion is a bare number.
+PREREGISTERED_HYPERPARAMS = ("train_on_inputs", "training_type")
+
+
+def _pinned_constants(autoscientist: Any) -> dict[str, Any]:
+    """Pre-registered hyperparameter constants set in the series block."""
+    get = autoscientist.get if isinstance(autoscientist, dict) else autoscientist.__getattr__
+    pinned = {}
+    for key in PREREGISTERED_HYPERPARAMS:
+        try:
+            value = get(key)
+        except (AttributeError, KeyError):
+            continue
+        if value is not None:
+            pinned[key] = value
+    return pinned
+
+
+def enforce_preregistered(
+    hyperparams: dict[str, Any], autoscientist: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """Overwrite recommended fields with pre-registered series constants.
+
+    Returns the enforced dict plus the overridden keys for the log. Keys the
+    series block does not pin pass through untouched.
+    """
+    enforced = dict(hyperparams)
+    overridden = []
+    for key, pinned in _pinned_constants(autoscientist).items():
+        if enforced.get(key) == pinned:
+            continue
+        enforced[key] = pinned
+        overridden.append(key)
+    return enforced, overridden
+
+
 def build_create_kwargs(
     autoscientist: Any,
     hyperparams: dict[str, Any],
@@ -64,7 +105,18 @@ def build_create_kwargs(
     column_mapping: dict[str, str],
     idempotency_key: str,
 ) -> dict[str, Any]:
-    """create() kwargs: series constants plus verbatim pinned hyperparams."""
+    """create() kwargs: series constants plus verbatim pinned hyperparams.
+
+    Refuses to submit when the pinned hyperparams disagree with the
+    pre-registered series constants (a stale or hand-edited pin must fail
+    loudly rather than silently change the recipe).
+    """
+    for key, pinned in _pinned_constants(autoscientist).items():
+        if hyperparams.get(key) != pinned:
+            raise ValueError(
+                f"pinned hyperparams[{key!r}]={hyperparams.get(key)!r} disagrees with "
+                f"the series constant {pinned!r}: re-pin before submitting"
+            )
     get = autoscientist.get if isinstance(autoscientist, dict) else autoscientist.__getattr__
     return {
         "dataset_id": dataset_id,
@@ -325,12 +377,15 @@ def main() -> None:
                 return
             from src.utils.registry import CONFIGS_DIR
 
+            enforced, overridden = enforce_preregistered(recommended["hyperparams"], auto)
+            if overridden:
+                print(f"enforced pre-registered constants over the recommendation: {overridden}")
             write_series_hyperparams(
                 CONFIGS_DIR / "series" / f"{series['series']}.yaml",
-                recommended["hyperparams"],
+                enforced,
                 f"{dataset_id} on {date.today().isoformat()}",
             )
-            hyperparams = recommended["hyperparams"]
+            hyperparams = enforced
         elif cfg.smoke:
             print("smoke: hyperparams already pinned; nothing to create")
             return
