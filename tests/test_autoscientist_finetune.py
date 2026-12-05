@@ -10,6 +10,7 @@ from pipeline.training.autoscientist_finetune import (
     check_dataset,
     check_match,
     count_tokens,
+    enforce_preregistered,
     idempotency_key_for,
     needs_pinning,
     recommend_for_series,
@@ -87,6 +88,32 @@ def test_build_create_kwargs_passes_constants_verbatim():
     assert kwargs["max_iterations"] == 1 and kwargs["target_win_rate"] == 1.0
     assert kwargs["data_format"] == "instruction"
     assert kwargs["idempotency_key"] == "k"
+
+
+def test_enforce_preregistered_overrides_and_reports():
+    auto = {**_auto(), "train_on_inputs": True, "training_type": "lora"}
+    raw = {"lora_r": 8, "training_type": "lora", "train_on_inputs": False}
+    enforced, overridden = enforce_preregistered(raw, auto)
+    assert enforced["train_on_inputs"] is True and enforced["lora_r"] == 8
+    assert overridden == ["train_on_inputs"]
+    assert raw["train_on_inputs"] is False  # input untouched
+
+
+def test_enforce_preregistered_noop_when_matching_or_unpinned():
+    auto = {**_auto(), "train_on_inputs": True, "training_type": "lora"}
+    enforced, overridden = enforce_preregistered(_hyperparams(), auto)
+    assert overridden == [] and enforced == _hyperparams()
+    enforced, overridden = enforce_preregistered({"train_on_inputs": False}, _auto())
+    assert overridden == [] and enforced == {"train_on_inputs": False}
+
+
+def test_build_create_kwargs_refuses_recipe_drift():
+    auto = {**_auto(), "train_on_inputs": True, "training_type": "lora"}
+    bad = {**_hyperparams(), "train_on_inputs": False}
+    with pytest.raises(ValueError, match="train_on_inputs.*re-pin"):
+        build_create_kwargs(auto, bad, "ds", "m", {"prompt": "p"}, "k")
+    kwargs = build_create_kwargs(auto, _hyperparams(), "ds", "m", {"prompt": "p"}, "k")
+    assert kwargs["hyperparams"]["train_on_inputs"] is True
 
 
 def test_idempotency_key_unique_per_replicate():

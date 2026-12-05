@@ -57,7 +57,9 @@ carry only the verbatim hyperparams dict (`build_create_kwargs`), so verbatim
 pinning would submit False on both backends (sft reads the same field). With
 completion-only loss the gsm8k treatment vanishes, since the completion is a
 bare number ("42") and the language medium lives entirely in the prompt.
-Recommended resolution: pin the 15 fields verbatim AND enforce
-train_on_inputs=true per the pre-registration, recorded as an amendment note
-(the live endpoint returned false); the formal pin still waits for the #63
-base choice. No code changed until the maintainer decides.
+Resolution (maintainer decision 2026-12-05, issue #171, amendment in
+docs/experiments.md section 4): pin the 15 fields verbatim AND enforce
+train_on_inputs=true per the pre-registration. Implemented in
+`pipeline/training/autoscientist_finetune.py` (`enforce_preregistered` at pin
+time, assertion in `build_create_kwargs` at submit time). The formal pin
+still waits for the #63 base choice.
