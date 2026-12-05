@@ -107,16 +107,17 @@ def test_cell_log_dir_unique_per_cell():
 def test_cell_argv_matches_planner_plus_log_dir_and_limit():
     series = load_series("s01_language_medium")
     cell = _cell()
-    argv = cell_argv(series, cell, "logs/cell", limit=20)
+    pins = {"d1": {"test": "0" * 40}}
+    argv = cell_argv(series, cell, "logs/cell", limit=20, pins=pins)
     assert argv[:2] == ["uv", "run"]
-    assert argv[2 : 2 + len(eval_argv(series, cell))] == eval_argv(series, cell)
+    assert argv[2 : 2 + len(eval_argv(series, cell, pins))] == eval_argv(series, cell, pins)
     assert "--log-dir" in argv and "logs/cell" in argv
     assert argv[-2:] == ["--limit", "20"]
     assert " ".join(argv).count("--model ") == 1
-    assert cell_argv(series, cell, "logs/cell") == [
-        arg for arg in cell_argv(series, cell, "logs/cell", max_connections=None)
+    assert cell_argv(series, cell, "logs/cell", pins=pins) == [
+        arg for arg in cell_argv(series, cell, "logs/cell", max_connections=None, pins=pins)
     ]
-    assert cell_argv(series, cell, "logs/cell", max_connections=60)[-2:] == [
+    assert cell_argv(series, cell, "logs/cell", max_connections=60, pins=pins)[-2:] == [
         "--max-connections", "60",
     ]
 

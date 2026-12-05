@@ -133,8 +133,12 @@ def render_commands(series: DictConfig, cells: list[dict], stage: str) -> str:
     return "\n".join(lines)
 
 
-def eval_argv(series: DictConfig, cell: dict[str, Any]) -> list[str]:
+def eval_argv(
+    series: DictConfig, cell: dict[str, Any], pins: dict[str, dict[str, str]] | None = None
+) -> list[str]:
     """Executable argv for one eval cell (shared by the planner and run_cells)."""
+    from src.utils.dataset_pins import load_pins, revision_for
+
     provider = series.naming.get("model_provider", "hf")
     argv = [
         "inspect", "eval", "src/evals/tasks/translated_benchmark.py",
@@ -144,8 +148,15 @@ def eval_argv(series: DictConfig, cell: dict[str, Any]) -> list[str]:
     ]
     if cell["eval_variant"]:
         argv += ["-T", f"variant={cell['eval_variant']}"]
+    resolved = revision_for(load_pins() if pins is None else pins, cell["eval_dataset"])
+    if resolved is None:
+        raise ValueError(
+            f"no test-split pin for {cell['eval_dataset']!r}; re-run the "
+            "derive/translate push to record it (issue #180)"
+        )
     argv += [
         "-T", f"dataset_repo={cell['eval_dataset']}",
+        "-T", f"dataset_revision={resolved}",
         "--temperature", str(series.generation.temperature),
         "--max-tokens", str(series.generation.max_tokens),
         "--metadata", f"condition={cell['condition']}",

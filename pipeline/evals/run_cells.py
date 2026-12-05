@@ -101,13 +101,14 @@ def cell_argv(
     log_dir: str,
     limit: int | None = None,
     max_connections: int | None = None,
+    pins: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
     """Planner argv for one cell plus log dir, smoke limit, and parallelism.
 
     max_connections only sets client parallelism against the served
     endpoint; at temperature 0 it cannot change greedy-decoded results.
     """
-    argv = ["uv", "run", *eval_argv(series, cell), "--log-dir", log_dir]
+    argv = ["uv", "run", *eval_argv(series, cell, pins), "--log-dir", log_dir]
     if limit is not None:
         argv += ["--limit", str(limit)]
     if max_connections is not None:
@@ -389,6 +390,7 @@ def main() -> None:
 
     @hydra_main(version_base=None, config_path="../../configs", config_name="eval_sweep")
     def hydra_main_fn(cfg: DictConfig) -> None:
+        from src.utils.dataset_pins import check_pins_current, load_pins, sweep_repos
         from src.utils.registry import expand_matrix
 
         series = cfg.series
@@ -401,11 +403,14 @@ def main() -> None:
         print(f"Sweep {series['series']}: {len(cells)} cells (dry_run={cfg.dry_run})")
         print(f"Pre-flight: Modal serving on {cfg.gpu} with timeout {cfg.timeout}; "
               "one server per checkpoint; smoke --limit 20 gates every full run.")
+        pins = load_pins()
         if cfg.dry_run:
             for cell in cells:
                 log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
-                print(" ".join(cell_argv(series, cell, log_dir)))
+                print(" ".join(cell_argv(series, cell, log_dir, pins=pins)))
             return
+        resolved = check_pins_current(sweep_repos(cells), pins)
+        print(f"dataset pins current for {len(resolved)} repos (issue #180)")
         if cfg.serve and not cfg.endpoints_json:
             raise ValueError(
                 "serve=true needs endpoints_json: deploy servers first "

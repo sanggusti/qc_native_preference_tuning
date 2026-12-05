@@ -852,6 +852,10 @@ def main() -> None:
                 cfg.push_to_hub, private=bool(cfg.private)
             )
             print(f"Pushed to https://huggingface.co/datasets/{cfg.push_to_hub}")
+            from src.utils.dataset_pins import record_live_pin
+
+            for split in pushed:
+                print(f"pinned {split} {record_live_pin(cfg.push_to_hub, split)} (issue #180)")
         if "train" in pushed:
             raw_path = write_upload_file(
                 [training_pair(r["instruction"], r["question"], str(r["target"])) for r in pushed["train"]]

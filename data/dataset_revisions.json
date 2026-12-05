@@ -1,0 +1,107 @@
+{
+  "sanggusti/gsm8k-ace": {
+    "test": "30f3ace40cd9e5d8a71339f1223501285c1d4033"
+  },
+  "sanggusti/gsm8k-ace-pro1": {
+    "test": "5a547c4520d0d496c674f3e8ee12e08b1a571790"
+  },
+  "sanggusti/gsm8k-ace-rt": {
+    "test": "3476bb0217fb395280594ea2061d4a151dac44f9"
+  },
+  "sanggusti/gsm8k-ban": {
+    "test": "6ae1b537e47aa66d2a66ecf32568f08c23841e36"
+  },
+  "sanggusti/gsm8k-ban-pro1": {
+    "test": "6f246ae1dd94dcc61686da1cf88e5d800e7316e3"
+  },
+  "sanggusti/gsm8k-ban-rt": {
+    "test": "7bb03d9a64d8dee74bc5bca71a8001ad8b73cf81"
+  },
+  "sanggusti/gsm8k-bjn": {
+    "test": "87328ed9be5b7ef960a80fcd31313970b9c1aee6"
+  },
+  "sanggusti/gsm8k-bjn-pro1": {
+    "test": "7133d32523e88922715487e71d390f6340533ac4"
+  },
+  "sanggusti/gsm8k-bjn-rt": {
+    "test": "48154ba22ce3e4d8f4dad101e11ce8f090b20cf5"
+  },
+  "sanggusti/gsm8k-bug": {
+    "test": "e959631ad011056a48a71eec2ac6c64249419f66"
+  },
+  "sanggusti/gsm8k-bug-pro1": {
+    "test": "80f50b5233d998f3709705a4e79946efe5129886"
+  },
+  "sanggusti/gsm8k-bug-rt": {
+    "test": "2c7155a826489af033bfc46385af4cf14d425545"
+  },
+  "sanggusti/gsm8k-en": {
+    "test": "7b1298efe5afe132bd211e535c3283228a66fc1a"
+  },
+  "sanggusti/gsm8k-en-pro1": {
+    "test": "aea87643e0ebf9060cfa92fd41f998c0d35b463f"
+  },
+  "sanggusti/gsm8k-id": {
+    "test": "4123fdb5e426710ea583609ca3031627083c4f79"
+  },
+  "sanggusti/gsm8k-id-pro1": {
+    "test": "a7e7dae69539c1d256d338b853290c6e356bebb2"
+  },
+  "sanggusti/gsm8k-id-rt": {
+    "test": "8f456925b22537d820b6057c929fbf294978a948"
+  },
+  "sanggusti/gsm8k-jv": {
+    "test": "2b92d78b0ca9fce90bd8db197a9351c500d663ca"
+  },
+  "sanggusti/gsm8k-jv-pro1": {
+    "test": "7c93d4429d8f129bcd702ead844430a3538e9f08"
+  },
+  "sanggusti/gsm8k-jv-rt": {
+    "test": "7412f485bd0dc71d2e53d53469c81d4237f4bd5c"
+  },
+  "sanggusti/gsm8k-min": {
+    "test": "d468efb63a1dc46de97eb08ecc66e10755f57536"
+  },
+  "sanggusti/gsm8k-min-pro1": {
+    "test": "8734bdebc839a1149cf39550ed0ca58c53d5280e"
+  },
+  "sanggusti/gsm8k-min-rt": {
+    "test": "32a21140720bf7218a356f67e0c78a092d7ac08d"
+  },
+  "sanggusti/gsm8k-su": {
+    "test": "f1708e799d2af61e8aa85dbb129f8d13093a1ef4"
+  },
+  "sanggusti/gsm8k-su-pro1": {
+    "test": "3dfc594014d7c3108f03e81ec16e659b1fdc035b"
+  },
+  "sanggusti/gsm8k-su-rt": {
+    "test": "83cd9ad4d1dd40d7df7448ee36aaf046873a0ce4"
+  },
+  "sanggusti/medpool-ace": {
+    "test": "b483eb06cd60bb52393332b6c655421e1fef9074"
+  },
+  "sanggusti/medpool-ban": {
+    "test": "cbd0e5787e799c14e69cfd13208b76d659096089"
+  },
+  "sanggusti/medpool-bjn": {
+    "test": "a4f0b9ec855eea51ab5ad604ff2b955345b57783"
+  },
+  "sanggusti/medpool-bug": {
+    "test": "519d90cb7c3a8e2c026f25ff7f49b7003e8e48d5"
+  },
+  "sanggusti/medpool-en": {
+    "test": "5cda900bfcde05ee1814c2988d757b861d4b4cb7"
+  },
+  "sanggusti/medpool-id": {
+    "test": "ae822d27582c505a6380ce6af0c83925e0817ac9"
+  },
+  "sanggusti/medpool-jv": {
+    "test": "521ac9b06c2f37271004d9dc8915d68b56df82c0"
+  },
+  "sanggusti/medpool-min": {
+    "test": "a41711f6425a4682c520cb18fd6bf6ad2e965628"
+  },
+  "sanggusti/medpool-su": {
+    "test": "9bbbbe596c2fbe83e3f03699883f922b5e355f6a"
+  }
+}

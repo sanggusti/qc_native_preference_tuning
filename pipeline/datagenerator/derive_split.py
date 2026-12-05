@@ -732,6 +732,9 @@ def main() -> None:
             print("smoke cap set; skipping Hub push")
             return
         print(f"pushed to {push_test_split(rows, target, bool(cfg.private))}")
+        from src.utils.dataset_pins import record_live_pin
+
+        print(f"pinned test {record_live_pin(target, 'test')} (issue #180)")
 
     hydra_main_fn()
 
