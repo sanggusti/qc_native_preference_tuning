@@ -4,7 +4,7 @@ Finished datasets and coverage for the S01 data phase. Updated by the agent
 whenever a dataset run completes: verify rows, gate verdict and Hub repo, then
 update the tables below and the ledger in `docs/experiments.md` section 3.
 
-Last updated: 2026-12-05 (gsm8k -rt splits derived and pushed with rt_chrf fidelity; admission rules 4/9 evaluated).
+Last updated: 2026-12-05 (gsm8k -pro1 v2 threaded splits replace v1; admission rules 4/9 evaluated).
 
 All splits live under the planner names `sanggusti/gsm8k-{lang}` and
 `sanggusti/medpool-{lang}` (renamed Nov 30 from `math-qa-*` / `medical-qa-*`,
@@ -26,7 +26,7 @@ fully admitted yet; bjn/bug are provisional and bug fails chrf_floor outright.
 | FLORES-200 calibration | 9/9 languages (8 translated + en source) | 8,096 translated | complete |
 | gsm8k train (1000 subset) | 9/9 incl. en (partial gate) | 9,000 | done |
 | gsm8k test (1319) | 9/9 incl. en (partial gate) | 11,871 | done |
-| gsm8k test -pro1 (digit re-instantiation) | 9/9 incl. en (760-777 solved of 1319) | 11,871 | done 2026-12-05 |
+| gsm8k test -pro1 (threaded re-instantiation, v2) | 9/9 incl. en (233-239 solved of 1319) | 11,871 | done 2026-12-05 (v1 replaced, see incident 7) |
 | medpool train (1000) | 9/9 incl. en (partial gate) | 9,000 | done |
 | medpool test (250) | 9/9 incl. en (partial gate) | 2,250 | done |
 | medqa | superseded by the medpool decision (tier 3, issue #62) | 0 | not translated; registry entry kept |
@@ -111,41 +111,46 @@ LID verdicts below compare against truncated human references per language
 | bjn | 1000 | 250 | [medpool-bjn](https://huggingface.co/datasets/sanggusti/medpool-bjn) | lid 0.55/0.55, PROVISIONAL | 0 leaks; above truncated refs |
 | bug | 1000 | 250 | [medpool-bug](https://huggingface.co/datasets/sanggusti/medpool-bug) | lid 0.20/0.20, PROVISIONAL | 9 looped rows regenned, re-pushed |
 
-## gsm8k -pro1 splits (done 2026-12-05)
+## gsm8k -pro1 splits (v2, done 2026-12-05)
 
-Digit re-instantiation of the gsm8k test split per language (MGSM-Pro style),
-seed 47, pushed as `sanggusti/gsm8k-{lang}-pro1` (test split, 1319 rows each).
-One perturbation mapping per item derives from the English row and substitutes
-structurally into every language; the target is the recomputed answer.
-`question_en`/`answer_en` keep the original provenance text; `variant=pro1` and
-`pro1_solved` flag perturbed rows. Local manifests:
-`data/derived/gsm8k-{lang}-pro1-manifest.jsonl`. Re-derivation regenerates
-byte-identically; 400/400 independently recomputed targets match per language.
+Digit re-instantiation of the gsm8k test split per language, seed 47, pushed
+as `sanggusti/gsm8k-{lang}-pro1` (test split, 1319 rows each). One
+perturbation mapping per item derives from the English row and substitutes
+structurally into every language; the target comes from re-executing the
+solution's calculator-annotation chain under the mapping (threaded values
+for intermediates, never independent remapping). `question_en`/`answer_en`
+keep the original provenance text; `variant=pro1` and `pro1_solved` flag
+perturbed rows. Local manifests:
+`data/derived/gsm8k-{lang}-pro1-manifest.jsonl`. Validation: 22/22
+hand-verified threaded items across chain lengths, 60/60 independent
+re-thread, all passthroughs byte-identical, all solved targets fresh.
 
-Perturbation scope is conservative by design: an item passes through unchanged
-(`pro1_solved=false`, filtered by analysis) when its English question contains
-a cardinal number-word (511 items: a word such as "three" would desynchronize
-from its perturbed digit twin), when the translation carries a different digit
-multiset (7-18 items per translated language, 0 for English by construction:
-spelled-out numbers or locale decimals), or
-when no expression evaluates (30-31 items: unparseable fragments such as `/5`,
-a divisor perturbed to zero, or no arithmetic run at all). The contamination
-DiD therefore estimates on digit-only parallel items only, about 770 per
-language:
+An item is perturbed only when every check passes: no cardinal number-words
+(511) and no operator words (190: half/twice/double constants collide with
+inputs), no percent-with-100 coincidence (9), no repetition encoding (21:
+70+70 for times-two), digit-parallel translation (5-13 per language),
+annotated chain that evaluates (7 without, 1 broken), chain determines the
+target (33 with trailing algebra), unambiguous value threading (248-255),
+no degeneracy (2-3), no sign flip (49-50), a varied literal and a fresh
+target (0 collisions). The contamination DiD therefore estimates on about
+240 threaded items per language (paired MDE about 8 points at q=0.2:
+powered for large contamination effects only):
 
-| Lang | Solved | number_words | digits_not_parallel | no_expression |
-|---|---|---|---|---|
-| en | 777 | 511 | 0 | 31 |
-| id | 763 | 511 | 14 | 31 |
-| jv | 765 | 511 | 12 | 31 |
-| su | 770 | 511 | 7 | 31 |
-| min | 766 | 511 | 11 | 31 |
-| ace | 762 | 511 | 15 | 31 |
-| ban | 760 | 511 | 18 | 30 |
-| bjn | 764 | 511 | 13 | 31 |
-| bug | 762 | 511 | 15 | 31 |
+| Lang | Solved |
+|---|---|
+| en | 239 |
+| id | 235 |
+| jv | 237 |
+| su | 237 |
+| min | 236 |
+| ace | 233 |
+| ban | 235 |
+| bjn | 235 |
+| bug | 238 |
 
-The `-nllb` splits still need the eval-split NLLB set (issue #52 output).
+Full reason breakdown, freshness and difficulty figures: `results/pro1/`
+(see incident 7 for why v1 was replaced). The `-nllb` splits still need
+the eval-split NLLB set (issue #52 output).
 
 ## gsm8k -rt splits (done 2026-12-05)
 
@@ -245,6 +250,14 @@ Adaption dashboard (1687 at start).
    calibrated threshold (`calibrate_lid_threshold`, 95 percent of full
    references pass); recompute with `FastTextLid` in
    `pipeline/datagenerator/gate.py`.
+7. pro1 v1 targets wrong on multi-step items (Dec 2026, issue #178). The
+   last-expression recomputation remapped intermediate solution values
+   independently (gsm8k-test-00003: target 208 for a 650 question), collapsing
+   the first base_pro1 sweep 30-53 points in every language. Fix: threaded
+   annotation re-execution with chain-visible mapping, degeneracy invariance,
+   sign rule, operator/percent/repetition screens (v2, 233-239 solved of
+   1319). The v1 Hub splits were replaced in place and the sweep rerun; the
+   v1 logs are invalid and were deleted.
 
 ## Follow-ups
 

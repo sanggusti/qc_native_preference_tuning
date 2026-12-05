@@ -15,7 +15,6 @@ import argparse
 import hashlib
 import json
 import math
-import re
 import subprocess
 import sys
 from collections import Counter
@@ -32,11 +31,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
-from pipeline.datagenerator.derive_split import (  # noqa: E402
-    eval_expression,
-    find_numbers,
-    substitute_numbers,
-)
+from pipeline.datagenerator.derive_split import find_numbers  # noqa: E402
 from src.analysis.inference import mde_paired  # noqa: E402
 from src.analysis.report import render_markdown_table  # noqa: E402
 
@@ -49,14 +44,38 @@ plt.rcParams.update({
 })
 
 LANGS = ["en", "id", "jv", "su", "min", "ace", "ban", "bjn", "bug"]
-REASONS = ["solved", "number_words", "digits_not_parallel", "no_expression"]
+# Exclusion reasons grouped for figures; tables list every reason.
+GROUPS = {
+    "solved": ["solved"],
+    "screen": ["number_words", "operator_words", "percent_coincidence", "repetition_encoding"],
+    "parallel": ["digits_not_parallel"],
+    "chain": [
+        "no_annotation", "old_chain_broken", "chain_target_mismatch",
+        "ambiguous", "degenerate", "sign_flip", "no_change", "collision",
+    ],
+}
+REASONS = [reason for group in GROUPS.values() for reason in group]
 COLORS = {
     "solved": "#2ca02c",
-    "number_words": "#ff7f0e",
-    "digits_not_parallel": "#d62728",
-    "no_expression": "#9467bd",
+    "screen": "#ff7f0e",
+    "parallel": "#d62728",
+    "chain": "#9467bd",
+}
+GROUP_LABEL = {
+    "solved": "solved",
+    "screen": "question screen",
+    "parallel": "digits not parallel",
+    "chain": "chain unverifiable",
 }
 SEED = 47
+
+
+def group_of(reason: str) -> str:
+    """Figure group for a manifest reason."""
+    for group, reasons in GROUPS.items():
+        if reason in reasons:
+            return group
+    raise ValueError(f"unknown pro1 reason {reason!r}")
 
 
 def parse_num(value: object) -> float | None:
@@ -137,7 +156,7 @@ def freshness_stats(
     en_base, en_pro1 = base["en"], pro1["en"]
     changed, collisions, shifts = [], [], []
     length_changed = 0
-    operators: Counter = Counter()
+    chain_lens: Counter = Counter()
     orig_targets, new_targets = [], []
     for item in manifests["en"]:
         if not item["solved"]:
@@ -157,7 +176,7 @@ def freshness_stats(
             en_pro1[item["id"]]["question"]
         ):
             length_changed += 1
-        operators[len(re.findall(r"[+\-*/]", item["expression"] or ""))] += 1
+        chain_lens[len(item["chain"])] += 1
     mean_shift = sum(shifts) / len(shifts)
     var_shift = sum((s - mean_shift) ** 2 for s in shifts) / (len(shifts) - 1)
     return {
@@ -170,7 +189,7 @@ def freshness_stats(
         "shift_mean": mean_shift,
         "shift_sd": math.sqrt(var_shift),
         "length_changed": length_changed,
-        "operators": dict(sorted(operators.items())),
+        "chain_lens": dict(sorted(chain_lens.items())),
         "orig_targets": sorted(orig_targets),
         "new_targets": sorted(new_targets),
     }
@@ -181,68 +200,45 @@ def percentile(sorted_values: list[float], prob: float) -> float:
     return sorted_values[int(prob * (len(sorted_values) - 1))]
 
 
-def word_counter(manifests: dict[str, list[dict]]) -> Counter:
-    """Trigger counts for the number-word screen (English manifest)."""
-    counter: Counter = Counter()
+def word_counter(manifests: dict[str, list[dict]]) -> dict[str, Counter]:
+    """Trigger counts per word screen (English manifest)."""
+    counters = {"number_words": Counter(), "operator_words": Counter()}
     for item in manifests["en"]:
-        for word in item.get("words", []):
-            counter[word] += 1
-    return counter
+        if item.get("reason") in counters:
+            for word in item.get("words", []):
+                counters[item["reason"]][word] += 1
+    return counters
 
 
 def exclusion_samples(
     manifests: dict[str, list[dict]], base: dict[str, dict[str, dict]]
 ) -> dict[str, object]:
-    """Concrete audit rows: one example per exclusion reason."""
+    """Concrete audit rows: first example per exclusion reason."""
     samples: dict[str, object] = {}
     for item in manifests["en"]:
-        if item.get("reason") == "number_words":
+        reason = item.get("reason")
+        if reason and reason != "digits_not_parallel" and reason not in samples:
             row = base["en"][item["id"]]
-            samples["number_words"] = {
+            samples[reason] = {
                 "id": item["id"],
                 "words": item.get("words"),
                 "question": row["question_en"],
             }
-            break
+    pairs = []
     for lang in LANGS[1:]:
         for item in manifests[lang]:
             if item.get("reason") == "digits_not_parallel":
-                samples.setdefault("digits_not_parallel", []).append({  # type: ignore[union-attr]
+                pairs.append({
                     "id": item["id"],
                     "language": lang,
                     "en": base["en"][item["id"]]["question_en"],
                     "lang": base[lang][item["id"]]["question"],
                 })
                 break
-        if len(samples.get("digits_not_parallel", [])) >= 3:  # type: ignore[arg-type]
+        if len(pairs) >= 3:
             break
-    fragments = []
-    for item in manifests["en"]:
-        if item.get("reason") == "no_expression":
-            fragments.append({
-                "id": item["id"],
-                "expression": item["expression"],
-                "failure": expression_failure(
-                    item["expression"], item.get("mapping", {})),
-            })
-    samples["no_expression"] = fragments
+    samples["digits_not_parallel"] = pairs
     return samples
-
-
-def expression_failure(expression: str | None, mapping: dict[str, str]) -> str:
-    """Classify why a manifest expression did not evaluate (audit label)."""
-    if expression is None:
-        return "none"
-    substituted = substitute_numbers(expression, mapping)
-    try:
-        eval_expression(substituted)
-    except ZeroDivisionError:
-        return "zero_divisor"
-    except SyntaxError:
-        return "syntax"
-    except (ValueError, OverflowError):
-        return "value"
-    return "unexpected_ok"
 
 
 def _save(fig, path: Path) -> Path:
@@ -253,13 +249,13 @@ def _save(fig, path: Path) -> Path:
 
 
 def plot_coverage(counts: dict[str, Counter], path: Path) -> Path:
-    """Stacked share of solved vs exclusion reasons per language."""
+    """Stacked share of solved vs exclusion groups per language."""
     order = sorted(LANGS, key=lambda lang: -counts[lang]["solved"])
     fig, ax = plt.subplots(figsize=(7.5, 4.2))
     bottom = [0.0] * len(order)
-    for reason in REASONS:
-        values = [counts[lang][reason] for lang in order]
-        ax.barh(order, values, left=bottom, color=COLORS[reason], label=reason)
+    for group in GROUPS:
+        values = [sum(counts[lang][reason] for reason in GROUPS[group]) for lang in order]
+        ax.barh(order, values, left=bottom, color=COLORS[group], label=GROUP_LABEL[group])
         bottom = [b + v for b, v in zip(bottom, values, strict=True)]
     for i, lang in enumerate(order):
         ax.text(
@@ -267,7 +263,7 @@ def plot_coverage(counts: dict[str, Counter], path: Path) -> Path:
             va="center", ha="center", fontsize=8, color="white", fontweight="bold",
         )
     ax.set_xlabel("items (n = 1319 per language)")
-    ax.set_title("pro1 perturbation coverage: solved vs excluded, by reason")
+    ax.set_title("pro1 perturbation coverage: solved vs excluded, by group")
     ax.legend(loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=8)
     return _save(fig, path)
 
@@ -325,17 +321,24 @@ def plot_magnitude(stats: dict[str, object], path: Path) -> Path:
     return _save(fig, path)
 
 
-def plot_words(counter: Counter, path: Path, top: int = 12) -> Path:
-    """Most frequent triggers of the number-word screen."""
-    common = counter.most_common(top)[::-1]
-    words = [word for word, _ in common]
-    values = [count for _, count in common]
-    fig, ax = plt.subplots(figsize=(7, 3.8))
-    ax.barh(words, values, color="#ff7f0e")
-    for word, value in zip(words, values, strict=True):
-        ax.text(value + 2, word, str(value), va="center", fontsize=8)
-    ax.set_xlabel("excluded items naming the word")
-    ax.set_title("Number-word screen: top triggers (items can name several)")
+def plot_words(counters: dict[str, Counter], path: Path, top: int = 8) -> Path:
+    """Most frequent triggers of the number-word and operator screens."""
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4.0), sharex=False)
+    for ax, (reason, title) in zip(
+        axes,
+        [("number_words", "number words"), ("operator_words", "operator words")],
+        strict=True,
+    ):
+        common = counters[reason].most_common(top)[::-1]
+        words = [word for word, _ in common]
+        values = [count for _, count in common]
+        ax.barh(words, values, color="#ff7f0e")
+        for word, value in zip(words, values, strict=True):
+            ax.text(value + 2, word, str(value), va="center", fontsize=8)
+        ax.set_xlabel("excluded items naming the word")
+        ax.set_title(title)
+    fig.suptitle("Word screens: top triggers (items can name several)")
+    fig.tight_layout()
     return _save(fig, path)
 
 
@@ -344,17 +347,19 @@ def plot_diagram(counts: dict[str, Counter], path: Path) -> Path:
     en = counts["en"]
     total = sum(en.values())
     main_x, exit_x = 0.32, 0.76
+    screen = sum(en[reason] for reason in GROUPS["screen"])
+    chain = sum(en[reason] for reason in GROUPS["chain"])
     boxes = [
         ("English test\n1319 items", main_x, 0.85, "#eef3ff"),
-        ("number-word\nscreen", main_x, 0.63, "#fff2e6"),
+        ("word + shape\nscreens", main_x, 0.63, "#fff2e6"),
         ("digit-parallel\ncheck (per lang)", main_x, 0.43, "#fff2e6"),
-        ("expression\nrecompute", main_x, 0.23, "#eaf7ea"),
+        ("chain threading\n+ degeneracy", main_x, 0.23, "#eaf7ea"),
         (f"solved {en['solved']}\nperturbed + pushed", main_x, 0.05, "#2ca02c"),
     ]
     exits = [
-        (f"passthrough {en['number_words']}\nwords kept", exit_x, 0.63, "#ff7f0e"),
+        (f"passthrough {screen}\nwords kept", exit_x, 0.63, "#ff7f0e"),
         (f"passthrough {en['digits_not_parallel']}\n(en: 0 by def.)", exit_x, 0.43, "#d62728"),
-        (f"passthrough {en['no_expression']}\nno evaluable expr.", exit_x, 0.23, "#9467bd"),
+        (f"passthrough {chain}\nunverifiable chain", exit_x, 0.23, "#9467bd"),
     ]
     fig, ax = plt.subplots(figsize=(7.5, 5.4))
     ax.set_xlim(0, 1)
@@ -390,28 +395,33 @@ def plot_diagram(counts: dict[str, Counter], path: Path) -> Path:
 
 
 def coverage_table(counts: dict[str, Counter], overlap: dict[str, object]) -> str:
-    """Markdown coverage table plus alignment and power notes."""
-    rows = [
+    """Markdown coverage tables plus alignment and power notes."""
+    grouped = [
         {
             "language": lang,
-            "solved": counts[lang]["solved"],
-            "number_words": counts[lang]["number_words"],
-            "digits_not_parallel": counts[lang]["digits_not_parallel"],
-            "no_expression": counts[lang]["no_expression"],
+            **{
+                group: sum(counts[lang][reason] for reason in GROUPS[group])
+                for group in GROUPS
+            },
         }
         for lang in LANGS
     ]
-    table = render_markdown_table(
-        rows, ["language", "solved", "number_words", "digits_not_parallel", "no_expression"]
-    )
+    full = [
+        {"language": lang, **{reason: counts[lang][reason] for reason in REASONS}}
+        for lang in LANGS
+    ]
     n = min(counts[lang]["solved"] for lang in LANGS)
     mde = ", ".join(f"q={q}: {mde_paired(q, n):.1f} pts" for q in (0.15, 0.2, 0.3))
     return "\n".join([
         "# pro1 coverage",
         "",
-        "Solved vs excluded items per language (n = 1319 each).",
+        "Solved vs excluded items per language (n = 1319 each), by group.",
         "",
-        table,
+        render_markdown_table(grouped, ["language"] + list(GROUPS)),
+        "",
+        "Full reason breakdown.",
+        "",
+        render_markdown_table(full, ["language"] + REASONS),
         "",
         f"Solved-set alignment across the 9 languages: intersection {overlap['intersection']}, "
         f"union {overlap['union']}, min pairwise Jaccard {overlap['min_jaccard']:.3f}.",
@@ -433,7 +443,7 @@ def freshness_table(stats: dict[str, object]) -> str:
         {"metric": "log10 magnitude shift mean (sd)",
          "value": f"{stats['shift_mean']:+.3f} ({stats['shift_sd']:.3f})"},
         {"metric": "digit-length multisets changed", "value": stats["length_changed"]},
-        {"metric": "expression operators", "value": stats["operators"]},
+        {"metric": "chain lengths", "value": stats["chain_lens"]},
         {"metric": "orig target p25/p50/p75",
          "value": "/".join(f"{percentile(orig, p):g}" for p in (0.25, 0.5, 0.75))},
         {"metric": "new target p25/p50/p75",
@@ -443,48 +453,47 @@ def freshness_table(stats: dict[str, object]) -> str:
         rows, ["metric", "value"]) + "\n"
 
 
+REASON_NOTES = {
+    "number_words": "a word such as 'three' would desynchronize from its perturbed digit twin.",
+    "operator_words": "chain constants (half -> /2, twice -> *2) coincide with input values.",
+    "percent_coincidence": "the /100 percent constant coincides with an input value of 100.",
+    "repetition_encoding": "repeated addition encodes times-N with N in the question.",
+    "digits_not_parallel": "spelled-out numbers or locale decimals break structural substitution.",
+    "no_annotation": "no calculator annotation to re-execute.",
+    "old_chain_broken": "the original chain does not evaluate.",
+    "chain_target_mismatch": "unannotated algebra past the last annotation decides the target.",
+    "ambiguous": "a chain literal matches zero or conflicting input/intermediate values.",
+    "degenerate": "threaded values are mapping-invariant (the x/x trap).",
+    "sign_flip": "re-execution flips an annotation sign (negative egg counts).",
+    "no_change": "no literal varies.",
+    "collision": "the recomputed target equals the original.",
+}
+
+
 def exclusions_table(samples: dict[str, object]) -> str:
-    """Markdown audit surface: one concrete example per exclusion reason."""
+    """Markdown audit surface: first example per exclusion reason."""
     lines = ["# pro1 exclusion audit", ""]
-    words = samples["number_words"]
-    assert isinstance(words, dict)
-    lines += [
-        "## number_words",
-        "",
-        f"Item {words['id']} names {words['words']}:",
-        "",
-        f"> {words['question']}",
-        "",
-        "Perturbing the digit literals while the words stay would desynchronize",
-        "the item, so it passes through unchanged.",
-        "",
-        "## digits_not_parallel",
-        "",
-    ]
-    pairs = samples["digits_not_parallel"]
-    assert isinstance(pairs, list)
-    for pair in pairs:
-        lines += [
-            f"Item {pair['id']} ({pair['language']}):",
-            "",
-            f"> en: {pair['en']}",
-            "",
-            f"> {pair['language']}: {pair['lang']}",
-            "",
-        ]
-    fragments = samples["no_expression"]
-    assert isinstance(fragments, list)
-    lines += ["## no_expression", "",
-              "Unusable last-expression runs, classified by the failure of the",
-              "substituted expression (zero_divisor, syntax, value, or none):", ""]
-    for frag in fragments:
-        lines.append(f"- {frag['id']}: {frag['expression']!r} [{frag['failure']}]")
-    lines += [""]
-    tally = Counter(frag["failure"] for frag in fragments)
-    lines.append("Failure tally: " + ", ".join(
-        f"{kind} {tally[kind]}" for kind in ("zero_divisor", "syntax", "value", "none")
-        if tally[kind]))
-    lines += [""]
+    for reason in REASONS:
+        if reason == "solved" or reason not in samples:
+            continue
+        lines += ["## " + reason, "", REASON_NOTES[reason], ""]
+        if reason == "digits_not_parallel":
+            pairs = samples[reason]
+            assert isinstance(pairs, list)
+            for pair in pairs:
+                lines += [
+                    f"Item {pair['id']} ({pair['language']}):",
+                    "",
+                    f"> en: {pair['en']}",
+                    "",
+                    f"> {pair['language']}: {pair['lang']}",
+                    "",
+                ]
+            continue
+        sample = samples[reason]
+        assert isinstance(sample, dict)
+        words = f" naming {sample['words']}" if sample.get("words") else ""
+        lines += [f"Item {sample['id']}{words}:", "", f"> {sample['question']}", ""]
     return "\n".join(lines)
 
 

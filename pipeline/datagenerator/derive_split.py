@@ -20,8 +20,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-_EXPR = re.compile(r"[0-9+\-*/(). ]+")
 _WORD = re.compile(r"[A-Za-z]+")
+_ANNOTATION = re.compile(r"<<(.+?)=(.+?)>>")
 
 # English cardinal words that can stand in for a perturbable quantity. Ordinals
 # (first/second) and operators (twice/half/quarter) are structural and excluded:
@@ -33,6 +33,16 @@ EN_NUMBER_WORDS = frozenset(
     fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty
     sixty seventy eighty ninety hundred hundreds thousand thousands million millions
     billion billions dozen dozens couple couples pair pairs percent percentage
+    """.split()
+)
+
+# Operator words whose chain constants (half -> /2, twice -> *2) coincide with
+# input values: value-matching cannot separate the structural occurrence from
+# the input occurrence (the "2/2" trap), so these items are excluded.
+OPERATOR_WORDS = frozenset(
+    """
+    half halves halved halving twice thrice double doubled doubles doubling
+    triple tripled triples tripling quadruple quadrupled quarter quarters quartered
     """.split()
 )
 _SAFE_OPS = {
@@ -122,6 +132,11 @@ def number_words(text: str) -> list[str]:
     return [w for w in (t.lower() for t in _WORD.findall(text)) if w in EN_NUMBER_WORDS]
 
 
+def operator_words(text: str) -> list[str]:
+    """English operator words whose chain constants collide with inputs."""
+    return [w for w in (t.lower() for t in _WORD.findall(text)) if w in OPERATOR_WORDS]
+
+
 def digits_parallel(en_question: str, lang_question: str) -> bool:
     """True when both questions carry the same multiset of digit literals.
 
@@ -187,11 +202,225 @@ def eval_expression(expression: str) -> float:
     return _safe_eval(ast.parse(expression, mode="eval"))
 
 
-def last_expression(solution: str) -> str | None:
-    """Last arithmetic-looking run in the solution text, else None."""
-    candidates = [m.group(0).strip() for m in _EXPR.finditer(solution)]
-    candidates = [c for c in candidates if re.search(r"\d", c) and re.search(r"[+\-*/]", c)]
-    return candidates[-1] if candidates else None
+def parse_annotations(solution: str) -> list[tuple[str, str]]:
+    """Ordered (lhs, result) calculator annotations of a GSM8K solution."""
+    return [(lhs.strip(), res.strip()) for lhs, res in _ANNOTATION.findall(solution)]
+
+
+def literal_value(literal: str) -> float | None:
+    """Float value of a numeric literal, tolerating thousands separators."""
+    try:
+        return float(literal.replace(",", ""))
+    except ValueError:
+        return None
+
+
+def thread_core(
+    answer: str, mapping: dict[str, str]
+) -> tuple[str | None, str, list[tuple[str, str, float, float]]]:
+    """Re-execute the annotation chain under a literal mapping (no validity).
+
+    Each annotation literal is rewritten by VALUE: mapped values take the
+    mapping image, prior results take their threaded value. A literal with
+    zero or conflicting candidates aborts the item, as does an original
+    chain that does not evaluate or determine the stated target. Validity
+    (sign, freshness) is decided by the caller per mapping.
+    """
+    annotations = parse_annotations(answer)
+    if not annotations:
+        return None, "no_annotation", []
+    # The chain must determine the target: solutions that continue past the
+    # last annotation (unannotated algebra) cannot re-execute. The dress item
+    # gsm8k-test-00682 threads <<140-20=120>> while the target is 80.
+    stated = answer.split("####", 1)[-1].strip().split()
+    stated_value = literal_value(stated[0]) if stated else None
+    final_result = literal_value(annotations[-1][1])
+    if (
+        stated_value is None
+        or final_result is None
+        or abs(stated_value - final_result) > 1e-6 * max(1.0, abs(stated_value))
+    ):
+        return None, "chain_target_mismatch", []
+    inputs: dict[float, set[str]] = {}
+    for literal, image in mapping.items():
+        value = literal_value(literal)
+        if value is not None:
+            inputs.setdefault(value, set()).add(image)
+    threaded: dict[float, set[float]] = {}
+    chain: list[tuple[str, str, float, float]] = []
+    for lhs, result in annotations:
+        try:
+            old_value = eval_expression(lhs)
+        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+            return None, "old_chain_broken", []
+        result_value = literal_value(result)
+        if result_value is None or abs(old_value - result_value) > 1e-6 * max(1.0, abs(old_value)):
+            return None, "old_chain_broken", []
+
+        def rewrite(match: re.Match[str]) -> str:
+            literal = match.group(0)
+            value = literal_value(literal)
+            candidates = set()
+            if value in inputs:
+                candidates.update(inputs[value])
+            if value in threaded:
+                candidates.update(format_answer(item) for item in threaded[value])
+            if len(candidates) != 1:
+                raise LookupError(literal)
+            return next(iter(candidates))
+
+        try:
+            new_lhs = _NUMBER.sub(rewrite, lhs)
+            new_value = eval_expression(new_lhs)
+        except (LookupError, ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+            return None, "ambiguous", []
+        threaded.setdefault(result_value, set()).add(new_value)
+        chain.append((lhs, new_lhs, old_value, new_value))
+    final_values = threaded.get(final_result) if final_result is not None else None
+    if not final_values or len(final_values) != 1:
+        return None, "ambiguous", []
+    return format_answer(next(iter(final_values))), "ok", chain
+
+
+def thread_annotations(
+    answer: str, mapping: dict[str, str]
+) -> tuple[str | None, str, list[tuple[str, str, float, float]]]:
+    """Threaded target with sign and freshness validity for the real mapping.
+
+    Aborts when the threaded target flips sign against the stated target
+    (negative egg counts), when no literal varies, or when the target
+    collides with the original (no freshness). Probe mappings must use
+    thread_core directly: adversarial images flip signs by design.
+    """
+    expected, reason, chain = thread_core(answer, mapping)
+    if expected is None:
+        return None, reason, []
+    for _, _, old_value, new_value in chain:
+        if (old_value > 0 > new_value) or (old_value < 0 < new_value) or (
+            old_value == 0 and new_value < 0
+        ):
+            return None, "sign_flip", []
+    if all(image == literal for literal, image in mapping.items()):
+        return None, "no_change", []
+    stated = answer.split("####", 1)[-1].strip().split()
+    stated_value = literal_value(stated[0]) if stated else 0.0
+    new_final = literal_value(expected)
+    assert new_final is not None
+    if abs(new_final - stated_value) <= 1e-9 * max(1.0, abs(stated_value)):
+        return None, "collision", []
+    return expected, "ok", chain
+
+
+def shift_mapping(literals: list[str], shift: int) -> dict[str, str]:
+    """Deterministic digit-cycle mapping that differs on every literal.
+
+    Used only for the degeneracy check: images are guaranteed distinct from
+    the original and from each other across shifts, never natural-looking.
+    """
+    mapping = {}
+    for literal in dict.fromkeys(literals):
+        clean = literal.replace(",", "")
+        head, dot, tail = clean.partition(".")
+        first = str((int(head[0]) + shift - 1) % 9 + 1) if head else ""
+        rest = "".join(
+            ch if not ch.isdigit() else str((int(ch) + shift) % 10)
+            for ch in (head[1:] + dot + tail)
+        )
+        mapping[literal] = first + rest
+    return mapping
+
+
+def annotations_degenerate(answer: str, mappings: list[dict[str, str]]) -> bool:
+    """True when an annotation's threaded value is mapping-invariant.
+
+    A value that never changes while its literals do (the x/x trap) proves
+    the occurrences are not all inputs; the item cannot thread soundly.
+    Probes run on the core: adversarial images flip signs by design, so
+    validity checks would abort spuriously.
+    """
+    chains = []
+    for mapping in mappings:
+        _, reason, chain = thread_core(answer, mapping)
+        if reason != "ok":
+            return True
+        chains.append([value for _, _, _, value in chain])
+    return any(len({values[i] for values in chains}) == 1 for i in range(len(chains[0])))
+
+
+def chain_visible_literals(question: str, answer: str) -> list[str]:
+    """Question literals whose value appears in some annotation lhs.
+
+    Only these vary: a quantity the chain never consumes is either a
+    distractor (freezing it is harmless) or an implicit coefficient
+    (perturbing it desynchronizes the item, as in gsm8k-test-00148 where
+    the chain prices one ticket while the question counts seven).
+    """
+    chain_values = set()
+    for lhs, _ in parse_annotations(answer):
+        for literal in find_numbers(lhs):
+            value = literal_value(literal)
+            if value is not None:
+                chain_values.add(value)
+    return [
+        literal
+        for literal in find_numbers(question)
+        if literal_value(literal) in chain_values
+    ]
+
+
+def percent_coincidence(question: str) -> bool:
+    """True for N% questions that also carry the value 100.
+
+    The /100 percent constant then coincides with an input value and
+    value-matching rewrites it as an input (gsm8k-test-00187 threads
+    616*8/616); without the coincidence the constant is unmatched and
+    the item already aborts as ambiguous.
+    """
+    if not re.search(r"\d\s*%", question):
+        return False
+    return any(literal_value(lit) == 100.0 for lit in find_numbers(question))
+
+
+def _top_level_operands(node: ast.AST) -> list[ast.AST]:
+    """Flatten one + or - chain; anything else is a single operand."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+        return _top_level_operands(node.left) + _top_level_operands(node.right)
+    return [node]
+
+
+def repetition_encoding(question: str, answer: str) -> bool:
+    """True when an annotation repeats one value N times with N in the question.
+
+    gsm8k-test-00553 threads 70+70 as 97+97 because the per-guest count 2
+    perturbs to 5 while the two-fold repetition still encodes times-two.
+    Powers (a*a) are exempt: identical occurrences of one quantity re-thread
+    consistently, and x/x collapses are already caught by degeneracy.
+    """
+    question_values = set()
+    for literal in find_numbers(question):
+        value = literal_value(literal)
+        if value is not None:
+            question_values.add(value)
+    for lhs, _ in parse_annotations(answer):
+        try:
+            tree = ast.parse(lhs, mode="eval")
+        except SyntaxError:
+            continue
+        operands = _top_level_operands(tree.body)
+        if len(operands) < 2 or not isinstance(tree.body, ast.BinOp):
+            continue
+        if not isinstance(tree.body.op, (ast.Add, ast.Sub)):
+            continue
+        try:
+            values = [_safe_eval(operand) for operand in operands]
+        except (ValueError, ZeroDivisionError, OverflowError):
+            continue
+        counts: dict[float, int] = {}
+        for value in values:
+            counts[value] = counts.get(value, 0) + 1
+        if any(count > 1 and float(count) in question_values for count in counts.values()):
+            return True
+    return False
 
 
 def format_answer(value: float) -> str:
@@ -204,24 +433,28 @@ def format_answer(value: float) -> str:
 def reinstantiate(
     question: str, answer: str, rng: random.Random
 ) -> tuple[str, str, dict[str, Any]]:
-    """Perturb numeric literals and recompute the #### answer deterministically.
+    """Perturb question literals and recompute the target by re-execution.
 
-    Returns (new_question, new_answer, manifest). When no arithmetic expression
-    can be extracted and evaluated, the item stays unperturbed and the manifest
-    records solved=false so analysis can filter it.
+    Returns (new_question, new_answer, manifest). The mapping covers the
+    chain-visible question literals only; the target comes from threading
+    the solution's annotation chain, and a degeneracy check across
+    constructed mappings rejects items whose threaded values do not actually
+    vary. Anything unverifiable stays unperturbed with solved=false so
+    analysis can filter it. The returned solution text is a mechanical
+    substitution (provenance only, unconsumed): intermediate values in prose
+    cannot re-thread, so only the question and the recomputed target are
+    valid outputs.
     """
-    numbers = find_numbers(question + " " + answer)
+    numbers = chain_visible_literals(question, answer)
     mapping = perturb_mapping(numbers, rng)
     manifest: dict[str, Any] = {"numbers": numbers, "mapping": mapping}
-    expression = last_expression(answer)
-    if expression is None:
-        manifest.update({"solved": False, "expression": None})
+    expected, reason, chain = thread_annotations(answer, mapping)
+    if expected is None:
+        manifest.update({"solved": False, "reason": reason, "chain": []})
         return question, answer, manifest
-    try:
-        new_expression = substitute_numbers(expression, mapping)
-        expected = format_answer(eval_expression(new_expression))
-    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
-        manifest.update({"solved": False, "expression": expression})
+    probes = [mapping, shift_mapping(numbers, 1), shift_mapping(numbers, 2)]
+    if annotations_degenerate(answer, probes):
+        manifest.update({"solved": False, "reason": "degenerate", "chain": []})
         return question, answer, manifest
     new_question = substitute_numbers(question, mapping)
     new_solution = substitute_numbers(answer, mapping)
@@ -230,7 +463,7 @@ def reinstantiate(
         new_answer = f"{head}#### {expected}"
     else:
         new_answer = new_solution
-    manifest.update({"solved": True, "expression": expression, "expected": expected})
+    manifest.update({"solved": True, "reason": None, "expected": expected, "chain": chain})
     return new_question, new_answer, manifest
 
 
@@ -285,10 +518,11 @@ def build_pro1_split(
     carry no full solution, so their question is substituted and their target
     is the recomputed English answer. An item is perturbed only when its
     English question has no cardinal number-words (a word such as "three"
-    would desynchronize from its perturbed digit twin) and the translation
-    carries the same digit multiset (structural substitution). Anything else
-    passes through unchanged with solved=false and a reason for analysis to
-    filter; question_en/answer_en always keep the original provenance text.
+    would desynchronize from its perturbed digit twin), no operator words
+    (their chain constants collide with inputs), and the translation carries
+    the same digit multiset (structural substitution). Anything else passes
+    through unchanged with solved=false and a reason for analysis to filter;
+    question_en/answer_en always keep the original provenance text.
     """
     by_id = {row["id"]: row for row in lang_rows}
     out: list[dict[str, Any]] = []
@@ -298,14 +532,39 @@ def build_pro1_split(
         if lang is None:
             raise ValueError(f"language split lacks id {en['id']}")
         words = number_words(en["question_en"])
+        op_words = operator_words(en["question_en"])
         if words:
             item_manifest: dict[str, Any] = {
                 "numbers": [],
                 "mapping": {},
                 "solved": False,
-                "expression": None,
                 "reason": "number_words",
                 "words": sorted(set(words)),
+            }
+            row = dict(lang)
+        elif percent_coincidence(en["question_en"]):
+            item_manifest = {
+                "numbers": [],
+                "mapping": {},
+                "solved": False,
+                "reason": "percent_coincidence",
+            }
+            row = dict(lang)
+        elif repetition_encoding(en["question_en"], en["answer_en"]):
+            item_manifest = {
+                "numbers": [],
+                "mapping": {},
+                "solved": False,
+                "reason": "repetition_encoding",
+            }
+            row = dict(lang)
+        elif op_words:
+            item_manifest = {
+                "numbers": [],
+                "mapping": {},
+                "solved": False,
+                "reason": "operator_words",
+                "words": sorted(set(op_words)),
             }
             row = dict(lang)
         elif not digits_parallel(en["question_en"], lang["question"]):
@@ -313,7 +572,6 @@ def build_pro1_split(
                 "numbers": [],
                 "mapping": {},
                 "solved": False,
-                "expression": None,
                 "reason": "digits_not_parallel",
             }
             row = dict(lang)
@@ -329,9 +587,8 @@ def build_pro1_split(
             row["question"] = rows["lang"][0]["question"]
             if item_manifest["solved"]:
                 row["target"] = item_manifest["expected"]
-                item_manifest["reason"] = None
-            else:
-                item_manifest["reason"] = "no_expression"
+            elif "reason" not in item_manifest or item_manifest["reason"] is None:
+                item_manifest["reason"] = "ambiguous"
         row["variant"] = "pro1"
         row["pro1_solved"] = item_manifest["solved"]
         out.append(row)

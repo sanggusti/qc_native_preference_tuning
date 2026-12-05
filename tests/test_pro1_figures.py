@@ -1,9 +1,11 @@
 """No-network tests for the pro1 validation composer with fixtures."""
 
+import pytest
+
 from pipeline.datagenerator.pro1_figures import (
     changed_literals,
     coverage_counts,
-    expression_failure,
+    group_of,
     parse_num,
     percentile,
     solved_overlap,
@@ -49,13 +51,20 @@ def test_solved_overlap_needs_shared_ids():
 
 def test_percentile_and_word_counter():
     assert percentile([1.0, 2.0, 3.0, 4.0], 0.5) == 2.0
-    manifests = {"en": [_manifest(False, "number_words", ["two", "three"])]}
-    assert word_counter(manifests) == {"two": 1, "three": 1}
+    manifests = {"en": [
+        _manifest(False, "number_words", ["two", "three"]),
+        _manifest(False, "operator_words", ["half"]),
+        _manifest(False, "ambiguous"),
+    ]}
+    counters = word_counter(manifests)
+    assert counters["number_words"] == {"two": 1, "three": 1}
+    assert counters["operator_words"] == {"half": 1}
 
 
-def test_expression_failure_classifies_substituted_errors():
-    assert expression_failure(None, {}) == "none"
-    assert expression_failure("100/2", {"100": "616", "2": "0"}) == "zero_divisor"
-    assert expression_failure("100/(2/3)", {"100": "616", "2": "0", "3": "5"}) == "zero_divisor"
-    assert expression_failure("/5", {"5": "9"}) == "syntax"
-    assert expression_failure("105(2/7)", {"105": "616", "2": "0", "7": "5"}) in ("syntax", "value")
+def test_group_of_files_every_reason():
+    assert group_of("solved") == "solved"
+    assert group_of("number_words") == "screen"
+    assert group_of("digits_not_parallel") == "parallel"
+    assert group_of("ambiguous") == "chain"
+    with pytest.raises(ValueError, match="unknown pro1 reason"):
+        group_of("no_expression")
