@@ -23,8 +23,9 @@ question: >-
 # amendment): primary Qwen3.5-2B is the smallest clearing size by measurement (0.8B fails
 # the min floor at 0.072; 2B clears every leg with en 0.797 < 0.80 ceiling, id 0.669,
 # min 0.275; 4B trips the ceiling at 0.820). Contrast Llama-3.2-3B keeps E7 viable
-# (measured min 0.30; the 1B sits at floor with min 0.071 and is rejected with evidence);
+# (measured min 0.30; the 1B sits below floor with min 0.071 and is rejected with evidence);
 # same small instruct class, Llama family card (eight supported languages, none Indonesian).
+# Probe cells report strict match throughout (locale gaps at most 3 items, no verdict change).
 base_models:
   primary: Qwen/Qwen3.5-2B
   contrast: meta-llama/Llama-3.2-3B-Instruct
