@@ -562,7 +562,14 @@ def load_partial(path: str | Path) -> dict[str, dict[str, Any]]:
         raise ValueError(
             f"partial file {target} is corrupt ({exc}); delete it to restart clean"
         ) from exc
-    return {str(row["id"]): row for row in rows}
+    loaded = {}
+    for row in rows:
+        if not isinstance(row, dict) or "id" not in row:
+            raise ValueError(
+                f"partial file {target} has a row without an id; delete it to restart clean"
+            )
+        loaded[str(row["id"])] = row
+    return loaded
 
 
 def check_partial_freshness(
@@ -637,7 +644,9 @@ def main() -> None:
             check_partial_freshness(done, version, hash_value)
             print(f"resuming: {len(done)} verified rows already translated")
             rows = [row for row in rows if row["source_id"] not in done]
-        already_complete = not rows
+        # Genuinely-empty input must fall through to orchestrate([]) and
+        # raise; only a fully-consumed resume assembles from partials.
+        already_complete = not rows and bool(done)
         from pipeline.modal_runner.budget import estimate_usd, load_rates, record_spend
 
         rates = load_rates()

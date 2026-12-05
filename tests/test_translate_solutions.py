@@ -219,6 +219,9 @@ def test_partial_roundtrip_atomic_freshness_and_corrupt(tmp_path):
     path.write_text("{not json\n")
     with pytest.raises(ValueError, match="corrupt"):
         load_partial(path)
+    path.write_text('{"answer": "x"}\n')
+    with pytest.raises(ValueError, match="without an id"):
+        load_partial(path)
 
 
 def test_verify_batch_returns_texts_by_id():
@@ -398,8 +401,11 @@ def test_openai_translate_fn_thread_pool_preserves_order(monkeypatch):
 
     class FakeCompletions:
         def create(self, **kwargs):
+            import time as _time
+
             prompt = kwargs["messages"][0]["content"]
             seen.append(prompt)
+            _time.sleep(0.05 * (3 - int(prompt[-1])))
             return types.SimpleNamespace(choices=[FakeChoice(f"R:{prompt}")])
 
     class FakeClient:
