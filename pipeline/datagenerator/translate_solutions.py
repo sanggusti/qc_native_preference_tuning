@@ -68,10 +68,7 @@ from pipeline.datagenerator.derive_split import (  # noqa: E402
     repo_id,
     write_jsonl,
 )
-from pipeline.datagenerator.gate import (  # noqa: E402
-    extract_final_number,
-    source_numbers,
-)
+from pipeline.datagenerator.gate import extract_final_number  # noqa: E402
 from pipeline.datagenerator.translate_benchmark import (  # noqa: E402
     blueprint_hash,
     build_blueprint,
@@ -103,6 +100,7 @@ def render_solution_prompt(blueprint: str, solution_en: str) -> str:
 
 
 _SIGNED_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*")
+_PROSE_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*(?![A-Za-z])")
 
 
 def canonical_numeral(literal: str) -> str:
@@ -130,8 +128,17 @@ def annotation_signed_literals(solution: str) -> list[str]:
 
 
 def numeral_multiset(text: str) -> Counter:
-    """Multiset of canonical numerals (gate regex: no 9for-Marco ghosts)."""
-    return Counter(canonical_numeral(m) for m in source_numbers(text))
+    """Multiset of canonical signed numerals.
+
+    gate.source_numbers drops signs outside annotations, so a prose sign
+    flip would false-accept; the signed regex keeps them. Spaces around
+    operators are squashed first so "10-15" and "10 - 15" parse
+    identically, while the letter boundary still rejects 9for-Marco ghosts.
+    """
+    squashed = re.sub(r"\s*([+\-*/=])\s*", r"\1", text)
+    return Counter(
+        canonical_numeral(m) for m in _PROSE_NUMBER.findall(squashed)
+    )
 
 
 def verify_solution_structure(
@@ -284,6 +291,10 @@ def orchestrate(
     never trim); surviving failures fail the run loudly with ids. Row count
     discipline is fatal throughout.
     """
+    if not rows:
+        raise ValueError("refusing to translate zero rows (nothing would verify)")
+    if chunk_size < 1:
+        raise ValueError(f"chunk_size must be >= 1, got {chunk_size}")
     sidecar: list[dict[str, Any]] = []
     failures: dict[str, list[str]] = {}
     regens = 0
@@ -311,7 +322,7 @@ def orchestrate(
         sidecar.extend(ok_rows)
         failures.update(chunk_failures)
         if partial_path is not None:
-            write_jsonl([*seed, *sidecar], partial_path)
+            write_jsonl_atomic([*seed, *sidecar], partial_path)
     report = {
         "n_rows": len(rows),
         "n_ok": len(sidecar),
@@ -349,6 +360,8 @@ def load_input_rows(
     for row in raw:
         if text_column not in row:
             raise KeyError(f"row lacks the solution column {text_column!r}; got {sorted(row)}")
+        if id_column not in row:
+            raise KeyError(f"row lacks the id column {id_column!r}; got {sorted(row)}")
         rows.append({"source_id": str(row[id_column]), "answer_en": str(row[text_column])})
     return rows
 
@@ -443,6 +456,7 @@ def resolve_translator(
     api_key: str,
     call_timeout: float,
     workers: int,
+    retries: int,
     gpu: str,
     timeout: float,
 ) -> tuple[Callable[[list[str]], list[str]], str]:
@@ -457,7 +471,8 @@ def resolve_translator(
         print(f"budget ok: ${status['remaining_usd']:.2f} remaining after the planned job")
         return (
             openai_translate_fn(
-                model, base_url, max_tokens, temperature, api_key, call_timeout, workers
+                model, base_url, max_tokens, temperature, api_key,
+                call_timeout, workers, retries,
             ),
             f"modal-vllm/{model}",
         )
@@ -518,6 +533,21 @@ def print_preflight(
     print(f"  persistence: push_to_hub={push_to_hub}")
 
 
+def write_jsonl_atomic(rows: list[dict[str, Any]], path: str | Path) -> Path:
+    """Write JSONL atomically (tmp + rename): a crash never corrupts resumption."""
+    import json
+    import os
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(tmp, target)
+    return target
+
+
 def load_partial(path: str | Path) -> dict[str, dict[str, Any]]:
     """Verified sidecar rows from a previous partial run, by id."""
     import json
@@ -525,9 +555,31 @@ def load_partial(path: str | Path) -> dict[str, dict[str, Any]]:
     target = Path(path)
     if not target.exists():
         return {}
-    with open(target, encoding="utf-8") as handle:
-        rows = [json.loads(line) for line in handle if line.strip()]
+    try:
+        with open(target, encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle if line.strip()]
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"partial file {target} is corrupt ({exc}); delete it to restart clean"
+        ) from exc
     return {str(row["id"]): row for row in rows}
+
+
+def check_partial_freshness(
+    done: dict[str, dict[str, Any]],
+    translator_version_value: str,
+    blueprint_hash_value: str,
+) -> None:
+    """Refuse resuming partials from a different translator or blueprint."""
+    for row_id, row in done.items():
+        if row.get("translator_version") != translator_version_value or row.get(
+            "blueprint_hash"
+        ) != blueprint_hash_value:
+            raise ValueError(
+                f"partial row {row_id} is from {row.get('translator_version')}/"
+                f"{row.get('blueprint_hash')}, not this run; delete the partial "
+                "file or rerun with the original settings"
+            )
 
 
 def main() -> None:
@@ -572,17 +624,20 @@ def main() -> None:
             require_no_clobber(out_path, bool(cfg.overwrite))
         partial_path = out_path.with_name(out_path.stem + "-partial.jsonl")
         done = load_partial(partial_path)
-        if done:
-            print(f"resuming: {len(done)} verified rows already translated")
-            rows = [row for row in rows if row["source_id"] not in done]
         blueprint = build_solution_blueprint(benchmark, language)
         hash_value = blueprint_hash(blueprint)
         print(f"Blueprint sha {hash_value} for {bench_name}/{lang_code} solutions")
         translate_fn, version = resolve_translator(
             cfg.translator, cfg.translate_model, cfg.translate_base_url,
             cfg.translate_max_tokens, cfg.translate_temperature, cfg.translate_api_key,
-            cfg.translate_call_timeout, cfg.translate_workers, cfg.gpu, cfg.timeout,
+            cfg.translate_call_timeout, cfg.translate_workers, cfg.translate_retries,
+            cfg.gpu, cfg.timeout,
         )
+        if done:
+            check_partial_freshness(done, version, hash_value)
+            print(f"resuming: {len(done)} verified rows already translated")
+            rows = [row for row in rows if row["source_id"] not in done]
+        already_complete = not rows
         from pipeline.modal_runner.budget import estimate_usd, load_rates, record_spend
 
         rates = load_rates()
@@ -601,12 +656,19 @@ def main() -> None:
 
         started = _time.monotonic()
         try:
-            sidecar, report = orchestrate(
-                rows, blueprint, translate_fn, version,
-                lang_code, language["translation_register"], hash_value,
-                chunk_size=int(cfg.translate_chunk_size),
-                partial_path=partial_path, seed=tuple(done.values()),
-            )
+            if already_complete:
+                print("all rows already translated; assembling from the partial file")
+                sidecar, report = [], {
+                    "n_rows": 0, "n_ok": 0, "n_regens": 0, "failures": {},
+                    "translator_version": version, "blueprint_hash": hash_value,
+                }
+            else:
+                sidecar, report = orchestrate(
+                    rows, blueprint, translate_fn, version,
+                    lang_code, language["translation_register"], hash_value,
+                    chunk_size=int(cfg.translate_chunk_size),
+                    partial_path=partial_path, seed=tuple(done.values()),
+                )
         finally:
             if cfg.translator != "fake":
                 record_spend(

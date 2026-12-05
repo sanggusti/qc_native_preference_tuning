@@ -7,6 +7,7 @@ import pytest
 from pipeline.training.sft_finetune import (
     check_backend_slug,
     check_solutions_coverage,
+    check_solutions_language,
     format_example,
     format_sft_example,
     format_sft_solution,
@@ -190,6 +191,12 @@ def test_check_solutions_coverage_refuses_missing_ids():
     check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"})
     with pytest.raises(ValueError, match="s-9"):
         check_solutions_coverage(["a", "s-9"], {"a": "x"})
+
+
+def test_check_solutions_language_refuses_wrong_sidecar():
+    check_solutions_language("jv", ["jv", "jv"])
+    with pytest.raises(ValueError, match="mixes languages"):
+        check_solutions_language("jv", ["jv", "id"])
 
 
 def test_warmup_steps_for_scales_ratio_by_total_steps():

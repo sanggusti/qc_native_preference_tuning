@@ -45,6 +45,7 @@ translate_temperature: 0.0
 translate_api_key: EMPTY   # vLLM needs no vendor key; the client needs a dummy string
 translate_call_timeout: 300.0
 translate_workers: 8       # thread pool over independent prompts
+translate_retries: 2       # per-call retries on transient endpoint errors
 translate_chunk_size: 50   # verified rows persist per chunk; a crash loses at most one
 gpu: L40S
 timeout: 7200            # 1000 solutions/language at ~500 tok in/out; budget-checked first

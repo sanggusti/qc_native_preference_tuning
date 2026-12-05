@@ -12,6 +12,7 @@ from pipeline.datagenerator.translate_solutions import (
     build_sidecar_row,
     build_solution_blueprint,
     canonical_numeral,
+    check_partial_freshness,
     default_sidecar_repo,
     echo_translate_fn,
     join_sidecar,
@@ -27,6 +28,7 @@ from pipeline.datagenerator.translate_solutions import (
     validate_source_rows,
     verify_batch,
     verify_solution_structure,
+    write_jsonl_atomic,
 )
 from src.utils.registry import load_entry
 
@@ -75,6 +77,8 @@ def test_numeral_multiset_counts_not_substrings():
     assert numeral_multiset("9for Marco has 2") == numeral_multiset("Marco has 2")
     assert numeral_multiset("score 120") != numeral_multiset("score 120 plus 2")
     assert numeral_multiset("holds 1,500 liters") == numeral_multiset("holds 1500 liters")
+    assert numeral_multiset("lost -5 today") != numeral_multiset("lost 5 today")
+    assert numeral_multiset("10-15 ok") == numeral_multiset("10 - 15 ok")
 
 
 def test_verify_solution_structure_passes_good_translation():
@@ -193,6 +197,30 @@ def test_orchestrate_refuses_short_translator_output():
         orchestrate(rows, "bp", lambda prompts: [], "fake/echo", "jv", "ngoko", "hash")
 
 
+def test_orchestrate_refuses_empty_rows_and_bad_chunks():
+    with pytest.raises(ValueError, match="zero rows"):
+        orchestrate([], "bp", echo_translate_fn(), "fake/echo", "jv", "ngoko", "hash")
+    rows = [{"source_id": "s-1", "answer_en": SOURCE}]
+    with pytest.raises(ValueError, match="chunk_size"):
+        orchestrate(rows, "bp", echo_translate_fn(), "fake/echo", "jv", "ngoko", "hash",
+                    chunk_size=0)
+
+
+def test_partial_roundtrip_atomic_freshness_and_corrupt(tmp_path):
+    path = tmp_path / "p-partial.jsonl"
+    assert load_partial(path) == {}
+    rows = [build_sidecar_row("s-1", SOURCE, SOURCE, "jv", "ngoko", "h", "v")]
+    write_jsonl_atomic(rows, path)
+    assert not (tmp_path / "p-partial.jsonl.tmp").exists()
+    assert load_partial(path) == {"s-1": rows[0]}
+    check_partial_freshness(load_partial(path), "v", "h")
+    with pytest.raises(ValueError, match="not this run"):
+        check_partial_freshness(load_partial(path), "other", "h")
+    path.write_text("{not json\n")
+    with pytest.raises(ValueError, match="corrupt"):
+        load_partial(path)
+
+
 def test_verify_batch_returns_texts_by_id():
     rows = [{"source_id": "s-1", "answer_en": SOURCE}]
     ok_rows, failures, by_id = verify_batch(
@@ -239,6 +267,10 @@ def test_load_input_rows_from_jsonl_and_rejects_bad_config(tmp_path):
     missing.write_text('{"id": "s-1", "question": "q"}\n')
     with pytest.raises(KeyError, match="answer_en"):
         load_input_rows(str(missing), None, "train")
+    noid = tmp_path / "noid.jsonl"
+    noid.write_text('{"answer_en": "a"}\n')
+    with pytest.raises(KeyError, match="id column"):
+        load_input_rows(str(noid), None, "train")
 
 
 def test_load_input_rows_reads_the_train_fixture():
@@ -352,6 +384,34 @@ def test_openai_translate_fn_truncation_skips_retry(monkeypatch):
     assert calls["n"] == 1
 
 
+def test_openai_translate_fn_thread_pool_preserves_order(monkeypatch):
+    seen = []
+
+    class FakeMessage:
+        def __init__(self, content):
+            self.content = content
+
+    class FakeChoice:
+        def __init__(self, content):
+            self.message = FakeMessage(content)
+            self.finish_reason = "stop"
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            prompt = kwargs["messages"][0]["content"]
+            seen.append(prompt)
+            return types.SimpleNamespace(choices=[FakeChoice(f"R:{prompt}")])
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.chat = types.SimpleNamespace(completions=FakeCompletions())
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeClient))
+    fn = openai_translate_fn("m", "http://e/v1", workers=4, retries=0)
+    assert fn(["p1", "p2", "p3"]) == ["R:p1", "R:p2", "R:p3"]
+    assert sorted(seen) == ["p1", "p2", "p3"]
+
+
 def test_openai_translate_fn_needs_base_url_for_hub_ids():
     with pytest.raises(ValueError, match="translate_base_url"):
         openai_translate_fn("google/gemma-4-12B-it", None)
@@ -360,17 +420,17 @@ def test_openai_translate_fn_needs_base_url_for_hub_ids():
 
 def test_resolve_translator_fake_unknown_and_openai_stamp():
     fn, version = resolve_translator(
-        "fake", "m", None, 2048, 0.0, "EMPTY", 300.0, 8, "L40S", 7200
+        "fake", "m", None, 2048, 0.0, "EMPTY", 300.0, 8, 2, "L40S", 7200
     )
     assert version == "fake/echo"
     assert fn([render_solution_prompt("bp", SOURCE)]) == [SOURCE]
     with pytest.raises(ValueError, match="unknown translator"):
         resolve_translator(
-            "adaption", "m", None, 2048, 0.0, "EMPTY", 300.0, 8, "L40S", 7200
+            "adaption", "m", None, 2048, 0.0, "EMPTY", 300.0, 8, 2, "L40S", 7200
         )
     fn, version = resolve_translator(
         "openai_compatible", "google/gemma-4-12B-it", "http://e/v1",
-        2048, 0.0, "EMPTY", 300.0, 8, "L40S", 1.0,
+        2048, 0.0, "EMPTY", 300.0, 8, 2, "L40S", 1.0,
     )
     assert version == "modal-vllm/google/gemma-4-12B-it"
     assert callable(fn)
