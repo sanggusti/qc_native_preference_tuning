@@ -4,7 +4,7 @@ Finished datasets and coverage for the S01 data phase. Updated by the agent
 whenever a dataset run completes: verify rows, gate verdict and Hub repo, then
 update the tables below and the ledger in `docs/experiments.md` section 3.
 
-Last updated: 2026-11-30 (republished under planner names with en splits, canary and mgsm tags; admission rules 4/9 evaluated).
+Last updated: 2026-12-05 (gsm8k -pro1 splits derived and pushed, seed 47; admission rules 4/9 evaluated).
 
 All splits live under the planner names `sanggusti/gsm8k-{lang}` and
 `sanggusti/medpool-{lang}` (renamed Nov 30 from `math-qa-*` / `medical-qa-*`,
@@ -26,6 +26,7 @@ fully admitted yet; bjn/bug are provisional and bug fails chrf_floor outright.
 | FLORES-200 calibration | 9/9 languages (8 translated + en source) | 8,096 translated | complete |
 | gsm8k train (1000 subset) | 9/9 incl. en (partial gate) | 9,000 | done |
 | gsm8k test (1319) | 9/9 incl. en (partial gate) | 11,871 | done |
+| gsm8k test -pro1 (digit re-instantiation) | 9/9 incl. en (760-777 solved of 1319) | 11,871 | done 2026-12-05 |
 | medpool train (1000) | 9/9 incl. en (partial gate) | 9,000 | done |
 | medpool test (250) | 9/9 incl. en (partial gate) | 2,250 | done |
 | medqa | superseded by the medpool decision (tier 3, issue #62) | 0 | not translated; registry entry kept |
@@ -107,6 +108,41 @@ LID verdicts below compare against truncated human references per language
 | ban | 1000 | 250 | [medpool-ban](https://huggingface.co/datasets/sanggusti/medpool-ban) | lid 0.85/0.93 | 1 looped row regenned, re-pushed |
 | bjn | 1000 | 250 | [medpool-bjn](https://huggingface.co/datasets/sanggusti/medpool-bjn) | lid 0.55/0.55, PROVISIONAL | 0 leaks; above truncated refs |
 | bug | 1000 | 250 | [medpool-bug](https://huggingface.co/datasets/sanggusti/medpool-bug) | lid 0.20/0.20, PROVISIONAL | 9 looped rows regenned, re-pushed |
+
+## gsm8k -pro1 splits (done 2026-12-05)
+
+Digit re-instantiation of the gsm8k test split per language (MGSM-Pro style),
+seed 47, pushed as `sanggusti/gsm8k-{lang}-pro1` (test split, 1319 rows each).
+One perturbation mapping per item derives from the English row and substitutes
+structurally into every language; the target is the recomputed answer.
+`question_en`/`answer_en` keep the original provenance text; `variant=pro1` and
+`pro1_solved` flag perturbed rows. Local manifests:
+`data/derived/gsm8k-{lang}-pro1-manifest.jsonl`. Re-derivation regenerates
+byte-identically; 400/400 independently recomputed targets match per language.
+
+Perturbation scope is conservative by design: an item passes through unchanged
+(`pro1_solved=false`, filtered by analysis) when its English question contains
+a cardinal number-word (511 items: a word such as "three" would desynchronize
+from its perturbed digit twin), when the translation carries a different digit
+multiset (7-18 items per language: spelled-out numbers or locale decimals), or
+when no expression evaluates (30-31 items: unparseable fragments such as `/5`,
+a divisor perturbed to zero, or no arithmetic run at all). The contamination
+DiD therefore estimates on digit-only parallel items only, about 770 per
+language:
+
+| Lang | Solved | number_words | digits_not_parallel | no_expression |
+|---|---|---|---|---|
+| en | 777 | 511 | 0 | 31 |
+| id | 763 | 511 | 14 | 31 |
+| jv | 765 | 511 | 12 | 31 |
+| su | 770 | 511 | 7 | 31 |
+| min | 766 | 511 | 11 | 31 |
+| ace | 762 | 511 | 15 | 31 |
+| ban | 760 | 511 | 18 | 30 |
+| bjn | 764 | 511 | 13 | 31 |
+| bug | 762 | 511 | 15 | 31 |
+
+The `-rt` and `-nllb` splits still need the Modal NLLB set (issue #52 output).
 
 ## Gate reports
 

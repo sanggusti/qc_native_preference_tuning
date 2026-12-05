@@ -1,0 +1,46 @@
+{
+  "seed": 47,
+  "git_commit": "a1d35d0f066aa283b2cb3f5c85f766fbfa57f43e",
+  "hub_revisions": {
+    "sanggusti/gsm8k-en": "7b1298efe5afe132bd211e535c3283228a66fc1a",
+    "sanggusti/gsm8k-en-pro1": "1780c8d234193339ef9cac1be7ee36a91b20be36",
+    "sanggusti/gsm8k-id": "4123fdb5e426710ea583609ca3031627083c4f79",
+    "sanggusti/gsm8k-id-pro1": "565904917789d881ba3c20dbd40613d074432176",
+    "sanggusti/gsm8k-jv": "2b92d78b0ca9fce90bd8db197a9351c500d663ca",
+    "sanggusti/gsm8k-jv-pro1": "f273f7be0aca2617945d8acd2cdc01129337238d",
+    "sanggusti/gsm8k-su": "f1708e799d2af61e8aa85dbb129f8d13093a1ef4",
+    "sanggusti/gsm8k-su-pro1": "97374d037f86ed1e45ae8685a59c340be550b363",
+    "sanggusti/gsm8k-min": "d468efb63a1dc46de97eb08ecc66e10755f57536",
+    "sanggusti/gsm8k-min-pro1": "f8a410e0a5956c166d83fceb33c87871d8c75114",
+    "sanggusti/gsm8k-ace": "30f3ace40cd9e5d8a71339f1223501285c1d4033",
+    "sanggusti/gsm8k-ace-pro1": "ed499e29e78e164cd2a970018890088147fe3d8e",
+    "sanggusti/gsm8k-ban": "6ae1b537e47aa66d2a66ecf32568f08c23841e36",
+    "sanggusti/gsm8k-ban-pro1": "20fc8dc3858d0d719b1c18ec24e2fef54b6e6e4e",
+    "sanggusti/gsm8k-bjn": "87328ed9be5b7ef960a80fcd31313970b9c1aee6",
+    "sanggusti/gsm8k-bjn-pro1": "9fb7347f37432a5f637f3c2756cc0b9a9c73bbde",
+    "sanggusti/gsm8k-bug": "e959631ad011056a48a71eec2ac6c64249419f66",
+    "sanggusti/gsm8k-bug-pro1": "44bed9b7fe9bcb9e0be615738e5816033febfdb2"
+  },
+  "manifest_shas": {
+    "en": "c7b3b3fb6cc6",
+    "id": "30e88531f824",
+    "jv": "d7daf740ef79",
+    "su": "e81ca76d3c99",
+    "min": "0b51624f2966",
+    "ace": "738c111fe750",
+    "ban": "99050ac82694",
+    "bjn": "08a35e6a48ef",
+    "bug": "5b8b033325f7"
+  },
+  "files": {
+    "coverage.md": "538dc215b2be",
+    "freshness.md": "b189793828e1",
+    "exclusions.md": "07078f090ef9",
+    "excluded_ids.json": "c06251b8d59e",
+    "coverage.png": "81e2f27f5136",
+    "freshness.png": "cc3232c2219a",
+    "magnitude.png": "cbae47e43be2",
+    "words.png": "2a00145fc663",
+    "diagram.png": "e214921728d2"
+  }
+}
