@@ -2,12 +2,12 @@
 
 | metric | value |
 |---|---|
-| solved items (en) | 777 |
-| changed literals mean/min | 7.11/2 |
+| solved items (en) | 239 |
+| changed literals mean/min | 3.35/1 |
 | zero-change items | 0 |
-| target collisions | 5/777 ['gsm8k-test-00228', 'gsm8k-test-00429', 'gsm8k-test-00731', 'gsm8k-test-01139', 'gsm8k-test-01162'] |
-| log10 magnitude shift mean (sd) | +0.336 (0.626) |
+| target collisions | 0/239 [] |
+| log10 magnitude shift mean (sd) | +0.566 (0.663) |
 | digit-length multisets changed | 0 |
-| expression operators | {1: 672, 2: 86, 3: 17, 4: 2} |
-| orig target p25/p50/p75 | 12/45/175 |
-| new target p25/p50/p75 | 17/96/582 |
+| chain lengths | {1: 2, 2: 108, 3: 85, 4: 29, 5: 10, 6: 4, 7: 1} |
+| orig target p25/p50/p75 | 13/60/221 |
+| new target p25/p50/p75 | 30/217/1239 |

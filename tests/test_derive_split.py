@@ -8,24 +8,33 @@ import pytest
 
 from pipeline.covariates.similarity import chrf_plusplus
 from pipeline.datagenerator.derive_split import (
+    annotations_degenerate,
     build_nllb_row,
     build_pro1_split,
     build_rt_row,
+    chain_visible_literals,
     derive_rt_nllb,
     digits_parallel,
     eval_expression,
     find_numbers,
     format_answer,
-    last_expression,
+    literal_value,
     load_input_rows,
     load_jsonl,
     load_nllb_map,
     number_words,
+    operator_words,
+    parse_annotations,
+    percent_coincidence,
     perturb_mapping,
     propagate_pro1,
     reinstantiate,
+    repetition_encoding,
     repo_id,
+    shift_mapping,
     substitute_numbers,
+    thread_annotations,
+    thread_core,
 )
 from pipeline.datagenerator.pool_benchmark import (
     composition_record,
@@ -34,9 +43,11 @@ from pipeline.datagenerator.pool_benchmark import (
 )
 
 EN_Q = "Budi has 3 apples and buys 4 more. How many in total?"
-EN_A = "He starts with 3, then adds 4: 3 + 4 = 7. #### 7"
+EN_A = "He starts with 3, then adds 4: <<3+4=7>>7. #### 7"
 JV_Q = "Budi duwe 3 apel lan tuku 4 maneh. Piro kabehe?"
-JV_A = "Dheweke duwe 3, banjur tambah 4: 3 + 4 = 7. #### 7"
+JV_A = "Dheweke duwe 3, banjur tambah 4: <<3+4=7>>7. #### 7"
+CHAIN_Q = "James runs 3 sprints 3 times a week, 60 meters each. How many meters?"
+CHAIN_A = "He runs <<3*3=9>>9 sprints a week, covering <<9*60=540>>540 meters. #### 540"
 
 
 def _strip_numbers(text):
@@ -84,11 +95,119 @@ def test_eval_expression_safe_grammar():
         eval_expression("__import__('os')")
 
 
-def test_last_expression_and_format_answer():
-    assert last_expression(EN_A).strip() == "3 + 4"
-    assert last_expression("The answer is seven. #### 7") is None
+def test_format_answer_and_literal_value():
     assert format_answer(7.0) == "7"
     assert format_answer(2.5) == "2.5"
+    assert literal_value("1,000") == 1000.0
+    assert literal_value("n/a") is None
+
+
+def test_parse_annotations_in_order():
+    assert parse_annotations(EN_A) == [("3+4", "7")]
+    assert parse_annotations("No annotations. #### 7") == []
+
+
+def test_operator_words_flags_structural_operators():
+    assert operator_words("Half that much, twice as many.") == ["half", "twice"]
+    assert operator_words(EN_Q) == []
+    assert operator_words("The double doors open.") == ["double"]
+
+
+def test_thread_annotations_reexecutes_multi_step_chain():
+    expected, reason, chain = thread_annotations(CHAIN_A, {"3": "5", "60": "26"})
+    assert reason == "ok" and expected == "650"
+    assert [(old, new) for _, _, old, new in chain] == [(9.0, 25.0), (540.0, 650.0)]
+
+
+def test_thread_annotations_rejects_unmatched_and_broken_chains():
+    # Prose-derived 15 never appears as an input or prior result.
+    _, reason, _ = thread_annotations(
+        "She gives some away, leaving 15: <<15-5=10>>10. #### 10",
+        {"20": "31", "5": "9"},
+    )
+    assert reason == "ambiguous"
+    # Original chain does not evaluate.
+    _, reason, _ = thread_annotations("Wrong: <<3+4=8>>8. #### 8", {"3": "5", "4": "6"})
+    assert reason == "old_chain_broken"
+    assert thread_annotations("No annotations. #### 7", {})[1] == "no_annotation"
+    # Sign flip into the negative poisons count semantics.
+    _, reason, _ = thread_annotations("Left: <<64-48=16>>16. #### 16", {"64": "78", "48": "427"})
+    assert reason == "sign_flip"
+    # Unchanged mapping and colliding target are not fresh.
+    _, reason, _ = thread_annotations(EN_A, {"3": "3", "4": "4"})
+    assert reason == "no_change"
+    _, reason, _ = thread_annotations("Same: <<3+4=7>>7. #### 7", {"3": "4", "4": "3"})
+    assert reason == "collision"
+
+
+def test_thread_core_skips_validity_for_probe_mappings():
+    # Same sign-flipping case threads fine on the core: probes only compare.
+    expected, reason, _ = thread_core("Left: <<64-48=16>>16. #### 16", {"64": "78", "48": "427"})
+    assert reason == "ok" and expected == "-349"
+
+
+def test_thread_annotations_rejects_chain_target_mismatch():
+    # gsm8k-test-00682 shape: unannotated algebra after the last annotation.
+    _, reason, _ = thread_annotations(
+        "Trim: <<140-20=120>>120. Then x+x/2=120 gives x=80. #### 80",
+        {"140": "895", "20": "78"},
+    )
+    assert reason == "chain_target_mismatch"
+
+
+def test_chain_visible_literals_freezes_unconsumed_quantities():
+    # The ticket counts never enter the chain (gsm8k-test-00148 shape).
+    assert chain_visible_literals(
+        "Admission 12 adults, 10 children. 1 child and 1 adult ticket.",
+        "Costs <<12+10=22>>22. #### 22",
+    ) == ["12", "10"]
+
+
+def test_percent_coincidence_needs_rate_and_hundred():
+    assert percent_coincidence("Owes 100 at 8% interest.")
+    assert not percent_coincidence("Owes 616 at 8% interest.")
+    assert not percent_coincidence("Owes 100 with no rate.")
+
+
+def test_repetition_encoding_flags_uniform_addition_chains():
+    # gsm8k-test-00553 shape: 70+70 encodes times-two with 2 in the question.
+    assert repetition_encoding(
+        "2 cases. 70 guests, 2 bottles each.",
+        "Have <<2*24=48>>48. Need <<70+70=140>>140. #### 92",
+    )
+    assert not repetition_encoding("5 trees. 5 birds.", "Total <<5+5=10>>10. #### 10")
+    assert not repetition_encoding(EN_Q, EN_A)
+    # Powers re-thread consistently and stay exempt.
+    assert not repetition_encoding(
+        "5 families, each calls 5.", "Rounds <<5*5=25>>25. #### 25"
+    )
+
+
+def test_thread_annotations_rejects_intermediate_sign_flip():
+    # gsm8k-test-00448 shape: rest goes 31 to -3 mid-chain (final unaffected).
+    _, reason, _ = thread_annotations(
+        "Have <<48-17=31>>31. Worth <<31*25=775>>775. #### 775",
+        {"48": "61", "17": "64", "25": "79"},
+    )
+    assert reason == "sign_flip"
+
+
+def test_shift_mapping_differs_on_every_literal():
+    lits = ["3", "60", "1,000", "2.5"]
+    first, second = shift_mapping(lits, 1), shift_mapping(lits, 2)
+    for lit in lits:
+        assert len({lit, first[lit], second[lit]}) == 3
+
+
+def test_annotations_degenerate_catches_input_independent_chains():
+    # x/x is constant under every mapping: the occurrences are not all inputs.
+    assert annotations_degenerate(
+        "Half are eaten: <<2/2=1>>1. #### 1",
+        [{"2": "5"}, {"2": "3"}, {"2": "4"}],
+    )
+    assert not annotations_degenerate(
+        EN_A, [{"3": "5", "4": "6"}, {"3": "7", "4": "8"}, {"3": "9", "4": "1"}]
+    )
 
 
 def test_reinstantiate_recomputes_target_consistently():
@@ -267,8 +386,40 @@ def test_build_pro1_split_skips_nonparallel_translations():
     assert rows[0]["question"].startswith("Budi duwe telu")
 
 
-def test_build_pro1_split_labels_no_expression_reason():
+def test_build_pro1_split_labels_threading_reason():
     en = [{"id": "s-1", "question_en": "no numbers here", "answer_en": "no solution"}]
     lang = [{"id": "s-1", "question": "ora ana angka", "target": "7"}]
     _, manifest = build_pro1_split(en, lang, seed=47)
-    assert manifest["s-1"]["reason"] == "no_expression"
+    assert manifest["s-1"]["reason"] == "no_annotation"
+
+
+def test_build_pro1_split_skips_operator_word_items():
+    en_q = "Ann has 2 apples. She eats half of them."
+    en_a = "She eats <<2/2=1>>1. #### 1"
+    en = [{"id": "s-1", "question": en_q, "question_en": en_q, "answer_en": en_a}]
+    lang = [{"id": "s-1", "question": "Ann duwe 2 apel.", "target": "1"}]
+    rows, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["solved"] is False
+    assert manifest["s-1"]["reason"] == "operator_words"
+    assert rows[0]["question"] == "Ann duwe 2 apel."
+
+
+def test_build_pro1_split_skips_percent_coincidence():
+    en_q = "Ann owes 100 dollars at 8% interest."
+    en_a = "Interest: <<100*8/100=8>>8. #### 8"
+    en = [{"id": "s-1", "question": en_q, "question_en": en_q, "answer_en": en_a}]
+    lang = [{"id": "s-1", "question": "Ann utang 100 dolar.", "target": "8"}]
+    _, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["reason"] == "percent_coincidence"
+
+
+def test_build_pro1_split_freezes_chain_invisible_counts():
+    # gsm8k-test-00148 shape: the chain prices one ticket, so the counts stay.
+    en_q = "Admission 12 adults, 10 children. 1 child and 1 adult ticket."
+    en_a = "Costs <<12+10=22>>22. #### 22"
+    en = [{"id": "s-1", "question": en_q, "question_en": en_q, "answer_en": en_a}]
+    lang = [{"id": "s-1", "question": en_q, "target": "22"}]
+    rows, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["solved"] is True
+    assert "1 child and 1 adult" in rows[0]["question"]
+    assert rows[0]["target"] == manifest["s-1"]["expected"]
