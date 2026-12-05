@@ -6,7 +6,8 @@ Every series, every paid run and every artifact is recorded here. The planner ou
 
 | Series | Config | Question | Status | Pre-registration commit |
 |---|---|---|---|---|
-| S01 | `configs/series/s01_language_medium.yaml` | which language of finetuning data is best for each target language: native, English anchor, Indonesian pivot or pooled (docs/methodology.md) | in progress: gsm8k + medpool translated with partial gate (`docs/datasets.md`), live catalogue recorded (section 8); covariates, NLLB set, finetunes and evals pending | 9bf22cb10bf16f2a61bc87a63c3d939f116519b9 (recorded 2026-12-02, #109; last commit before the first paid probe runs; frozen, see section 4) |
+| S01 | `configs/series/s01_language_medium.yaml` | which language of finetuning data is best for each target language: native, English anchor, Indonesian pivot or pooled (docs/methodology.md) | superseded by S01m for execution (2026-12-05 amendment; managed backend unfundable); design record only | 9bf22cb10bf16f2a61bc87a63c3d939f116519b9 (recorded 2026-12-02, #109; last commit before the first paid probe runs; frozen, see section 4) |
+| S01m | `configs/series/s01m_language_medium.yaml` | same as S01, every finetune on the sft backend (Modal LoRA, literature-pinned recipe) | in progress: series file + amendment this PR; base/floor pending #63, gate pending #183 | 9bf22cb (inherits the S01 freeze; deltas via section 4 only) |
 | S02 | to be created from S01 with `max_iterations: 3`, `target_win_rate: 1.0` | does the adaptive AutoScientist loop change the language ranking | planned after S01 tier 0 | |
 | S03 | to be created | preference tuning with cross-lingual consistency pairs | planned | |
 | S04 | to be created | additional benchmarks and the second language wave (ban, bjn, bug, mad) | planned | |
@@ -24,6 +25,16 @@ Per tier (finetunes / evaluations): tier 0, gsm8k on en, id, jv, su, min with th
 Base models (provisional until the Phase 2 floor rule, issue #63): primary `google/gemma-3-4b-it`, contrast `meta-llama/Llama-3.2-3B-Instruct`. Neither id is on the live catalogue of 2026-12-02 (section 8); the floor rule picks from that list. Languages: en, id, jv, su, min (tier 0), ace, ban, bjn, bug (tier 2). Benchmarks: gsm8k (tier 0); medpool (tier 3, decided 2026-11-27). Replicates: 3 (to be confirmed or revised by the Phase 4 rule).
 
 s01_extended (S01 constants plus arc, mmlu, humaneval at tier 3; issue #57): 99 datasets, 183 finetunes, 873 evals; tiers 0-2 unchanged (15/85, 21/33, 27/131).
+
+## 2b. S01m plan (from `uv run python -m pipeline.plan series=s01m_language_medium`)
+
+| Quantity | Tier 0 | Full series |
+|---|---|---|
+| Datasets (translated and derived) | 14 | 45 |
+| Finetune runs | 15 | 87 |
+| Evaluation runs | 85 | 417 |
+
+Per tier (finetunes / evaluations): 15/85, 15/32, 27/135, 30/165. Six fewer finetunes and evals than S01: sft_check train jobs coincide with the native en/id jobs and dedup. All 87 finetunes on backend sft. Base models provisional (same ids as S01 until #63).
 
 ## 3. Ledger
 
@@ -76,6 +87,7 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 | 2026-12-02 | s01_language_medium | 10.5 replicate formula takes s_r as a fraction (points divided by 100); the s_r bands (1.5, 2.0, 2.5) stay in points as written and the k values are unchanged; code already converts (src/analysis/inference.py replicate_k_needed, mde_with_replicates) (#109) | formula mixes units as written (s_r in points breaks it); clarification only, not a design change | |
 | 2026-12-02 | s01_language_medium | New tier-1 eval-only condition base_contrast (train null, bases [contrast], both benchmarks): 18 evals, 0 finetunes, 0 datasets; series totals now 45 / 93 / 423 with tiers 15/85, 21/38, 27/135, 30/165 | #145: E7 needs a contrast-base baseline and #63 needs contrast floor evidence; no new constants, decoding and analysis unchanged | |
 | 2026-12-05 | s01_language_medium | Hyperparameter pin enforced with pre-registered train_on_inputs=true (and training_type=lora) over the live recommend_hyperparams fields, which return train_on_inputs=false; enforcement at pin time, submit-time assertion against drift | #171: verbatim pinning would run completion-only loss and null the gsm8k treatment (completion is a bare number); no constant changed, only the endpoint surprise resolved; formal pin still waits for the #63 base choice | |
+| 2026-12-05 | s01m_language_medium (new series) | S01 executes on Modal: every finetune condition uses backend sft (Modal LoRA); sft.hyperparams pinned from a literature recipe (lr 2e-4, r 16, alpha 32, cosine, 3 epochs on 1000 rows) instead of an AutoScientist recommendation; H6 (platform independence) deferred, sft_check coincides with native en/id | #182/#184: ~100 Adaption credits cannot fund the managed loop; new series file per the changing-constants rule, S01 file untouched; base choice still pending #63 (any HF id now allowed). Incidental: S01m block style repairs S01's flow-mapping description bug on native/english_anchor (planner-unread field; S01 frozen as is) | |
 | | | | | |
 
 ## 5. Artifacts

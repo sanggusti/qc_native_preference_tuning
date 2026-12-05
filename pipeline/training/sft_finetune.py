@@ -1,10 +1,11 @@
-"""Transparent LoRA SFT backend on Modal (issue #61, sft_check condition).
+"""Transparent LoRA SFT backend on Modal (issue #61; every condition in S01m).
 
-The same published rows and the same hyperparameters copied field by field
-from the pinned AutoScientist recommendation, with fixed seeds per replicate:
-the platform-independence check for the managed loop. Refuses to run while
-series autoscientist.hyperparams is null. Heavy imports (torch, transformers,
-peft, trl) live inside the Modal function so tests run without them.
+The same published rows and the pinned sft hyperparams (a mapping in series
+`sft.hyperparams`, or copied field by field from the pinned AutoScientist
+recommendation when the series says `from_autoscientist`), with fixed seeds
+per replicate. Refuses to run while the resolved pin is null. Heavy imports
+(torch, transformers, peft, trl) live inside the Modal function so tests run
+without them.
 """
 
 import json
@@ -50,12 +51,22 @@ def select_seed(seeds: list[int], replicate: int) -> int:
 def require_pinned_hyperparams(hyperparams: Any) -> dict[str, Any]:
     """Return pinned hyperparams as a plain dict; refuse when null or partial."""
     if hyperparams is None:
-        raise ValueError("series autoscientist.hyperparams is null; pin it in Phase 4 first")
+        raise ValueError("sft hyperparams are null; pin series sft.hyperparams first")
     fields = dict(hyperparams)
     missing = [key for key in REQUIRED_HYPERPARAMS if fields.get(key) is None]
     if missing:
         raise ValueError(f"pinned hyperparams lack required fields: {missing}")
     return fields
+
+
+def resolve_sft_hyperparams(series: Any) -> dict[str, Any]:
+    """Pinned hyperparams for an sft run: the sft mapping, or the managed copy."""
+    pinned = series["sft"]["hyperparams"]
+    if isinstance(pinned, str):
+        if pinned != "from_autoscientist":
+            raise ValueError(f"unknown sft.hyperparams source {pinned!r}")
+        pinned = series["autoscientist"]["hyperparams"]
+    return require_pinned_hyperparams(pinned)
 
 
 def map_trainer_args(
@@ -332,7 +343,7 @@ def main() -> None:
             max_tier=int(cfg.max_tier),
         )
         sft = series["sft"]
-        hyperparams = require_pinned_hyperparams(series["autoscientist"]["hyperparams"])
+        hyperparams = resolve_sft_hyperparams(series)
         seed = select_seed(list(sft["seeds"]), cfg.replicate)
         trainer_args = map_trainer_args(
             hyperparams, seed, cfg.max_rows, cfg.epochs, cfg.batch_size

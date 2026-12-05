@@ -11,6 +11,7 @@ from pipeline.training.sft_finetune import (
     map_trainer_args,
     parse_target_modules,
     require_pinned_hyperparams,
+    resolve_sft_hyperparams,
     resolve_train_repo,
     run_name_for,
     scheduler_deviations,
@@ -55,6 +56,25 @@ def test_require_pinned_hyperparams_refuses_null_and_partial():
     with pytest.raises(ValueError, match="lora_alpha"):
         require_pinned_hyperparams(partial)
     assert require_pinned_hyperparams(_hyperparams())["lora_r"] == 8
+
+
+def test_resolve_sft_hyperparams_prefers_mapping_falls_back_to_managed():
+    direct = {"sft": {"hyperparams": _hyperparams()}, "autoscientist": {"hyperparams": None}}
+    assert resolve_sft_hyperparams(direct)["lora_r"] == 8
+    copied = {
+        "sft": {"hyperparams": "from_autoscientist"},
+        "autoscientist": {"hyperparams": _hyperparams()},
+    }
+    assert resolve_sft_hyperparams(copied)["lora_r"] == 8
+    empty = {
+        "sft": {"hyperparams": "from_autoscientist"},
+        "autoscientist": {"hyperparams": None},
+    }
+    with pytest.raises(ValueError, match="null"):
+        resolve_sft_hyperparams(empty)
+    weird = {"sft": {"hyperparams": "from_elsewhere"}, "autoscientist": {"hyperparams": None}}
+    with pytest.raises(ValueError, match="unknown sft.hyperparams source"):
+        resolve_sft_hyperparams(weird)
 
 
 def test_map_trainer_args_copies_fields_and_applies_overrides():
