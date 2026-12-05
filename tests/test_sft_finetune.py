@@ -7,6 +7,7 @@ import pytest
 from pipeline.training.sft_finetune import (
     check_backend_slug,
     format_example,
+    format_sft_example,
     get_with_spend,
     map_trainer_args,
     parse_target_modules,
@@ -171,6 +172,11 @@ class _Call:
         if self.error is not None:
             raise self.error
         return self.result
+
+
+def test_format_sft_example_renders_one_row():
+    row = {"instruction": "I", "question": "Q", "target": 42}
+    assert format_sft_example(row) == "I\n\nQ\n\n42"
 
 
 def test_warmup_steps_for_scales_ratio_by_total_steps():
