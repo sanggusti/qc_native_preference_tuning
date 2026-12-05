@@ -258,6 +258,13 @@ Adaption dashboard (1687 at start).
    sign rule, operator/percent/repetition screens (v2, 233-239 solved of
    1319). The v1 Hub splits were replaced in place and the sweep rerun; the
    v1 logs are invalid and were deleted.
+8. Inspect dataset snapshot staleness (Dec 2026, issue #180). Inspect
+   `hf_dataset` snapshots Hub rows to its own disk cache on first read and
+   never revalidates without a revision pin, so the first v2 sweep silently
+   re-evaluated the v1 snapshot (identical accuracies). Fix now: delete the
+   stale snapshot dirs before sweeping republished splits; durable fix is
+   per-sweep Hub SHA pins (issue #180). Baseline sweeps verified unaffected
+   (1319/1319 en inputs match current Hub).
 
 ## Follow-ups
 
