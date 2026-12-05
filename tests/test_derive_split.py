@@ -12,6 +12,7 @@ from pipeline.datagenerator.derive_split import (
     build_rt_row,
     derive_rt_nllb,
     digits_parallel,
+    eval_expression,
     find_numbers,
     format_answer,
     last_expression,
@@ -70,6 +71,16 @@ def test_perturb_mapping_preserves_shape_and_seed():
     assert first == perturb_mapping(["3", "15", "2.5"], random.Random(47))
     assert len(first["15"]) == 2 and first["15"][0] != "0"
     assert len(first["2.5"].split(".")[1]) == 1
+
+
+def test_eval_expression_safe_grammar():
+    assert eval_expression("3 + 4 * 2") == 11.0
+    with pytest.raises(SyntaxError):
+        eval_expression("/5")
+    with pytest.raises(ZeroDivisionError):
+        eval_expression("100/0")
+    with pytest.raises(ValueError):
+        eval_expression("__import__('os')")
 
 
 def test_last_expression_and_format_answer():

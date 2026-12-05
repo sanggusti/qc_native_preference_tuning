@@ -182,6 +182,11 @@ def _safe_eval(node: ast.AST) -> float:
     raise ValueError(f"unsupported expression element: {type(node).__name__}")
 
 
+def eval_expression(expression: str) -> float:
+    """Evaluate a substituted arithmetic expression with the safe grammar."""
+    return _safe_eval(ast.parse(expression, mode="eval"))
+
+
 def last_expression(solution: str) -> str | None:
     """Last arithmetic-looking run in the solution text, else None."""
     candidates = [m.group(0).strip() for m in _EXPR.finditer(solution)]
@@ -214,7 +219,7 @@ def reinstantiate(
         return question, answer, manifest
     try:
         new_expression = substitute_numbers(expression, mapping)
-        expected = format_answer(_safe_eval(ast.parse(new_expression, mode="eval")))
+        expected = format_answer(eval_expression(new_expression))
     except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
         manifest.update({"solved": False, "expression": expression})
         return question, answer, manifest

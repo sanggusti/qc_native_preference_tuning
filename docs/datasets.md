@@ -124,7 +124,8 @@ Perturbation scope is conservative by design: an item passes through unchanged
 (`pro1_solved=false`, filtered by analysis) when its English question contains
 a cardinal number-word (511 items: a word such as "three" would desynchronize
 from its perturbed digit twin), when the translation carries a different digit
-multiset (7-18 items per language: spelled-out numbers or locale decimals), or
+multiset (7-18 items per translated language, 0 for English by construction:
+spelled-out numbers or locale decimals), or
 when no expression evaluates (30-31 items: unparseable fragments such as `/5`,
 a divisor perturbed to zero, or no arithmetic run at all). The contamination
 DiD therefore estimates on digit-only parallel items only, about 770 per

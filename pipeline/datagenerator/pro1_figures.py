@@ -32,7 +32,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
-from pipeline.datagenerator.derive_split import find_numbers  # noqa: E402
+from pipeline.datagenerator.derive_split import (  # noqa: E402
+    eval_expression,
+    find_numbers,
+    substitute_numbers,
+)
 from src.analysis.inference import mde_paired  # noqa: E402
 from src.analysis.report import render_markdown_table  # noqa: E402
 
@@ -212,22 +216,33 @@ def exclusion_samples(
                 break
         if len(samples.get("digits_not_parallel", [])) >= 3:  # type: ignore[arg-type]
             break
-    fragments = [
-        {"id": item["id"], "expression": item["expression"]}
-        for item in manifests["en"]
-        if item.get("reason") == "no_expression"
-    ]
+    fragments = []
+    for item in manifests["en"]:
+        if item.get("reason") == "no_expression":
+            fragments.append({
+                "id": item["id"],
+                "expression": item["expression"],
+                "failure": expression_failure(
+                    item["expression"], item.get("mapping", {})),
+            })
     samples["no_expression"] = fragments
-    zero_divisors = [
-        item["id"]
-        for item in manifests["en"]
-        if item.get("reason") == "no_expression"
-        and item["expression"] is not None
-        and any(new == "0" for old, new in item.get("mapping", {}).items()
-                if f"/{old}" in (item["expression"] or ""))
-    ]
-    samples["zero_divisor_caught"] = zero_divisors
     return samples
+
+
+def expression_failure(expression: str | None, mapping: dict[str, str]) -> str:
+    """Classify why a manifest expression did not evaluate (audit label)."""
+    if expression is None:
+        return "none"
+    substituted = substitute_numbers(expression, mapping)
+    try:
+        eval_expression(substituted)
+    except ZeroDivisionError:
+        return "zero_divisor"
+    except SyntaxError:
+        return "syntax"
+    except (ValueError, OverflowError):
+        return "value"
+    return "unexpected_ok"
 
 
 def _save(fig, path: Path) -> Path:
@@ -460,12 +475,16 @@ def exclusions_table(samples: dict[str, object]) -> str:
     fragments = samples["no_expression"]
     assert isinstance(fragments, list)
     lines += ["## no_expression", "",
-              "Unusable last-expression runs (fragment, zero divisor, or none):", ""]
+              "Unusable last-expression runs, classified by the failure of the",
+              "substituted expression (zero_divisor, syntax, value, or none):", ""]
     for frag in fragments:
-        lines.append(f"- {frag['id']}: {frag['expression']!r}")
-    lines += ["",
-              f"Zero divisors caught by the safe evaluator: {samples['zero_divisor_caught']}",
-              ""]
+        lines.append(f"- {frag['id']}: {frag['expression']!r} [{frag['failure']}]")
+    lines += [""]
+    tally = Counter(frag["failure"] for frag in fragments)
+    lines.append("Failure tally: " + ", ".join(
+        f"{kind} {tally[kind]}" for kind in ("zero_divisor", "syntax", "value", "none")
+        if tally[kind]))
+    lines += [""]
     return "\n".join(lines)
 
 
@@ -485,6 +504,26 @@ def git_commit() -> str:
         ).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return "unknown"
+
+
+def git_dirty(output_dir: Path) -> list[str]:
+    """Tracked input paths with uncommitted changes (outputs excluded).
+
+    Answers whether the generating code was dirty; files under output_dir
+    always change during generation, so they are not counted.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain"], capture_output=True, text=True, check=True
+        ).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return ["unknown"]
+    # No strip(): porcelain status codes live in the leading columns.
+    prefix = str(output_dir).rstrip("/") + "/"
+    return [
+        line[3:] for line in out.splitlines()
+        if line.strip() and not line[3:].startswith(prefix)
+    ]
 
 
 def hub_revisions(template: str, benchmark: str) -> dict[str, str]:
@@ -558,6 +597,7 @@ def main(argv: list[str] | None = None) -> dict[str, object]:
     provenance = {
         "seed": SEED,
         "git_commit": git_commit(),
+        "git_dirty": git_dirty(out_dir),
         "hub_revisions": hub_revisions(args.template, args.benchmark),
         "manifest_shas": {
             lang: file_sha(
