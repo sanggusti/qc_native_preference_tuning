@@ -20,13 +20,14 @@ question: >-
 # Base models are a factor, not only a constant: `primary` carries every condition; `contrast`
 # is a size-matched model with a different documented exposure profile, used only by the
 # identification-tier conditions. Pinned by the Phase 2 floor rule 2026-12-05 (issue #63,
-# amendment): primary Qwen3.5-2B is the smallest probed size clearing every leg (gsm8k en
-# 0.797 < 0.80 ceiling, id 0.669, min 0.275; the 4B trips the ceiling at 0.820); contrast
-# Llama-3.2-1B is the adjacent small instruct class with the largest exposure difference
-# (Llama family card: eight supported languages, none Indonesian).
+# amendment): primary Qwen3.5-2B is the smallest clearing size by measurement (0.8B fails
+# the min floor at 0.072; 2B clears every leg with en 0.797 < 0.80 ceiling, id 0.669,
+# min 0.275; 4B trips the ceiling at 0.820). Contrast Llama-3.2-3B keeps E7 viable
+# (measured min 0.30; the 1B sits at floor with min 0.071 and is rejected with evidence);
+# same small instruct class, Llama family card (eight supported languages, none Indonesian).
 base_models:
   primary: Qwen/Qwen3.5-2B
-  contrast: meta-llama/Llama-3.2-1B-Instruct
+  contrast: meta-llama/Llama-3.2-3B-Instruct
 
 languages: [en, id, jv, su, min, ace, ban, bjn, bug]   # each must exist as configs/language/{code}.yaml
 benchmarks: [gsm8k, medpool]            # medpool replaces medqa as the second benchmark (issue #62, 2026-11-27)
@@ -208,9 +209,9 @@ analysis:                   # pre-registered constants of docs/methodology.md se
     gsm8k: {id: 0.30, min: 0.15}    # a language below floor contributes nothing to any contrast
   ceiling: {en: 0.80}               # English cells need headroom below the ceiling
   floor_cleared: [en, id, jv, su, min]   # Phase 2, issue #63 (amendment 2026-12-05):
-                                  # id/min measured above floor on the pinned primary (0.669/0.275);
-                                  # jv/su ride the min proxy (min is the lowest-exposure tier-0 gate
-                                  # per methodology 4.1a); en by ceiling-pass (floor N/A at 0.797)
+                                  # all measured on the pinned primary: id 0.669, jv 0.236,
+                                  # su 0.224, min 0.275 (all far above the 0.15 min bar);
+                                  # en by ceiling-pass (floor N/A at 0.797)
 
 covariates:                 # measured per language (and per item where noted), reported with every result
   - tokenizer_fertility       # tokens per source word, per base tokenizer, per item
@@ -224,7 +225,7 @@ naming:
   model_provider: hf        # Inspect provider prefix applied to every evaluated model, base or finetuned
   hf_dataset: "sanggusti/{benchmark}-{language}"                       # splits: train, test; variants as -rt, -nllb, -pro1
   hf_model: "sanggusti/{benchmark}-{train_language}-{series}-{base}{backend_slug}-r{replicate}"
-  base_slugs: {primary: qwen35-2b, contrast: llama32-1b}
+  base_slugs: {primary: qwen35-2b, contrast: llama32-3b}
   backend_slugs: {autoscientist: "", sft: "-sft"}                     # empty for the default backend
   wandb_project: qc_native_preference_tuning
   wandb_run: "{stage}-{benchmark}-{language}-{condition}-{base}-r{replicate}"
