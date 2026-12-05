@@ -238,11 +238,19 @@ def load_translated_dataset(
     limit: int | None,
     spec: Any = None,
     instruction_variant: str = "native",
+    dataset_revision: str | None = None,
 ) -> Dataset:
     fields = functools.partial(record_to_sample, spec=spec, instruction_variant=instruction_variant)
     if dataset_path is not None:
         return json_dataset(dataset_path, sample_fields=fields, limit=limit)
-    return hf_dataset(path=repo, split=split, sample_fields=fields, limit=limit)
+    if dataset_revision is None:
+        raise ValueError(
+            f"Hub load of {repo!r} needs dataset_revision: unpinned reads can "
+            "silently evaluate a stale Inspect cache (issue #180)"
+        )
+    return hf_dataset(
+        path=repo, split=split, revision=dataset_revision, sample_fields=fields, limit=limit
+    )
 
 
 def instruction_template(dataset: Dataset) -> str:
@@ -261,6 +269,8 @@ def translated_benchmark(
     language: str = "id",
     dataset_path: str | None = None,
     dataset_repo: str | None = None,
+    dataset_revision: str | None = None,
+    require_current_revision: bool = True,
     variant: str | None = None,
     split: str = "test",
     limit: int | None = None,
@@ -275,6 +285,10 @@ def translated_benchmark(
         language: language code under configs/language/ (id, jv, su, min, ace, en).
         dataset_path: local JSONL in the canonical schema; overrides the HF repo.
         dataset_repo: explicit HF repo id resolved by the planner from the series naming.
+        dataset_revision: pinned Hub commit SHA from data/dataset_revisions.json (issue
+            #180); required for Hub loads so a republish can never stale-read.
+        require_current_revision: fail loudly when Hub HEAD moved past the pin
+            (set false only to re-evaluate an old snapshot on purpose).
         variant: derived evaluation split suffix (rt, nllb, pro1) appended to the repo id.
         split: HF split to load (test for evaluation).
         limit: cap on samples, for smoke runs.
@@ -285,7 +299,14 @@ def translated_benchmark(
     spec = load_entry("benchmark", benchmark)
     load_entry("language", language)
     repo = resolve_repo(benchmark, language, variant, dataset_repo, repo_template)
-    dataset = load_translated_dataset(repo, dataset_path, split, limit, spec, instruction_variant)
+    head: str | None = None
+    if dataset_path is None and dataset_revision is not None and require_current_revision:
+        from src.utils.dataset_pins import check_revision_current
+
+        head = check_revision_current(repo, dataset_revision)
+    dataset = load_translated_dataset(
+        repo, dataset_path, split, limit, spec, instruction_variant, dataset_revision
+    )
     template = instruction_template(dataset)
 
     if spec.scorer == "numeric_match":
@@ -313,6 +334,8 @@ def translated_benchmark(
             "language": language,
             "variant": variant,
             "dataset": dataset_path or repo,
+            "dataset_revision": dataset_revision,
+            "dataset_head": head,
             "inspect_reference": str(spec.inspect_reference),
         },
     )

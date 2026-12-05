@@ -119,6 +119,9 @@ def main() -> None:
             create_repo(target, private=True, exist_ok=True)
         Dataset.from_list(selected).push_to_hub(target, split="train")
         print(f"pushed to https://huggingface.co/datasets/{target}")
+        from src.utils.dataset_pins import record_live_pin
+
+        print(f"pinned train {record_live_pin(target, 'train')} (issue #180)")
 
     hydra_main_fn()
 

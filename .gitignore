@@ -218,7 +218,9 @@ __marimo__/
 .streamlit/secrets.toml
 logs/*
 outputs/*
-data/
+data/*
+# Revision pins are a lockfile: committed so sweeps evaluate pinned Hub SHAs (#180).
+!data/dataset_revisions.json
 
 # Claude Code: track project skills, keep METR study tooling and local settings ignored
 .claude/*

@@ -101,13 +101,14 @@ def cell_argv(
     log_dir: str,
     limit: int | None = None,
     max_connections: int | None = None,
+    pins: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
     """Planner argv for one cell plus log dir, smoke limit, and parallelism.
 
     max_connections only sets client parallelism against the served
     endpoint; at temperature 0 it cannot change greedy-decoded results.
     """
-    argv = ["uv", "run", *eval_argv(series, cell), "--log-dir", log_dir]
+    argv = ["uv", "run", *eval_argv(series, cell, pins), "--log-dir", log_dir]
     if limit is not None:
         argv += ["--limit", str(limit)]
     if max_connections is not None:
@@ -336,8 +337,10 @@ def execute_cell(
     cell: dict[str, Any],
     cfg: Any,
     endpoints: dict[str, dict[str, str]],
+    pins: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Smoke-gate one cell, run it, export results, log to wandb."""
+    from src.utils.dataset_pins import revision_for
     from src.utils.registry import load_entry
 
     log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
@@ -346,7 +349,9 @@ def execute_cell(
         print(f"skip {log_dir} (completed marker present)")
         return {"skipped": True, "log_dir": log_dir}
     scorer = str(load_entry("benchmark", cell["benchmark"]).scorer)
-    argv = cell_argv(series, cell, log_dir, max_connections=cfg.get("max_connections"))
+    argv = cell_argv(
+        series, cell, log_dir, max_connections=cfg.get("max_connections"), pins=pins
+    )
     extra_env: dict[str, str] = {}
     endpoint = endpoints.get(cell["model"], {})
     if endpoint:
@@ -367,11 +372,12 @@ def execute_cell(
         handle.write(json_dumps(export))
     with open(Path(log_dir) / "completed.json", "w", encoding="utf-8") as handle:
         handle.write(json_dumps({"cell": cell["condition"], "n": export["n"]}))
+    revision = revision_for(pins or {}, cell["eval_dataset"])
     maybe_log_wandb(
         cfg.wandb.project,
         run_name_for(cell),
         [cell["benchmark"], cell["eval_language"], cell["condition"], cell["base_role"]],
-        {"cell": cell, "log_dir": log_dir},
+        {"cell": cell, "log_dir": log_dir, "dataset_revision": revision},
         {"accuracy": export["accuracy"], "n": export["n"], "log_dir": log_dir},
     )
     print(f"done {log_dir}: {export['accuracy']}")
@@ -389,6 +395,7 @@ def main() -> None:
 
     @hydra_main(version_base=None, config_path="../../configs", config_name="eval_sweep")
     def hydra_main_fn(cfg: DictConfig) -> None:
+        from src.utils.dataset_pins import check_pins_current, load_pins, sweep_repos
         from src.utils.registry import expand_matrix
 
         series = cfg.series
@@ -401,11 +408,14 @@ def main() -> None:
         print(f"Sweep {series['series']}: {len(cells)} cells (dry_run={cfg.dry_run})")
         print(f"Pre-flight: Modal serving on {cfg.gpu} with timeout {cfg.timeout}; "
               "one server per checkpoint; smoke --limit 20 gates every full run.")
+        pins = load_pins()
         if cfg.dry_run:
             for cell in cells:
                 log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
-                print(" ".join(cell_argv(series, cell, log_dir)))
+                print(" ".join(cell_argv(series, cell, log_dir, pins=pins)))
             return
+        checked = check_pins_current(sweep_repos(cells), pins)
+        print(f"dataset pins current for {len(checked)} repos (issue #180)")
         if cfg.serve and not cfg.endpoints_json:
             raise ValueError(
                 "serve=true needs endpoints_json: deploy servers first "
@@ -427,7 +437,7 @@ def main() -> None:
                 print(f"skip {log_dir} (completed marker present)")
                 continue
             try:
-                execute_cell(series, cell, cfg, endpoints)
+                execute_cell(series, cell, cfg, endpoints, pins=pins)
             except RuntimeError as exc:
                 print(f"FAILED {log_dir}: {exc}")
                 failed.append(log_dir)
