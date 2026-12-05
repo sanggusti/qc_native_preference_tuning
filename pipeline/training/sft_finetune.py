@@ -188,7 +188,9 @@ if modal is not None:
     app = modal.App(name="qc-native-preference")
     sft_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
         "torch==2.9.1",
-        "transformers==4.56.2",
+        # 5.16.1 is verified qwen3_5-capable (issue #190); 4.56.2 cannot load
+        # the checkpoint and it ships no remote code.
+        "transformers==5.16.1",
         "accelerate",
         "peft>=0.11.0",
         "trl>=0.9.0",
