@@ -31,38 +31,39 @@ Item gsm8k-test-00032 (su):
 
 ## no_expression
 
-Unusable last-expression runs (fragment, zero divisor, or none):
+Unusable last-expression runs, classified by the failure of the
+substituted expression (zero_divisor, syntax, value, or none):
 
-- gsm8k-test-00024: '*25'
-- gsm8k-test-00043: '/5'
-- gsm8k-test-00052: '7.5 / .5'
-- gsm8k-test-00088: None
-- gsm8k-test-00108: '100/2'
-- gsm8k-test-00173: '000/'
-- gsm8k-test-00237: '30*'
-- gsm8k-test-00244: '24-5-10-2+'
-- gsm8k-test-00266: '400 000 -'
-- gsm8k-test-00308: '4 +'
-- gsm8k-test-00314: '105(2/7)'
-- gsm8k-test-00360: '2*'
-- gsm8k-test-00387: '12 +'
-- gsm8k-test-00427: '100/(2/3)'
-- gsm8k-test-00433: '(1/4)24'
-- gsm8k-test-00440: '2(40+9)'
-- gsm8k-test-00452: '150/3'
-- gsm8k-test-00511: '210-'
-- gsm8k-test-00519: '40+2(120)'
-- gsm8k-test-00693: '1-'
-- gsm8k-test-00798: '230-'
-- gsm8k-test-00806: '* 100'
-- gsm8k-test-00825: '3(47)+12'
-- gsm8k-test-00873: '12.48 -'
-- gsm8k-test-00928: '300/5'
-- gsm8k-test-00963: '4(40)-13'
-- gsm8k-test-01033: '2/'
-- gsm8k-test-01173: '1/'
-- gsm8k-test-01182: '9000/5'
-- gsm8k-test-01208: '99-'
-- gsm8k-test-01231: '70/'
+- gsm8k-test-00024: '*25' [syntax]
+- gsm8k-test-00043: '/5' [syntax]
+- gsm8k-test-00052: '7.5 / .5' [zero_divisor]
+- gsm8k-test-00088: None [none]
+- gsm8k-test-00108: '100/2' [zero_divisor]
+- gsm8k-test-00173: '000/' [syntax]
+- gsm8k-test-00237: '30*' [syntax]
+- gsm8k-test-00244: '24-5-10-2+' [syntax]
+- gsm8k-test-00266: '400 000 -' [syntax]
+- gsm8k-test-00308: '4 +' [syntax]
+- gsm8k-test-00314: '105(2/7)' [value]
+- gsm8k-test-00360: '2*' [syntax]
+- gsm8k-test-00387: '12 +' [syntax]
+- gsm8k-test-00427: '100/(2/3)' [zero_divisor]
+- gsm8k-test-00433: '(1/4)24' [syntax]
+- gsm8k-test-00440: '2(40+9)' [value]
+- gsm8k-test-00452: '150/3' [zero_divisor]
+- gsm8k-test-00511: '210-' [syntax]
+- gsm8k-test-00519: '40+2(120)' [value]
+- gsm8k-test-00693: '1-' [syntax]
+- gsm8k-test-00798: '230-' [syntax]
+- gsm8k-test-00806: '* 100' [syntax]
+- gsm8k-test-00825: '3(47)+12' [value]
+- gsm8k-test-00873: '12.48 -' [syntax]
+- gsm8k-test-00928: '300/5' [zero_divisor]
+- gsm8k-test-00963: '4(40)-13' [value]
+- gsm8k-test-01033: '2/' [syntax]
+- gsm8k-test-01173: '1/' [syntax]
+- gsm8k-test-01182: '9000/5' [zero_divisor]
+- gsm8k-test-01208: '99-' [syntax]
+- gsm8k-test-01231: '70/' [syntax]
 
-Zero divisors caught by the safe evaluator: ['gsm8k-test-00108', 'gsm8k-test-00452', 'gsm8k-test-00928', 'gsm8k-test-01182']
+Failure tally: zero_divisor 6, syntax 19, value 5, none 1

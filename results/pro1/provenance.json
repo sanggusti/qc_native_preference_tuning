@@ -1,6 +1,7 @@
 {
   "seed": 47,
-  "git_commit": "a1d35d0f066aa283b2cb3f5c85f766fbfa57f43e",
+  "git_commit": "f75a87512ecd200677ca54295622f0dfa64e0e2c",
+  "git_dirty": [],
   "hub_revisions": {
     "sanggusti/gsm8k-en": "7b1298efe5afe132bd211e535c3283228a66fc1a",
     "sanggusti/gsm8k-en-pro1": "1780c8d234193339ef9cac1be7ee36a91b20be36",
@@ -35,7 +36,7 @@
   "files": {
     "coverage.md": "538dc215b2be",
     "freshness.md": "b189793828e1",
-    "exclusions.md": "07078f090ef9",
+    "exclusions.md": "c64839babc92",
     "excluded_ids.json": "c06251b8d59e",
     "coverage.png": "81e2f27f5136",
     "freshness.png": "cc3232c2219a",
