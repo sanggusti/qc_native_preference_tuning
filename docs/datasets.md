@@ -4,7 +4,7 @@ Finished datasets and coverage for the S01 data phase. Updated by the agent
 whenever a dataset run completes: verify rows, gate verdict and Hub repo, then
 update the tables below and the ledger in `docs/experiments.md` section 3.
 
-Last updated: 2026-12-05 (gsm8k -pro1 splits derived and pushed, seed 47; admission rules 4/9 evaluated).
+Last updated: 2026-12-05 (gsm8k -rt splits derived and pushed with rt_chrf fidelity; admission rules 4/9 evaluated).
 
 All splits live under the planner names `sanggusti/gsm8k-{lang}` and
 `sanggusti/medpool-{lang}` (renamed Nov 30 from `math-qa-*` / `medical-qa-*`,
@@ -30,7 +30,9 @@ fully admitted yet; bjn/bug are provisional and bug fails chrf_floor outright.
 | medpool train (1000) | 9/9 incl. en (partial gate) | 9,000 | done |
 | medpool test (250) | 9/9 incl. en (partial gate) | 2,250 | done |
 | medqa | superseded by the medpool decision (tier 3, issue #62) | 0 | not translated; registry entry kept |
-| NLLB second-opinion set | pending Modal work | 0 | not started |
+| NLLB back-translation (L test to en) | 8/8 languages | 10,552 | done 2026-12-05 (data/nllb) |
+| gsm8k test -rt (NLLB back-translation) | 8/8 incl. fidelity column | 10,552 | done 2026-12-05 |
+| NLLB second-opinion / eval-split sets | pending Modal work | 0 | not started |
 
 ## FLORES-200 calibration (complete)
 
@@ -143,7 +145,36 @@ language:
 | bjn | 764 | 511 | 13 | 31 |
 | bug | 762 | 511 | 15 | 31 |
 
-The `-rt` and `-nllb` splits still need the Modal NLLB set (issue #52 output).
+The `-nllb` splits still need the eval-split NLLB set (issue #52 output).
+
+## gsm8k -rt splits (done 2026-12-05)
+
+English back-translations of the 8 translated gsm8k test splits
+(NLLB-200 3.3B, beams 5, sentence-at-a-time, 2026-12-05), pushed as
+`sanggusti/gsm8k-{lang}-rt` (test split, 1319 rows each, `variant=rt`,
+`language=en`, original target kept). Raw outputs in `data/nllb/` (local
+only; the pushed splits embed the back-translated text). Greedy paragraph
+decoding dropped trailing sentences on 3/20 jv smoke rows; the pinned
+recipe scores 0 shorts on the smoke and at full volume.
+
+Each row carries `rt_chrf`, the chrF++ of the back-translation against the
+original English. The floor is 30, calibrated by eye: everything below it
+is Bible-text hallucination (NLLB falls into KJV phrasing on Acehnese and,
+rarely, Buginese). Analysis filters `rt_chrf >= 30`:
+
+| Lang | rt_chrf mean / p50 | Below 30 |
+|---|---|---|
+| id | 71.7 / 71.6 | 0 |
+| jv | 68.9 / 68.7 | 0 |
+| su | 68.9 / 68.6 | 1 |
+| min | 69.0 / 69.0 | 3 |
+| ace | 51.6 / 51.6 | 109 |
+| ban | 64.5 / 64.3 | 1 |
+| bjn | 67.1 / 66.8 | 0 |
+| bug | 51.1 / 50.3 | 37 |
+
+There is no English -rt split (nothing to back-translate; round_trip
+excludes en by design).
 
 ## Gate reports
 

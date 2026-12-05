@@ -372,23 +372,32 @@ def derive_rt_nllb(
     language: str,
     register: str,
 ) -> list[dict[str, Any]]:
-    """Join NLLB outputs onto input rows (rt reads English back-translations)."""
+    """Join NLLB outputs onto input rows (rt reads English back-translations).
+
+    rt rows carry rt_chrf, the chrF++ of the back-translation against the
+    original English: low-resource back-translations degenerate into
+    Bible-text hallucination (ace), so analysis filters rt_chrf >= 30.
+    """
     build = build_rt_row if variant == "rt" else build_nllb_row
     out = []
     for row in input_rows:
         if row["id"] not in nllb_map:
             raise ValueError(f"no NLLB output for id {row['id']}")
         if variant == "rt":
-            out.append(
-                build(
-                    row["id"],
-                    nllb_map[row["id"]],
-                    row["target"],
-                    row["instruction_en"],
-                    row["question_en"],
-                    row["answer_en"],
-                )
+            from pipeline.covariates.similarity import chrf_plusplus
+
+            rt_row = build(
+                row["id"],
+                nllb_map[row["id"]],
+                row["target"],
+                row["instruction_en"],
+                row["question_en"],
+                row["answer_en"],
             )
+            rt_row["rt_chrf"] = round(
+                chrf_plusplus(nllb_map[row["id"]], row["question_en"]), 1
+            )
+            out.append(rt_row)
         else:
             out.append(
                 build(

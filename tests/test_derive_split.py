@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from pipeline.covariates.similarity import chrf_plusplus
 from pipeline.datagenerator.derive_split import (
     build_nllb_row,
     build_pro1_split,
@@ -197,6 +198,7 @@ def test_derive_rt_nllb_joins_and_rejects_gaps():
     }]
     rt = derive_rt_nllb(rows, {"s-1": "BACK"}, "rt", "jv", "ngoko")
     assert rt[0]["question"] == "BACK" and rt[0]["language"] == "en"
+    assert rt[0]["rt_chrf"] == round(chrf_plusplus("BACK", EN_Q), 1)
     nllb = derive_rt_nllb(rows, {"s-1": "JV2"}, "nllb", "jv", "ngoko")
     assert nllb[0]["question"] == "JV2" and nllb[0]["language"] == "jv"
     with pytest.raises(ValueError, match="no NLLB output"):
