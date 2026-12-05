@@ -146,6 +146,13 @@ def format_example(instruction: str, question: str, target: str) -> str:
     return f"{instruction}\n\n{question}\n\n{target}"
 
 
+def format_sft_example(example: dict[str, Any]) -> str:
+    """One train row as SFT text (TRL 1.x calls formatting_func per example)."""
+    return format_example(
+        str(example["instruction"]), str(example["question"]), str(example["target"])
+    )
+
+
 def resolve_train_repo(naming_template: str, benchmark: str, language: str) -> str:
     """Format the series naming template (stages prefer the planner-derived job field)."""
     return naming_template.format(benchmark=benchmark, language=language)
@@ -206,7 +213,9 @@ if modal is not None:
         "transformers==5.16.1",
         "accelerate",
         "peft>=0.11.0",
-        "trl>=0.9.0",
+        # Pinned to the smoke-validated API (issue #194); unbounded trl drifted
+        # formatting_func from batched to per-example under this code.
+        "trl==1.19.0",
         "datasets>=2.16.0",
         "pyarrow>=14.0.0",
         "huggingface_hub",
@@ -241,16 +250,8 @@ if modal is not None:
         if args["max_rows"] is not None:
             rows = rows.select(range(min(args["max_rows"], len(rows))))
 
-        def formatting_func(examples: dict[str, list[str]]) -> list[str]:
-            return [
-                format_example(instruction, question, target)
-                for instruction, question, target in zip(
-                    examples["instruction"],
-                    examples["question"],
-                    examples["target"],
-                    strict=True,
-                )
-            ]
+        def formatting_func(example: dict[str, Any]) -> str:
+            return format_sft_example(example)
 
         peft_config = LoraConfig(
             r=args["lora_r"],
