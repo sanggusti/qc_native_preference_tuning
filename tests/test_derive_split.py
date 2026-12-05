@@ -11,12 +11,15 @@ from pipeline.datagenerator.derive_split import (
     build_pro1_split,
     build_rt_row,
     derive_rt_nllb,
+    digits_parallel,
+    eval_expression,
     find_numbers,
     format_answer,
     last_expression,
     load_input_rows,
     load_jsonl,
     load_nllb_map,
+    number_words,
     perturb_mapping,
     propagate_pro1,
     reinstantiate,
@@ -68,6 +71,16 @@ def test_perturb_mapping_preserves_shape_and_seed():
     assert first == perturb_mapping(["3", "15", "2.5"], random.Random(47))
     assert len(first["15"]) == 2 and first["15"][0] != "0"
     assert len(first["2.5"].split(".")[1]) == 1
+
+
+def test_eval_expression_safe_grammar():
+    assert eval_expression("3 + 4 * 2") == 11.0
+    with pytest.raises(SyntaxError):
+        eval_expression("/5")
+    with pytest.raises(ZeroDivisionError):
+        eval_expression("100/0")
+    with pytest.raises(ValueError):
+        eval_expression("__import__('os')")
 
 
 def test_last_expression_and_format_answer():
@@ -214,3 +227,46 @@ def test_build_pro1_split_requires_shared_ids():
     en = [{"id": "s-1", "question": EN_Q, "answer_en": EN_A}]
     with pytest.raises(ValueError, match="lacks id"):
         build_pro1_split(en, [], seed=47)
+
+
+def test_number_words_flags_cardinals_not_ordinals_or_operators():
+    assert number_words("She eats three eggs and a dozen more.") == ["three", "dozen"]
+    assert number_words("Twenty-three birds.") == ["twenty", "three"]
+    assert number_words("The first month and twice as many.") == []
+    assert number_words(EN_Q) == []
+
+
+def test_digits_parallel_compares_multisets():
+    assert digits_parallel(EN_Q, JV_Q)
+    assert not digits_parallel(EN_Q, "Budi duwe 3 apel lan tuku 4 lan 4 maneh.")
+    assert not digits_parallel("Costs 0.5 dollars", "Regane 0,5 dolar")
+
+
+def test_build_pro1_split_skips_number_word_items():
+    en_q = "Janet's ducks lay 16 eggs. She eats three every morning."
+    en_a = "She sells 16 - 3 = <<16-3=13>>13. #### 13"
+    en = [{"id": "s-1", "question": en_q, "question_en": en_q, "answer_en": en_a}]
+    lang = [{"id": "s-1", "question": "Bebek 16 endhog.", "question_en": en_q,
+             "answer_en": en_a, "target": "13"}]
+    rows, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["solved"] is False
+    assert manifest["s-1"]["reason"] == "number_words"
+    assert rows[0]["question"] == "Bebek 16 endhog."  # untouched passthrough
+    assert rows[0]["target"] == "13" and rows[0]["pro1_solved"] is False
+
+
+def test_build_pro1_split_skips_nonparallel_translations():
+    en = [{"id": "s-1", "question": EN_Q, "question_en": EN_Q, "answer_en": EN_A}]
+    lang = [{"id": "s-1", "question": "Budi duwe telu apel lan tuku 4 maneh.",
+             "target": "7"}]
+    rows, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["solved"] is False
+    assert manifest["s-1"]["reason"] == "digits_not_parallel"
+    assert rows[0]["question"].startswith("Budi duwe telu")
+
+
+def test_build_pro1_split_labels_no_expression_reason():
+    en = [{"id": "s-1", "question_en": "no numbers here", "answer_en": "no solution"}]
+    lang = [{"id": "s-1", "question": "ora ana angka", "target": "7"}]
+    _, manifest = build_pro1_split(en, lang, seed=47)
+    assert manifest["s-1"]["reason"] == "no_expression"

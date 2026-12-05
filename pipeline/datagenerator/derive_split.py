@@ -21,6 +21,20 @@ if str(PROJECT_ROOT) not in sys.path:
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _EXPR = re.compile(r"[0-9+\-*/(). ]+")
+_WORD = re.compile(r"[A-Za-z]+")
+
+# English cardinal words that can stand in for a perturbable quantity. Ordinals
+# (first/second) and operators (twice/half/quarter) are structural and excluded:
+# perturbing the digit literals around them keeps the item consistent, while a
+# word such as "three" would desynchronize from its perturbed digit twin.
+EN_NUMBER_WORDS = frozenset(
+    """
+    zero one two three four five six seven eight nine ten eleven twelve thirteen
+    fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty
+    sixty seventy eighty ninety hundred hundreds thousand thousands million millions
+    billion billions dozen dozens couple couples pair pairs percent percentage
+    """.split()
+)
 _SAFE_OPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -103,6 +117,23 @@ def find_numbers(text: str) -> list[str]:
     return _NUMBER.findall(text)
 
 
+def number_words(text: str) -> list[str]:
+    """English cardinal words in the text (conservative contamination screen)."""
+    return [w for w in (t.lower() for t in _WORD.findall(text)) if w in EN_NUMBER_WORDS]
+
+
+def digits_parallel(en_question: str, lang_question: str) -> bool:
+    """True when both questions carry the same multiset of digit literals.
+
+    A translator may spell a number out, digitize a word, or use a locale
+    decimal mark; in any of those cases the English-derived mapping cannot
+    substitute structurally into the translation.
+    """
+    from collections import Counter
+
+    return Counter(find_numbers(en_question)) == Counter(find_numbers(lang_question))
+
+
 def _perturb_int(digits: str, rng: random.Random) -> str:
     if len(digits) <= 1:
         return str(rng.randrange(10))
@@ -151,6 +182,11 @@ def _safe_eval(node: ast.AST) -> float:
     raise ValueError(f"unsupported expression element: {type(node).__name__}")
 
 
+def eval_expression(expression: str) -> float:
+    """Evaluate a substituted arithmetic expression with the safe grammar."""
+    return _safe_eval(ast.parse(expression, mode="eval"))
+
+
 def last_expression(solution: str) -> str | None:
     """Last arithmetic-looking run in the solution text, else None."""
     candidates = [m.group(0).strip() for m in _EXPR.finditer(solution)]
@@ -183,7 +219,7 @@ def reinstantiate(
         return question, answer, manifest
     try:
         new_expression = substitute_numbers(expression, mapping)
-        expected = format_answer(_safe_eval(ast.parse(new_expression, mode="eval")))
+        expected = format_answer(eval_expression(new_expression))
     except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
         manifest.update({"solved": False, "expression": expression})
         return question, answer, manifest
@@ -247,8 +283,12 @@ def build_pro1_split(
 
     The perturbation mapping derives from the English row; translated rows
     carry no full solution, so their question is substituted and their target
-    is the recomputed English answer. Unsolvable items pass through unchanged
-    with solved=false for analysis to filter.
+    is the recomputed English answer. An item is perturbed only when its
+    English question has no cardinal number-words (a word such as "three"
+    would desynchronize from its perturbed digit twin) and the translation
+    carries the same digit multiset (structural substitution). Anything else
+    passes through unchanged with solved=false and a reason for analysis to
+    filter; question_en/answer_en always keep the original provenance text.
     """
     by_id = {row["id"]: row for row in lang_rows}
     out: list[dict[str, Any]] = []
@@ -257,17 +297,41 @@ def build_pro1_split(
         lang = by_id.get(en["id"])
         if lang is None:
             raise ValueError(f"language split lacks id {en['id']}")
-        rows, item_manifest = propagate_pro1(
-            {
-                "en": {"question": en["question_en"], "answer": en["answer_en"]},
-                "lang": {"question": lang["question"], "answer": ""},
-            },
-            seed,
-        )
-        row = dict(lang)
-        row["question"] = rows["lang"][0]["question"]
-        if item_manifest["solved"]:
-            row["target"] = item_manifest["expected"]
+        words = number_words(en["question_en"])
+        if words:
+            item_manifest: dict[str, Any] = {
+                "numbers": [],
+                "mapping": {},
+                "solved": False,
+                "expression": None,
+                "reason": "number_words",
+                "words": sorted(set(words)),
+            }
+            row = dict(lang)
+        elif not digits_parallel(en["question_en"], lang["question"]):
+            item_manifest = {
+                "numbers": [],
+                "mapping": {},
+                "solved": False,
+                "expression": None,
+                "reason": "digits_not_parallel",
+            }
+            row = dict(lang)
+        else:
+            rows, item_manifest = propagate_pro1(
+                {
+                    "en": {"question": en["question_en"], "answer": en["answer_en"]},
+                    "lang": {"question": lang["question"], "answer": ""},
+                },
+                seed,
+            )
+            row = dict(lang)
+            row["question"] = rows["lang"][0]["question"]
+            if item_manifest["solved"]:
+                row["target"] = item_manifest["expected"]
+                item_manifest["reason"] = None
+            else:
+                item_manifest["reason"] = "no_expression"
         row["variant"] = "pro1"
         row["pro1_solved"] = item_manifest["solved"]
         out.append(row)
