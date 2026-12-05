@@ -1,8 +1,11 @@
 """No-network tests for the NLLB job: batching, codes, schema, orchestration."""
 
+from pathlib import Path
+
 import pytest
 
 from pipeline.modal_runner.nllb_translate import (
+    _project_root_for,
     build_output_row,
     chunk_rows,
     orchestrate,
@@ -17,6 +20,14 @@ def _rows(n):
 def _stub_translate(batches, source_code, target_code):
     assert source_code and target_code
     return [f"[{target_code}]{text}" for batch in batches for text in batch]
+
+
+def test_project_root_for_handles_flat_modal_mount(tmp_path):
+    nested = tmp_path / "a" / "b" / "c.py"
+    nested.parent.mkdir(parents=True)
+    nested.write_text("x", encoding="utf-8")
+    assert _project_root_for(nested) == tmp_path
+    assert _project_root_for(Path("/root/nllb_translate.py")) == Path("/root")
 
 
 def test_chunk_rows_batches_and_validates():
