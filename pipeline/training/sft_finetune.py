@@ -372,30 +372,33 @@ def main() -> None:
             "resolved_config": OmegaConf.to_container(cfg, resolve=True),
         }
         job_label = f"sft-{bench_name}-{lang_code}-{base_role}-r{cfg.replicate}"
-        if cfg.resume_call_id:
-            call_id = str(cfg.resume_call_id)
-            print(f"resuming Modal call {call_id} (harvest-only; no spawn)")
-            call = modal.FunctionCall.from_id(call_id)
-        else:
-            call = train_lora.spawn(modal_job)
-            call_id = call.object_id
-            print(f"Modal function call id: {call_id}")
-            handle_path = write_call_handle(
-                cfg.output_dir,
-                job_label,
-                {
-                    "call_id": call_id,
-                    "gpu": gpu,
-                    "timeout": timeout,
-                    "hub_model_id": cfg.hub_model_id,
-                    "train_repo": job["train_dataset"],
-                },
+        # The CLI runs as a bare process, so the app runs ephemerally here: spawn
+        # and harvest both need the hydration it provides (issue #188).
+        with app.run():
+            if cfg.resume_call_id:
+                call_id = str(cfg.resume_call_id)
+                print(f"resuming Modal call {call_id} (harvest-only; no spawn)")
+                call = modal.FunctionCall.from_id(call_id)
+            else:
+                call = train_lora.spawn(modal_job)
+                call_id = call.object_id
+                print(f"Modal function call id: {call_id}")
+                handle_path = write_call_handle(
+                    cfg.output_dir,
+                    job_label,
+                    {
+                        "call_id": call_id,
+                        "gpu": gpu,
+                        "timeout": timeout,
+                        "hub_model_id": cfg.hub_model_id,
+                        "train_repo": job["train_dataset"],
+                    },
+                )
+                print(f"call handle written to {handle_path}")
+            base_model = series["base_models"][base_role]
+            result = get_with_spend(
+                call, lambda seconds: record_spend(rates, gpu, seconds, job_label, base_model)
             )
-            print(f"call handle written to {handle_path}")
-        base_model = series["base_models"][base_role]
-        result = get_with_spend(
-            call, lambda seconds: record_spend(rates, gpu, seconds, job_label, base_model)
-        )
         print(f"Pushed to {result['hub_model_url']}; loss {result['train_loss']}")
 
     hydra_main_fn()
