@@ -1,0 +1,47 @@
+# Solution translation for approach (A): question -> full-solution SFT.
+# The en r1 pilot proved bare-target SFT collapses gsm8k CoT, so the train
+# solutions (answer_en on the published train splits) are translated into
+# each tier-0 language and persisted as a joined-by-id sidecar.
+# Smoke (no spend, no network):
+#   uv run python -m pipeline.datagenerator.translate_solutions \
+#     language=jv max_rows=2 input_jsonl=tests/fixtures/gsm8k_train_sample.jsonl \
+#     translator=fake output_dir=/tmp/sol-smoke
+# Full: deploy the translate model on Modal vLLM, set translate_base_url,
+# then push_to_hub=sanggusti/gsm8k-jv-solutions.
+
+benchmark: gsm8k
+language: jv
+series: s01m_language_medium
+
+# Row source: local JSONL (smoke/probe) or the Hub train split (default: the
+# series naming template for benchmark/language). Exactly one of input_jsonl
+# / input_dataset (null input_dataset means the default Hub repo).
+input_jsonl: null
+input_dataset: null
+input_split: train
+text_column: answer_en   # published train splits carry the English solution here
+id_column: id
+
+max_rows: null           # cap for smoke runs; capped runs write -rows{N} files
+overwrite: false         # full sidecars refuse to overwrite existing files unless true
+output_dir: data/translated
+
+# Translator seam: openai_compatible (Modal vLLM endpoint, budget-checked) or
+# fake (smoke only: echoes the source solution, proving the loop end to end).
+translator: openai_compatible
+translate_model: google/gemma-4-12B-it   # pinned per gate.yaml; served on Modal L40S
+translate_base_url: null   # Modal vLLM endpoint URL; required unless translator=fake
+translate_max_tokens: 2048
+gpu: L40S
+timeout: 7200            # 1000 solutions/language at ~500 tok in/out; budget-checked first
+
+push_to_hub: null        # e.g. sanggusti/gsm8k-jv-solutions (split train); null = local only
+
+wandb:
+  project: qc_native_preference_tuning
+  run_prefix: datagen-solutions
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null
