@@ -114,6 +114,19 @@ def parse_target_modules(spec: str) -> str | list[str]:
     return spec if spec == "all-linear" else [part.strip() for part in spec.split(",")]
 
 
+def warmup_steps_for(warmup_ratio: float, n_rows: int, batch_size: int, epochs: float) -> int:
+    """Warmup steps from the pinned ratio (transformers 5.x keeps steps only).
+
+    Single-device, no gradient accumulation: total steps are ceil(rows / batch)
+    per epoch. The ratio stays the pinned series constant; this is its mechanical
+    image at runtime row counts (issue #192).
+    """
+    import math
+
+    total = math.ceil(n_rows / batch_size) * epochs
+    return max(0, int(warmup_ratio * total))
+
+
 def scheduler_deviations(args: dict[str, Any]) -> list[str]:
     """Pinned scheduler fields HF TrainingArguments cannot express."""
     deviations = []
@@ -252,7 +265,12 @@ if modal is not None:
             num_train_epochs=args["num_train_epochs"],
             per_device_train_batch_size=args["per_device_train_batch_size"],
             lr_scheduler_type=args["lr_scheduler_type"],
-            warmup_ratio=args["warmup_ratio"],
+            warmup_steps=warmup_steps_for(
+                args["warmup_ratio"],
+                len(rows),
+                args["per_device_train_batch_size"],
+                args["num_train_epochs"],
+            ),
             weight_decay=args["weight_decay"],
             max_grad_norm=args["max_grad_norm"],
             seed=args["seed"],
