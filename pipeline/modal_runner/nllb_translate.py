@@ -54,6 +54,14 @@ def chunk_rows(rows: list[dict[str, Any]], batch_size: int) -> list[list[dict[st
     return [rows[i : i + batch_size] for i in range(0, len(rows), batch_size)]
 
 
+def split_sentences(text: str) -> list[str]:
+    """Naive sentence split (NLLB is sentence-trained; paragraphs degrade)."""
+    import re
+
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
+    return [part for part in parts if part]
+
+
 def resolve_codes(source_language: str, target_language: str) -> tuple[str, str]:
     """Map series language codes to FLORES codes via the registry."""
     from src.utils.registry import load_entry
@@ -216,7 +224,8 @@ if modal is not None:
         secrets=[modal.Secret.from_name("huggingface"), modal.Secret.from_name("wandb")],
     )
     def translate_batch(
-        texts: list[str], source_code: str, target_code: str, max_tokens: int
+        texts: list[str], source_code: str, target_code: str, max_tokens: int,
+        num_beams: int = 1,
     ) -> list[str]:
         """Translate one batch with NLLB-200 (model cached per container)."""
         import torch
@@ -231,22 +240,32 @@ if modal is not None:
             _MODEL_CACHE[MODEL_ID] = (tokenizer, model)
         tokenizer, model = _MODEL_CACHE[MODEL_ID]
         tokenizer.src_lang = source_code
-        inputs = tokenizer(
-            texts, return_tensors="pt", padding=True, truncation=True
-        ).to("cuda")
         target_id = tokenizer.convert_tokens_to_ids(target_code)
+        # Sentence-at-a-time: paragraph inputs lose trailing sentences.
+        split = [split_sentences(text) for text in texts]
+        flat = [sentence for sentences in split for sentence in sentences]
+        inputs = tokenizer(
+            flat, return_tensors="pt", padding=True, truncation=True
+        ).to("cuda")
         with torch.no_grad():
             generated = model.generate(
-                **inputs, forced_bos_token_id=target_id, max_new_tokens=max_tokens
+                **inputs, forced_bos_token_id=target_id, max_new_tokens=max_tokens,
+                num_beams=num_beams,
             )
-        return tokenizer.batch_decode(generated, skip_special_tokens=True)
+        decoded = tokenizer.batch_decode(generated, skip_special_tokens=True)
+        joined, cursor = [], 0
+        for sentences in split:
+            joined.append(" ".join(decoded[cursor : cursor + len(sentences)]))
+            cursor += len(sentences)
+        return joined
 
     def translate_batches_remote(
-        batches: list[list[str]], source_code: str, target_code: str, max_tokens: int = 512
+        batches: list[list[str]], source_code: str, target_code: str, max_tokens: int = 512,
+        num_beams: int = 1,
     ) -> list[str]:
         """Translate batches via one starmap over the Modal function."""
         results = translate_batch.starmap(
-            [(texts, source_code, target_code, max_tokens) for texts in batches]
+            [(texts, source_code, target_code, max_tokens, num_beams) for texts in batches]
         )
         return [text for batch in results for text in batch]
 
@@ -261,9 +280,13 @@ if modal is not None:
         id_column: str = "id",
         max_rows: int = 20,
         batch_size: int = 8,
+        num_beams: int = 5,
         push_to_hub: str = "",
     ) -> None:
         """Modal CLI: uv run modal run pipeline/modal_runner/nllb_translate.py --mode ..."""
+        from dotenv import load_dotenv
+
+        load_dotenv(PROJECT_ROOT / ".env", override=False)
         cfg = {
             "mode": mode,
             "gpu": GPU,
@@ -280,6 +303,7 @@ if modal is not None:
             "batch_size": batch_size,
             "max_rows": max_rows,
             "generation_max_tokens": 512,
+            "generation_num_beams": num_beams,
             "push_to_hub": push_to_hub or None,
             "output_dir": "data/nllb",
             "wandb": {"project": "qc_native_preference_tuning", "run_prefix": "datagen-nllb"},
@@ -333,7 +357,10 @@ def run_job(cfg: dict[str, Any] | Any, remote: bool) -> Path:
 
             started = _time.monotonic()
             try:
-                return translate_batches_remote(batches, src, tgt, get("generation_max_tokens"))
+                return translate_batches_remote(
+                    batches, src, tgt, get("generation_max_tokens"),
+                    num_beams=get("generation_num_beams"),
+                )
             finally:
                 record_spend(rates, gpu, _time.monotonic() - started, f"nllb-{get('mode')}-{get('target_language')}")
     else:
@@ -345,15 +372,16 @@ def run_job(cfg: dict[str, Any] | Any, remote: bool) -> Path:
     outputs = orchestrate(
         rows, src_code, tgt_code, mode, get("batch_size"), translate_batches_fn
     )
+    source = get("source_language")
     target = get("target_language")
-    path = write_jsonl(outputs, get("output_dir"), f"nllb-{mode}-{target}.jsonl")
+    path = write_jsonl(outputs, get("output_dir"), f"nllb-{mode}-{source}-{target}.jsonl")
     print(f"Wrote {len(outputs)} rows to {path}")
     if get("push_to_hub"):
         print(push_jsonl(path, get("push_to_hub")))
     wandb_cfg = get("wandb")
     project = wandb_cfg["project"] if isinstance(wandb_cfg, dict) else wandb_cfg.project
     prefix = wandb_cfg["run_prefix"] if isinstance(wandb_cfg, dict) else wandb_cfg.run_prefix
-    maybe_log_wandb(project, f"{prefix}-{mode}-{target}", cfg, len(outputs))
+    maybe_log_wandb(project, f"{prefix}-{mode}-{source}-{target}", cfg, len(outputs))
     return path
 
 

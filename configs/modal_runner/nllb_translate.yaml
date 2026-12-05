@@ -27,6 +27,7 @@ gpu: A10G               # smallest GPU fitting nllb-200-3.3B in fp16 (~7GB weigh
 timeout: 3600           # covers a full FLORES devtest sweep per language at batch 8
 model_id: facebook/nllb-200-3.3B
 generation_max_tokens: 512
+generation_num_beams: 5   # beams plus sentence splitting: greedy paragraph decoding drops trailing sentences (3/20 on the jv smoke)
 
 push_to_hub: null      # HF dataset id for the JSONL output; null = local only
 output_dir: data/nllb

@@ -10,6 +10,7 @@ from pipeline.modal_runner.nllb_translate import (
     chunk_rows,
     orchestrate,
     resolve_codes,
+    split_sentences,
 )
 
 
@@ -28,6 +29,12 @@ def test_project_root_for_handles_flat_modal_mount(tmp_path):
     nested.write_text("x", encoding="utf-8")
     assert _project_root_for(nested) == tmp_path
     assert _project_root_for(Path("/root/nllb_translate.py")) == Path("/root")
+
+
+def test_split_sentences_keeps_delimiters_and_skips_empties():
+    assert split_sentences("Akeh 0.5 jam. Pira?") == ["Akeh 0.5 jam.", "Pira?"]
+    assert split_sentences("  One.  Two!  ") == ["One.", "Two!"]
+    assert split_sentences("") == []
 
 
 def test_chunk_rows_batches_and_validates():
