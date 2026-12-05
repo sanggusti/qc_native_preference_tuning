@@ -306,6 +306,31 @@ def load_endpoints(path: str | None) -> dict[str, dict[str, str]]:
         return json.load(handle)
 
 
+def check_endpoints_covered(
+    cells: list[dict[str, Any]], endpoints: dict[str, dict[str, str]]
+) -> dict[str, str]:
+    """Resolved {planner model: api_model} for a serve=true sweep.
+
+    Fails loudly before the first cell when a swept model has no endpoint
+    entry or the entry lacks api_model: silently falling back to the planner
+    model runs local inference instead of the served checkpoint (issue #174).
+    """
+    resolved = {}
+    for model in sorted({cell["model"] for cell in cells}):
+        entry = endpoints.get(model)
+        if not entry:
+            raise ValueError(
+                f"serve=true but no endpoint for model {model!r}; "
+                f"available keys: {sorted(endpoints)}"
+            )
+        if "api_model" not in entry:
+            raise ValueError(
+                f"endpoint for model {model!r} lacks api_model: {sorted(entry)}"
+            )
+        resolved[model] = entry["api_model"]
+    return resolved
+
+
 def execute_cell(
     series: Any,
     cell: dict[str, Any],
@@ -381,12 +406,16 @@ def main() -> None:
                 log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
                 print(" ".join(cell_argv(series, cell, log_dir)))
             return
-        if cfg.serve and not (cfg.endpoints_json or cfg.base_url):
+        if cfg.serve and not cfg.endpoints_json:
             raise ValueError(
-                "serve=true needs endpoints_json or base_url: deploy servers first "
+                "serve=true needs endpoints_json: deploy servers first "
                 "(pipeline/evals/serve_modal.py), then point the sweep at them"
             )
         endpoints = load_endpoints(cfg.endpoints_json)
+        if cfg.serve:
+            resolved = check_endpoints_covered(cells, endpoints)
+            for model, api_model in resolved.items():
+                print(f"endpoint: {model} -> {api_model}")
         current_model: str | None = None
         smoke_results: dict[str, bool] = {}
         failed: list[str] = []

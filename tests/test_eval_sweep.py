@@ -10,6 +10,7 @@ from pipeline.evals.run_cells import (
     cell_argv,
     cell_done,
     cell_log_dir,
+    check_endpoints_covered,
     endpoint_env,
     export_cell_results,
     filter_cells,
@@ -262,6 +263,24 @@ def test_load_endpoints_empty_and_file(tmp_path):
     path = tmp_path / "endpoints.json"
     path.write_text(json.dumps({"m1": {"api_model": "openai-api/modal/m1"}}), encoding="utf-8")
     assert load_endpoints(str(path)) == {"m1": {"api_model": "openai-api/modal/m1"}}
+
+
+def test_check_endpoints_covered_resolves_and_fails_loud():
+    import pytest
+
+    cells = [_cell(model="m1"), _cell(model="m2")]
+    endpoints = {
+        "m1": {"api_model": "openai-api/modal/m1", "base_url": "u"},
+        "m2": {"api_model": "openai-api/modal/m2"},
+    }
+    assert check_endpoints_covered(cells, endpoints) == {
+        "m1": "openai-api/modal/m1", "m2": "openai-api/modal/m2",
+    }
+    with pytest.raises(ValueError, match="no endpoint.*m2"):
+        check_endpoints_covered(cells, {"m1": endpoints["m1"]})
+    with pytest.raises(ValueError, match="lacks api_model"):
+        check_endpoints_covered(
+            [_cell(model="m1")], {"m1": {"base_url": "u", "served_name": "x"}})
 
 
 def test_endpoint_env_derives_service_vars():

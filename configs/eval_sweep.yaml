@@ -21,8 +21,8 @@ serve: false              # spawn Modal servers (needs the modal package + appro
 gpu: A10G
 timeout: 7200
 output_dir: logs
-endpoints_json: null      # {model_ref: {base_url, served_name}}; null = single base_url
-base_url: null            # single endpoint default when endpoints_json is null
+endpoints_json: null      # {planner model: {api_model, base_url?, api_key?}}; required when serve=true
+base_url: null            # fallback base_url for entries that omit it (never a standalone path)
 
 wandb:
   project: qc_native_preference_tuning
