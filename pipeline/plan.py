@@ -129,7 +129,10 @@ def render_commands(series: DictConfig, cells: list[dict], stage: str) -> str:
     if stage in ("all", "eval"):
         lines.append("# eval: one Inspect run per cell")
         for cell in cells:
-            lines.append("uv run " + shlex.join(eval_argv(series, cell)))
+            try:
+                lines.append("uv run " + shlex.join(eval_argv(series, cell)))
+            except ValueError as exc:
+                lines.append(f"# cell skipped, no pin yet: {cell['eval_dataset']} ({exc})")
     return "\n".join(lines)
 
 
@@ -148,6 +151,7 @@ def eval_argv(
     ]
     if cell["eval_variant"]:
         argv += ["-T", f"variant={cell['eval_variant']}"]
+    # Eval reads the test split; hub_sha is repo-level so every split shares it.
     resolved = revision_for(load_pins() if pins is None else pins, cell["eval_dataset"])
     if resolved is None:
         raise ValueError(

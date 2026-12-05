@@ -6,7 +6,9 @@ from pipeline.plan import eval_argv
 from src.evals.tasks.translated_benchmark import load_translated_dataset
 from src.utils.dataset_pins import (
     check_pins_current,
+    check_revision_current,
     load_pins,
+    record_live_pin,
     record_pin,
     revision_for,
     save_pins,
@@ -62,3 +64,16 @@ def test_eval_argv_threads_revision_and_raises_when_unpinned():
 def test_hub_load_without_revision_fails_before_network():
     with pytest.raises(ValueError, match="some-repo.*needs dataset_revision"):
         load_translated_dataset("some-repo", None, "test", None)
+
+
+def test_record_live_pin_persists_resolved_sha(tmp_path):
+    path = tmp_path / "pins.json"
+    sha = record_live_pin("repo-a", "test", path, resolve=lambda repo: SHA)
+    assert sha == SHA
+    assert load_pins(path) == {"repo-a": {"test": SHA}}
+
+
+def test_check_revision_current_accepts_head_rejects_republish():
+    assert check_revision_current("r1", SHA, resolve=lambda repo: SHA) == SHA
+    with pytest.raises(ValueError, match="r1.*republished without pin update"):
+        check_revision_current("r1", SHA, resolve=lambda repo: OTHER)

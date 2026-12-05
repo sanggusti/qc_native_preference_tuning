@@ -98,6 +98,24 @@ def check_pins_current(
     return {repo: str(pins[repo][split]) for repo in repos}
 
 
+def check_revision_current(
+    repo: str, revision: str, resolve: Callable[[str], str] = hub_sha
+) -> str:
+    """Hub HEAD for a repo, failing loudly when it moved past the pinned revision.
+
+    A pasted plan command bakes its SHA, so a republish would otherwise evaluate
+    the old snapshot without a word. Returns HEAD for the log record.
+    """
+    head = resolve(repo)
+    if head != revision:
+        raise ValueError(
+            f"{repo} republished without pin update: pinned={revision[:8]} "
+            f"head={head[:8]}; re-run the derive/translate push, or pass "
+            "-T require_current_revision=false to evaluate the old snapshot on purpose"
+        )
+    return head
+
+
 def record_live_pin(
     repo: str,
     split: str,

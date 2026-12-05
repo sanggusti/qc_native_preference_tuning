@@ -337,8 +337,10 @@ def execute_cell(
     cell: dict[str, Any],
     cfg: Any,
     endpoints: dict[str, dict[str, str]],
+    pins: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Smoke-gate one cell, run it, export results, log to wandb."""
+    from src.utils.dataset_pins import revision_for
     from src.utils.registry import load_entry
 
     log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
@@ -347,7 +349,9 @@ def execute_cell(
         print(f"skip {log_dir} (completed marker present)")
         return {"skipped": True, "log_dir": log_dir}
     scorer = str(load_entry("benchmark", cell["benchmark"]).scorer)
-    argv = cell_argv(series, cell, log_dir, max_connections=cfg.get("max_connections"))
+    argv = cell_argv(
+        series, cell, log_dir, max_connections=cfg.get("max_connections"), pins=pins
+    )
     extra_env: dict[str, str] = {}
     endpoint = endpoints.get(cell["model"], {})
     if endpoint:
@@ -368,11 +372,12 @@ def execute_cell(
         handle.write(json_dumps(export))
     with open(Path(log_dir) / "completed.json", "w", encoding="utf-8") as handle:
         handle.write(json_dumps({"cell": cell["condition"], "n": export["n"]}))
+    revision = revision_for(pins or {}, cell["eval_dataset"])
     maybe_log_wandb(
         cfg.wandb.project,
         run_name_for(cell),
         [cell["benchmark"], cell["eval_language"], cell["condition"], cell["base_role"]],
-        {"cell": cell, "log_dir": log_dir},
+        {"cell": cell, "log_dir": log_dir, "dataset_revision": revision},
         {"accuracy": export["accuracy"], "n": export["n"], "log_dir": log_dir},
     )
     print(f"done {log_dir}: {export['accuracy']}")
@@ -409,8 +414,8 @@ def main() -> None:
                 log_dir = cell_log_dir(cfg.output_dir, series["series"], cell)
                 print(" ".join(cell_argv(series, cell, log_dir, pins=pins)))
             return
-        resolved = check_pins_current(sweep_repos(cells), pins)
-        print(f"dataset pins current for {len(resolved)} repos (issue #180)")
+        checked = check_pins_current(sweep_repos(cells), pins)
+        print(f"dataset pins current for {len(checked)} repos (issue #180)")
         if cfg.serve and not cfg.endpoints_json:
             raise ValueError(
                 "serve=true needs endpoints_json: deploy servers first "
@@ -432,7 +437,7 @@ def main() -> None:
                 print(f"skip {log_dir} (completed marker present)")
                 continue
             try:
-                execute_cell(series, cell, cfg, endpoints)
+                execute_cell(series, cell, cfg, endpoints, pins=pins)
             except RuntimeError as exc:
                 print(f"FAILED {log_dir}: {exc}")
                 failed.append(log_dir)
