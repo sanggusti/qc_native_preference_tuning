@@ -21,5 +21,7 @@ max_rows: null         # cap train rows for smoke runs (50)
 epochs: null           # override pinned n_epochs for smoke runs (1)
 batch_size: null       # explicit per-device batch when pinned batch_size is "max"
 resume_call_id: null   # set to a Modal call id to skip spawn and harvest that call
+solutions_dataset: null   # approach (A): sidecar repo id (e.g. sanggusti/gsm8k-jv-solutions);
+                          # set to train question->full-solution, null keeps question->target
 private: false
 output_dir: data/sft

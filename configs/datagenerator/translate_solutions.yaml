@@ -2,12 +2,18 @@
 # The en r1 pilot proved bare-target SFT collapses gsm8k CoT, so the train
 # solutions (answer_en on the published train splits) are translated into
 # each tier-0 language and persisted as a joined-by-id sidecar.
+# Required sequence, in order (no paid/full runs before merge):
+#   1. fake smoke below (no spend, no network);
+#   2. a 20-row probe per language against the served endpoint
+#      (max_rows=20 with input_jsonl + translate_base_url), then a gate
+#      verdict on the probe rows before scaling;
+#   3. the full 1,000-row run per language, then push_to_hub=default.
 # Smoke (no spend, no network):
 #   uv run python -m pipeline.datagenerator.translate_solutions \
 #     language=jv max_rows=2 input_jsonl=tests/fixtures/gsm8k_train_sample.jsonl \
 #     translator=fake output_dir=/tmp/sol-smoke
 # Full: deploy the translate model on Modal vLLM, set translate_base_url,
-# then push_to_hub=sanggusti/gsm8k-jv-solutions.
+# then push_to_hub=default (series naming plus -solutions).
 
 benchmark: gsm8k
 language: jv
@@ -29,17 +35,23 @@ output_dir: data/translated
 # Translator seam: openai_compatible (Modal vLLM endpoint, budget-checked) or
 # fake (smoke only: echoes the source solution, proving the loop end to end).
 translator: openai_compatible
-translate_model: google/gemma-4-12B-it   # pinned per gate.yaml; served on Modal L40S
+# Default translator borrows the gate.yaml judge pin as a starting point only:
+# judging and translating are different tasks, so the 20-row probe (step 2
+# above) must pass before this default is trusted for the full run.
+translate_model: google/gemma-4-12B-it
 translate_base_url: null   # Modal vLLM endpoint URL; required unless translator=fake
 translate_max_tokens: 2048
+translate_temperature: 0.0
+translate_api_key: EMPTY   # vLLM needs no vendor key; the client needs a dummy string
+translate_call_timeout: 300.0
+translate_workers: 8       # thread pool over independent prompts
+translate_chunk_size: 50   # verified rows persist per chunk; a crash loses at most one
 gpu: L40S
 timeout: 7200            # 1000 solutions/language at ~500 tok in/out; budget-checked first
 
-push_to_hub: null        # e.g. sanggusti/gsm8k-jv-solutions (split train); null = local only
-
-wandb:
-  project: qc_native_preference_tuning
-  run_prefix: datagen-solutions
+# null = local only; default = series naming plus -solutions (split train);
+# any other value must be an explicit repo id (clobber-guarded).
+push_to_hub: null
 
 hydra:
   run:

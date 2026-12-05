@@ -9,28 +9,31 @@ methodology 5.3; gate.py notes translated completions were enforced at
 translate time but never persisted), so the solutions must be translated now.
 
 Translator recommendation: a Modal-served LLM over a vLLM OpenAI-compatible
-endpoint (the serve_modal.py + gate.openai_judge_fn pattern), NOT Adaption
+endpoint (the pipeline/evals/serve_modal.py deploy + gate.openai_judge_fn
+client pattern), NOT Adaption
 and NOT NLLB-200 as the primary translator. Evidence, all on disk:
 - Adaption is near-unusable: ~100 credits left, and the S01m amendment
   (docs/experiments.md section 4, 2026-12-05) already records that this
   cannot fund managed-loop work; 4,000 solutions are the same scale.
 - NLLB-200 does cover min_Latn (configs/language/min.yaml carries
   flores_code min_Latn and nllb_supported true, as does every tier-0
-  language), but as the primary solution translator it fails four ways:
+  language), but as the primary solution translator it fails three ways:
   (1) no register control: methodology 4.2/5.2 pins ngoko/loma/standard
   via a register_instruction sentence substituted into the prompt, and
   NLLB takes only language codes; (2) sentence-trained:
   nllb_translate.py splits paragraphs because paragraph inputs lose
   trailing sentences, while solutions are multi-sentence texts whose ####
-  line and <<lhs=result>> annotations must survive intact; (3) CC-BY-NC
-  outputs (nllb_translate.py, methodology 5.6) would encumber training
-  data; (4) methodology reserves NLLB as the INDEPENDENT second opinion
-  and back-translator (qe_chrf_nllb, qe_bt_*, the -rt bound), and a
+  line and <<lhs=result>> annotations must survive intact; (3)
+  methodology reserves NLLB as the INDEPENDENT second opinion and
+  back-translator (qe_chrf_nllb, qe_bt_*, the -rt bound), and a
   primary-NLLB choice destroys that independence.
 - Cost: 4,000 solutions at ~500 tokens in/out each is ~2M input + ~2M
-  output tokens; at a conservative 300 tok/s on L40S ($0.95/hr,
-  configs/modal_rates.yaml) that is under 4 GPU-hours, about $4, inside
-  the $200 cap with the budget check enforced before dispatch.
+  output tokens; at 300 tok/s on L40S ($0.95/hr, configs/modal_rates.yaml)
+  that is under 4 GPU-hours, about $4, inside the $200 cap with the
+  budget check enforced before dispatch and measured spend recorded
+  after. Throughput is unmeasured arithmetic, not conservative: prompts
+  dispatch over a thread pool but the endpoint is manually deployed, so
+  wall time is the burn risk to watch on the probe.
 
 Persistence recommendation: (b) a joined-by-id sidecar, NOT republishing
 the train splits with a new `answer` column. The published
@@ -49,7 +52,9 @@ so the translator choice above stays replaceable.
 
 from __future__ import annotations
 
+import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -59,10 +64,13 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from pipeline.datagenerator.derive_split import (  # noqa: E402
-    find_numbers,
     parse_annotations,
     repo_id,
     write_jsonl,
+)
+from pipeline.datagenerator.gate import (  # noqa: E402
+    extract_final_number,
+    source_numbers,
 )
 from pipeline.datagenerator.translate_benchmark import (  # noqa: E402
     blueprint_hash,
@@ -79,7 +87,8 @@ SOLUTION_PRESERVE_NOTES = (
     "delimiter and the same target number. Keep every calculator annotation "
     "<<expression=result>> byte-identical: never paraphrase, reorder, or "
     "relocalize the numbers inside them. Use English number formatting "
-    "everywhere (1500, 2.5; never 1.500 or 2,5)."
+    "everywhere (1500, 2.5; never 1.500 or 2,5). Do not add, remove, or "
+    "renumber any numbers (no added step numbering)."
 )
 
 
@@ -93,21 +102,36 @@ def render_solution_prompt(blueprint: str, solution_en: str) -> str:
     return f"{blueprint}\n\n{SOLUTION_PROMPT_MARKER}\n{solution_en}"
 
 
-def solution_target_literal(solution: str) -> str | None:
-    """Raw target literal after #### (first token), else None."""
-    if "####" not in solution:
-        return None
-    tail = solution.split("####", 1)[1].strip()
-    return tail.split()[0] if tail else None
+_SIGNED_NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*")
 
 
-def annotation_digit_literals(solution: str) -> list[str]:
-    """Ordered digit literals inside <<lhs=result>> annotations."""
+def canonical_numeral(literal: str) -> str:
+    """Numeral for comparison: commas stripped, so 1,500 equals 1500.
+
+    The prompt orders English formatting (1500, never 1.500 or 2,5), so a
+    translator obeying it must not fail against comma-grouped source prose.
+    """
+    return literal.replace(",", "")
+
+
+def annotation_signed_literals(solution: str) -> list[str]:
+    """Ordered signed digit literals inside <<lhs=result>> annotations.
+
+    Signs are load-bearing (<<10-15=-5>> vs <<10-15=5>>); order is too
+    (a reordered derivation is a wrong derivation). Whitespace is stripped
+    first so "10-15" and "10 - 15" parse identically.
+    """
     literals: list[str] = []
     for lhs, result in parse_annotations(solution):
-        literals.extend(find_numbers(lhs))
-        literals.extend(find_numbers(result))
+        squashed = [re.sub(r"\s+", "", part) for part in (lhs, result)]
+        for part in squashed:
+            literals.extend(canonical_numeral(m) for m in _SIGNED_NUMBER.findall(part))
     return literals
+
+
+def numeral_multiset(text: str) -> Counter:
+    """Multiset of canonical numerals (gate regex: no 9for-Marco ghosts)."""
+    return Counter(canonical_numeral(m) for m in source_numbers(text))
 
 
 def verify_solution_structure(
@@ -115,24 +139,25 @@ def verify_solution_structure(
 ) -> tuple[bool, list[str]]:
     """Mechanical preservation check: target, annotations, numerals.
 
-    The #### target literal must be identical, every <<lhs=result>>
-    annotation must keep identical digit literals in order (reuse of the
-    derive_split number machinery: translators must not paraphrase
-    numbers), and every source numeral must appear in the translation.
+    The #### target must match numerically (gate.extract_final_number:
+    commas, signs, trailing punctuation tolerated); every <<lhs=result>>
+    annotation must keep identical signed digit literals in order; and the
+    translation must carry the same multiset of numerals (substring checks
+    admit dropped digits hiding inside longer numbers).
     """
     failures: list[str] = []
-    src_target = solution_target_literal(source_answer)
-    tgt_target = solution_target_literal(translated_answer)
+    src_target = extract_final_number(source_answer)
+    tgt_target = extract_final_number(translated_answer)
     if src_target is None:
         failures.append("source_has_no_target")
-    elif tgt_target is None:
+    elif "####" not in translated_answer:
         failures.append("delimiter_missing")
-    elif tgt_target != src_target:
+    elif tgt_target is None or tgt_target != src_target:
         failures.append("target_changed")
-    if annotation_digit_literals(translated_answer) != annotation_digit_literals(source_answer):
+    if annotation_signed_literals(translated_answer) != annotation_signed_literals(source_answer):
         failures.append("annotation_changed")
-    if any(number not in translated_answer for number in find_numbers(source_answer)):
-        failures.append("numeral_missing")
+    if numeral_multiset(translated_answer) != numeral_multiset(source_answer):
+        failures.append("numerals_changed")
     return (not failures, failures)
 
 
@@ -176,27 +201,53 @@ def join_sidecar(
     return joined
 
 
-def orchestrate(
+def validate_source_rows(rows: list[dict[str, str]]) -> None:
+    """Upfront source checks (free): unique ids, every row has a #### target.
+
+    Paid translation must never discover a malformed source it could have
+    rejected before dispatch.
+    """
+    seen: set[str] = set()
+    dupes: list[str] = []
+    untargeted: list[str] = []
+    for row in rows:
+        if row["source_id"] in seen:
+            dupes.append(row["source_id"])
+        seen.add(row["source_id"])
+        if extract_final_number(row["answer_en"]) is None:
+            untargeted.append(row["source_id"])
+    problems = []
+    if dupes:
+        problems.append(f"duplicate ids, e.g. {dupes[:5]}")
+    if untargeted:
+        problems.append(f"rows without #### target, e.g. {untargeted[:5]}")
+    if problems:
+        raise ValueError("invalid solution sources: " + "; ".join(problems))
+
+
+def regen_note(reasons: list[str]) -> str:
+    """Failure note appended to a regen prompt (translate_benchmark precedent)."""
+    return (
+        f"\n\nPrevious attempt failed ({', '.join(reasons)}); "
+        "fix exactly that and keep everything else."
+    )
+
+
+def verify_batch(
     rows: list[dict[str, str]],
-    blueprint: str,
-    translate_fn: Callable[[list[str]], list[str]],
-    translator_version_value: str,
+    texts: list[str],
     language: str,
     register: str,
     blueprint_hash_value: str,
-) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Translate solutions via the injected seam; verify every row.
-
-    Rows are [{source_id, answer_en}]. Row count discipline is fatal: the
-    translator must return exactly one text per prompt, and every
-    preservation failure is reported per id for the caller to refuse.
-    """
-    prompts = [render_solution_prompt(blueprint, row["answer_en"]) for row in rows]
-    translated = translate_fn(prompts)
-    verify_row_survival(len(translated), len(rows))
+    translator_version_value: str,
+) -> tuple[list[dict[str, Any]], dict[str, list[str]], dict[str, str]]:
+    """Verify one translated batch; returns (ok rows, failures, texts by id)."""
+    verify_row_survival(len(texts), len(rows))
     sidecar: list[dict[str, Any]] = []
     failures: dict[str, list[str]] = {}
-    for row, text in zip(rows, translated, strict=True):
+    by_id: dict[str, str] = {}
+    for row, text in zip(rows, texts, strict=True):
+        by_id[row["source_id"]] = text
         ok, reasons = verify_solution_structure(row["answer_en"], text)
         if not ok:
             failures[row["source_id"]] = reasons
@@ -207,9 +258,64 @@ def orchestrate(
                 blueprint_hash_value, translator_version_value,
             )
         )
+    return sidecar, failures, by_id
+
+
+def orchestrate(
+    rows: list[dict[str, str]],
+    blueprint: str,
+    translate_fn: Callable[[list[str]], list[str]],
+    translator_version_value: str,
+    language: str,
+    register: str,
+    blueprint_hash_value: str,
+    chunk_size: int = 50,
+    partial_path: str | Path | None = None,
+    seed: tuple[dict[str, Any], ...] = (),
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Translate solutions in chunks with regen-once per chunk; verify every row.
+
+    Rows are [{source_id, answer_en}]. Each chunk translates, verifies, then
+    regenerates its failures once with the failure note appended (the
+    translate_benchmark regen precedent), and persists seed + verified rows
+    to partial_path when set, so a crash loses at most one chunk and a rerun
+    resumes past verified ids. Deliberately excluded rungs: no NLLB fallback
+    (it would destroy QE independence) and no exclusion (train discipline:
+    never trim); surviving failures fail the run loudly with ids. Row count
+    discipline is fatal throughout.
+    """
+    sidecar: list[dict[str, Any]] = []
+    failures: dict[str, list[str]] = {}
+    regens = 0
+    for start in range(0, len(rows), chunk_size):
+        chunk = rows[start : start + chunk_size]
+        prompts = [render_solution_prompt(blueprint, row["answer_en"]) for row in chunk]
+        ok_rows, chunk_failures, _ = verify_batch(
+            chunk, translate_fn(prompts), language, register,
+            blueprint_hash_value, translator_version_value,
+        )
+        if chunk_failures:
+            retry_rows = [row for row in chunk if row["source_id"] in chunk_failures]
+            retry_prompts = [
+                render_solution_prompt(blueprint, row["answer_en"])
+                + regen_note(chunk_failures[row["source_id"]])
+                for row in retry_rows
+            ]
+            regens += len(retry_rows)
+            retry_ok, retry_failures, _ = verify_batch(
+                retry_rows, translate_fn(retry_prompts), language, register,
+                blueprint_hash_value, translator_version_value,
+            )
+            ok_rows.extend(retry_ok)
+            chunk_failures = retry_failures
+        sidecar.extend(ok_rows)
+        failures.update(chunk_failures)
+        if partial_path is not None:
+            write_jsonl([*seed, *sidecar], partial_path)
     report = {
         "n_rows": len(rows),
         "n_ok": len(sidecar),
+        "n_regens": regens,
         "failures": failures,
         "translator_version": translator_version_value,
         "blueprint_hash": blueprint_hash_value,
@@ -267,38 +373,78 @@ def echo_translate_fn() -> Callable[[list[str]], list[str]]:
     return translate
 
 
+class TruncationError(ValueError):
+    """A translation hit max_tokens (no retry: deterministic, needs a bigger cap)."""
+
+
 def openai_translate_fn(
-    model: str, base_url: str | None, max_tokens: int = 2048
+    model: str,
+    base_url: str | None,
+    max_tokens: int = 2048,
+    temperature: float = 0.0,
+    api_key: str = "EMPTY",
+    timeout: float = 300.0,
+    workers: int = 8,
+    retries: int = 2,
 ) -> Callable[[list[str]], list[str]]:
     """Build a translate_fn over an OpenAI-compatible API (lazy import).
 
-    Point base_url at a Modal vLLM endpoint (the project default: no vendor
-    keys needed). A HuggingFace model id without a base_url fails fast
-    instead of querying OpenAI for a model it does not serve.
+    Point base_url at a Modal vLLM endpoint (the project default: vLLM needs
+    no vendor key, so api_key defaults to a dummy). A HuggingFace model id
+    without a base_url fails fast instead of querying OpenAI for a model it
+    does not serve. Independent prompts run over a thread pool with per-call
+    retries; truncation raises TruncationError without retrying.
     """
     if base_url is None and "/" in model:
         raise ValueError(f"translate model {model!r} needs translate_base_url (deploy it on Modal first)")
 
+    def once(client: Any, prompt: str) -> str:
+        response = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        choice = response.choices[0]
+        if getattr(choice, "finish_reason", "stop") not in ("stop", None):
+            raise TruncationError(f"translation truncated ({choice.finish_reason})")
+        return choice.message.content or ""
+
     def translate(prompts: list[str]) -> list[str]:
+        import concurrent.futures
+
         import openai
 
-        client = openai.OpenAI(base_url=base_url) if base_url else openai.OpenAI()
-        texts = []
-        for prompt in prompts:
-            response = client.chat.completions.create(
-                model=model,
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.0,
-                max_tokens=max_tokens,
-            )
-            texts.append(response.choices[0].message.content or "")
-        return texts
+        client = openai.OpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
+
+        def attempt(prompt: str) -> str:
+            last: Exception | None = None
+            for _ in range(retries + 1):
+                try:
+                    return once(client, prompt)
+                except TruncationError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - transient endpoint errors
+                    last = exc
+            raise last  # pragma: no cover - loop always raises or returns
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(attempt, prompts))
 
     return translate
 
 
 def resolve_translator(
-    translator: str, model: str, base_url: str | None, max_tokens: int, gpu: str, timeout: float
+    translator: str,
+    model: str,
+    base_url: str | None,
+    max_tokens: int,
+    temperature: float,
+    api_key: str,
+    call_timeout: float,
+    workers: int,
+    gpu: str,
+    timeout: float,
 ) -> tuple[Callable[[list[str]], list[str]], str]:
     """Resolve the translator seam plus its version stamp (budget-checked)."""
     if translator == "fake":
@@ -309,19 +455,45 @@ def resolve_translator(
         rates = load_rates()
         status = check_budget(rates, estimate_usd(rates, gpu, timeout))
         print(f"budget ok: ${status['remaining_usd']:.2f} remaining after the planned job")
-        return openai_translate_fn(model, base_url, max_tokens), f"modal-vllm/{model}"
+        return (
+            openai_translate_fn(
+                model, base_url, max_tokens, temperature, api_key, call_timeout, workers
+            ),
+            f"modal-vllm/{model}",
+        )
     raise ValueError(f"unknown translator {translator!r}; expected openai_compatible or fake")
 
 
-def push_sidecar(rows: list[dict[str, Any]], repo: str) -> str:
-    """Push sidecar rows as the train split of a Hub repo.
+def default_sidecar_repo(naming_template: str, benchmark: str, language: str) -> str:
+    """Conventional sidecar repo: the series dataset template plus -solutions."""
+    return repo_id(naming_template, benchmark, language) + "-solutions"
 
-    Train-only artifact: the eval pins file tracks test splits, so no pin
-    update is needed here.
+
+def push_sidecar(
+    rows: list[dict[str, Any]],
+    repo: str,
+    overwrite: bool = False,
+    exists_fn: Callable[[str], bool] | None = None,
+) -> str:
+    """Push sidecar rows as the train split of a Hub repo (clobber-guarded).
+
+    Records the train pin: a finetune consuming an unpinned sidecar repo is
+    unreproducible, whether or not evals read it.
     """
     from datasets import Dataset
 
+    from src.utils.dataset_pins import record_live_pin
+
+    exists = exists_fn
+    if exists is None:
+        from huggingface_hub import repo_exists
+
+        def exists(candidate: str) -> bool:
+            return repo_exists(candidate, repo_type="dataset")
+    if exists(repo) and not overwrite:
+        raise ValueError(f"Hub repo {repo} exists; pass overwrite=true to republish")
     Dataset.from_list(rows).push_to_hub(repo, split="train")
+    print(f"pinned train {record_live_pin(repo, 'train')}")
     return f"https://huggingface.co/datasets/{repo}"
 
 
@@ -332,14 +504,30 @@ def print_preflight(
     n_rows: int,
     max_rows: int | None,
     translator: str,
+    model: str,
+    input_source: str,
+    est_usd: float,
     push_to_hub: str | None,
 ) -> None:
     """Print the AGENTS.md pre-flight checklist before the paid path."""
     print("Pre-flight: translate_solutions")
     print(f"  config: benchmark={benchmark} language={language} series={series}")
-    print(f"  rows: {n_rows} smoke_max_rows={max_rows}")
-    print(f"  translator: {translator}")
+    print(f"  dataset verified: {n_rows} rows from {input_source}")
+    print(f"  model verified: {model} ({translator})")
+    print(f"  cost: ~${est_usd:.2f} est; smoke_max_rows={max_rows}")
     print(f"  persistence: push_to_hub={push_to_hub}")
+
+
+def load_partial(path: str | Path) -> dict[str, dict[str, Any]]:
+    """Verified sidecar rows from a previous partial run, by id."""
+    import json
+
+    target = Path(path)
+    if not target.exists():
+        return {}
+    with open(target, encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    return {str(row["id"]): row for row in rows}
 
 
 def main() -> None:
@@ -363,55 +551,87 @@ def main() -> None:
         benchmark = load_entry("benchmark", cfg.benchmark)
         series = load_series(cfg.series)
         bench_name, lang_code = benchmark["name"], language["code"]
+        if cfg.input_split != "train":
+            raise ValueError(f"sidecars are train-only; refusing input_split={cfg.input_split!r}")
         if cfg.input_jsonl:
             input_dataset = None
+            input_source = str(cfg.input_jsonl)
         else:
             input_dataset = cfg.input_dataset or repo_id(
                 series.naming["hf_dataset"], bench_name, lang_code
             )
+            input_source = f"{input_dataset}@{cfg.input_split}"
         rows = load_input_rows(
             cfg.input_jsonl, input_dataset, cfg.input_split, cfg.text_column, cfg.id_column
         )
+        validate_source_rows(rows)
         if cfg.max_rows is not None:
             rows = rows[: cfg.max_rows]
-        else:
-            require_no_clobber(
-                sidecar_output_path(cfg.output_dir, bench_name, lang_code, None),
-                bool(cfg.overwrite),
-            )
+        out_path = sidecar_output_path(cfg.output_dir, bench_name, lang_code, cfg.max_rows)
+        if cfg.max_rows is None:
+            require_no_clobber(out_path, bool(cfg.overwrite))
+        partial_path = out_path.with_name(out_path.stem + "-partial.jsonl")
+        done = load_partial(partial_path)
+        if done:
+            print(f"resuming: {len(done)} verified rows already translated")
+            rows = [row for row in rows if row["source_id"] not in done]
         blueprint = build_solution_blueprint(benchmark, language)
         hash_value = blueprint_hash(blueprint)
         print(f"Blueprint sha {hash_value} for {bench_name}/{lang_code} solutions")
         translate_fn, version = resolve_translator(
             cfg.translator, cfg.translate_model, cfg.translate_base_url,
-            cfg.translate_max_tokens, cfg.gpu, cfg.timeout,
+            cfg.translate_max_tokens, cfg.translate_temperature, cfg.translate_api_key,
+            cfg.translate_call_timeout, cfg.translate_workers, cfg.gpu, cfg.timeout,
         )
+        from pipeline.modal_runner.budget import estimate_usd, load_rates, record_spend
+
+        rates = load_rates()
+        est_usd = 0.0 if cfg.translator == "fake" else estimate_usd(rates, cfg.gpu, cfg.timeout)
+        push_target = cfg.push_to_hub
+        if push_target == "default":
+            push_target = default_sidecar_repo(
+                series.naming["hf_dataset"], bench_name, lang_code
+            )
         print_preflight(
             bench_name, lang_code, series["series"], len(rows),
-            cfg.max_rows, cfg.translator, cfg.push_to_hub,
+            cfg.max_rows, cfg.translator, cfg.translate_model, input_source,
+            est_usd, push_target,
         )
-        sidecar, report = orchestrate(
-            rows, blueprint, translate_fn, version,
-            lang_code, language["translation_register"], hash_value,
-        )
+        import time as _time
+
+        started = _time.monotonic()
+        try:
+            sidecar, report = orchestrate(
+                rows, blueprint, translate_fn, version,
+                lang_code, language["translation_register"], hash_value,
+                chunk_size=int(cfg.translate_chunk_size),
+                partial_path=partial_path, seed=tuple(done.values()),
+            )
+        finally:
+            if cfg.translator != "fake":
+                record_spend(
+                    rates, cfg.gpu, _time.monotonic() - started,
+                    f"solutions-{bench_name}-{lang_code}", version,
+                )
         if report["failures"]:
             sample = dict(list(report["failures"].items())[:5])
             raise ValueError(
                 f"{len(report['failures'])}/{report['n_rows']} solutions failed "
-                f"preservation {sample}; fix the translator, never trim"
+                f"preservation {sample}; partials kept at {partial_path}, "
+                "fix the translator and resume, never trim"
             )
-        path = write_jsonl(
-            sidecar, sidecar_output_path(cfg.output_dir, bench_name, lang_code, cfg.max_rows)
-        )
-        print(f"Wrote {len(sidecar)} rows to {path}")
-        if cfg.push_to_hub:
-            print(f"Pushed to {push_sidecar(sidecar, cfg.push_to_hub)}")
+        merged = [*done.values(), *sidecar]
+        path = write_jsonl(merged, out_path)
+        print(f"Wrote {len(merged)} rows to {path}")
+        if push_target:
+            print(f"Pushed to {push_sidecar(merged, push_target, bool(cfg.overwrite))}")
         maybe_log_wandb(
             series.naming["wandb_project"],
             f"datagen-{bench_name}-{lang_code}-solutions",
             [bench_name, lang_code, series["series"]],
             OmegaConf.to_container(cfg, resolve=True),
-            {"n_rows": len(sidecar), "push_to_hub": cfg.push_to_hub,
+            {"n_rows": len(merged), "n_regens": report["n_regens"],
+             "push_to_hub": push_target,
              "translator_version": version, "blueprint_hash": hash_value},
         )
 
