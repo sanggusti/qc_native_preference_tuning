@@ -37,3 +37,27 @@ free); (b) wait for credits, pin once, run everything on sft with pinned
 fields (keeps the S01 recipe); (c) new series file with a literature-cited
 Modal-native recipe (changing a constant means a new series, per AGENTS.md).
 No finetune of any kind runs before one of these is recorded.
+
+Probe result 2026-12-05: option (a) CONFIRMED. `recommend_hyperparams` and
+`datasets.upload_file` both work at zero credits. `gsm8k-en-train-raw`
+(1000 local English pairs, completion is the bare number) uploaded as
+Adaption dataset 9fcb4192-0e13-46aa-a6f6-8809220accd0. Recommendations are
+identical across datasets (gsm8k-en/id-train-raw) and models (Qwen3.5-4B/2B):
+
+n_epochs=1, batch_size=max, learning_rate=5e-05, lora_r=16, lora_alpha=32,
+lora_dropout=0, lora_trainable_modules=all-linear, lr_scheduler_type=cosine,
+min_lr_ratio=0.1, scheduler_num_cycles=0.5, warmup_ratio=0.03,
+max_grad_norm=1.0, weight_decay=0, train_on_inputs=False, training_type=lora.
+
+CONFLICT, decision required before any finetune: the endpoint returns
+train_on_inputs=False while methodology section 7 and the series file pin
+train_on_inputs=true ("loss on the translated prompt too, so the medium
+enters the gradient"). The series constant is currently dead: create() kwargs
+carry only the verbatim hyperparams dict (`build_create_kwargs`), so verbatim
+pinning would submit False on both backends (sft reads the same field). With
+completion-only loss the gsm8k treatment vanishes, since the completion is a
+bare number ("42") and the language medium lives entirely in the prompt.
+Recommended resolution: pin the 15 fields verbatim AND enforce
+train_on_inputs=true per the pre-registration, recorded as an amendment note
+(the live endpoint returned false); the formal pin still waits for the #63
+base choice. No code changed until the maintainer decides.
