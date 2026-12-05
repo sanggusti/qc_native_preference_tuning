@@ -162,10 +162,11 @@ autoscientist:              # the managed backend is deferred in S01m (~100 cred
   hyperparams_source: null
 
 sft:                        # constants for the transparent backend (every finetune condition)
-  hyperparams:              # literature LoRA-SFT recipe (amendment 2026-12-05): the modal TRL
-                            # SFTTrainer recipe for 3-4B instruction tuning (lr 2e-4, r 16, cosine,
-                            # 3 epochs on 1000 rows); min_lr_ratio/scheduler_num_cycles are the
-                            # deviation-free HF values. Identical for every run of the series.
+  hyperparams:              # literature LoRA-SFT recipe (amendment 2026-12-05): the canonical
+                            # TRL SFTTrainer recipe for 3-4B instruction tuning (lr 2e-4, r 16,
+                            # cosine, 3 epochs on 1000 rows; huggingface.co/docs/trl/sft_trainer);
+                            # min_lr_ratio/scheduler_num_cycles are the deviation-free HF values.
+                            # Identical for every run of the series.
     learning_rate: 0.0002
     n_epochs: 3
     lora_r: 16
