@@ -296,6 +296,9 @@ if modal is not None:
         merged.save_pretrained(merged_dir)
         tokenizer.save_pretrained(merged_dir)
         merged.push_to_hub(job["hub_model_id"], private=job["private"])
+        # Model push uploads weights only; the tokenizer needs its own push or
+        # the repo cannot serve standalone (issue #196).
+        tokenizer.push_to_hub(job["hub_model_id"], private=job["private"])
         from huggingface_hub import upload_folder
 
         upload_folder(
