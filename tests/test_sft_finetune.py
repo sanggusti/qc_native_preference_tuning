@@ -16,6 +16,7 @@ from pipeline.training.sft_finetune import (
     run_name_for,
     scheduler_deviations,
     select_seed,
+    warmup_steps_for,
     write_call_handle,
 )
 
@@ -170,6 +171,12 @@ class _Call:
         if self.error is not None:
             raise self.error
         return self.result
+
+
+def test_warmup_steps_for_scales_ratio_by_total_steps():
+    assert warmup_steps_for(0.03, 1000, 4, 3) == 22
+    assert warmup_steps_for(0.03, 50, 4, 1) == 0
+    assert warmup_steps_for(0.0, 1000, 4, 3) == 0
 
 
 def test_get_with_spend_records_on_success_and_failure():
