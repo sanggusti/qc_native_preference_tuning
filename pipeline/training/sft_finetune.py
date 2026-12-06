@@ -75,11 +75,13 @@ def map_trainer_args(
     max_rows: int | None = None,
     epochs: int | None = None,
     batch_size_override: int | None = None,
+    learning_rate_override: float | None = None,
 ) -> dict[str, Any]:
     """Map pinned AutoScientist fields to plain-LoRA trainer arguments.
 
     A pinned batch_size of "max" is model-resolved server-side and has no
     local equivalent; it needs an explicit override, recorded as a deviation.
+    learning_rate_override is deviation-only (recipe diagnostics like #208).
     """
     batch = hyperparams["batch_size"]
     if batch == "max":
@@ -89,8 +91,9 @@ def map_trainer_args(
                 "explicitly for the sft run"
             )
         batch = batch_size_override
+    lr = learning_rate_override if learning_rate_override is not None else hyperparams["learning_rate"]
     return {
-        "learning_rate": float(hyperparams["learning_rate"]),
+        "learning_rate": float(lr),
         "num_train_epochs": float(epochs if epochs is not None else hyperparams["n_epochs"]),
         "per_device_train_batch_size": int(batch),
         "lora_r": int(hyperparams["lora_r"]),
@@ -445,8 +448,11 @@ def main() -> None:
         sft = series["sft"]
         hyperparams = resolve_sft_hyperparams(series)
         seed = select_seed(list(sft["seeds"]), cfg.replicate)
+        if cfg.learning_rate is not None and cfg.deviation_note is None:
+            raise ValueError("learning_rate override needs deviation_note (deviation-only)")
         trainer_args = map_trainer_args(
-            hyperparams, seed, cfg.max_rows, cfg.epochs, cfg.batch_size
+            hyperparams, seed, cfg.max_rows, cfg.epochs, cfg.batch_size,
+            cfg.learning_rate,
         )
         gpu = sft["gpu"]  # pinned; the Modal decorator cannot take a runtime override
         timeout = sft["timeout"]
