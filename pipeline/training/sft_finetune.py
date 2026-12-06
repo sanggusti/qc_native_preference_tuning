@@ -187,6 +187,21 @@ def resolve_train_repo(naming_template: str, benchmark: str, language: str) -> s
     return naming_template.format(benchmark=benchmark, language=language)
 
 
+def resolve_solutions_repo(
+    explicit: str | None, train_dataset: str, use_solutions: bool
+) -> str | None:
+    """Sidecar repo for question->solution training (explicit flag wins).
+
+    A series with sft.solutions=true (S01a) defaults to {train_dataset} plus
+    the -solutions suffix; anything else trains question->target.
+    """
+    if explicit:
+        return explicit
+    if use_solutions:
+        return f"{train_dataset}-solutions"
+    return None
+
+
 def run_name_for(benchmark: str, language: str, base: str, replicate: int) -> str:
     """wandb run name from the train identity plus the sft backend marker."""
     return f"finetune-{benchmark}-{language}-{base}-r{replicate}-sft"
@@ -428,16 +443,20 @@ def main() -> None:
 
         rates = load_rates()
         check_budget(rates, estimate_usd(rates, gpu, timeout))
+        solutions_repo = resolve_solutions_repo(
+            cfg.solutions_dataset, job["train_dataset"],
+            bool(series["sft"].get("solutions", False)),
+        )
         print_preflight(
             bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, gpu, timeout, job["tier"],
-            cfg.solutions_dataset,
+            solutions_repo,
         )
         modal_job = {
             "trainer_args": trainer_args,
             "base_model": series["base_models"][base_role],
             "train_repo": job["train_dataset"],
             "train_language": lang_code,
-            "solutions_repo": cfg.solutions_dataset,
+            "solutions_repo": solutions_repo,
             "hub_model_id": cfg.hub_model_id,
             "private": bool(cfg.private),
             "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate),

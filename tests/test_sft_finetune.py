@@ -16,6 +16,7 @@ from pipeline.training.sft_finetune import (
     parse_target_modules,
     require_pinned_hyperparams,
     resolve_sft_hyperparams,
+    resolve_solutions_repo,
     resolve_train_repo,
     run_name_for,
     scheduler_deviations,
@@ -197,6 +198,12 @@ def test_check_solutions_language_refuses_wrong_sidecar():
     check_solutions_language("jv", ["jv", "jv"])
     with pytest.raises(ValueError, match="mixes languages"):
         check_solutions_language("jv", ["jv", "id"])
+
+
+def test_resolve_solutions_repo_explicit_wins_then_series_default():
+    assert resolve_solutions_repo("custom/repo", "sanggusti/gsm8k-jv", True) == "custom/repo"
+    assert resolve_solutions_repo(None, "sanggusti/gsm8k-jv", True) == "sanggusti/gsm8k-jv-solutions"
+    assert resolve_solutions_repo(None, "sanggusti/gsm8k-jv", False) is None
 
 
 def test_warmup_steps_for_scales_ratio_by_total_steps():
