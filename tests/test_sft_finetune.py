@@ -197,9 +197,21 @@ def test_format_sft_solution_renders_full_solution():
 
 
 def test_check_solutions_coverage_refuses_missing_ids():
-    check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"})
+    assert check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"}) == 1.0
     with pytest.raises(ValueError, match="s-9"):
         check_solutions_coverage(["a", "s-9"], {"a": "x"})
+
+
+def test_check_solutions_coverage_returns_partial_above_floor():
+    assert check_solutions_coverage(["a", "b"], {"a": "x"}, 0.5) == 0.5
+    assert check_solutions_coverage(["a", "b"], {"a", "b"}, 1.0) == 1.0
+
+
+def test_check_solutions_coverage_refuses_below_floor():
+    with pytest.raises(ValueError, match="0.500.*below min_coverage 0.9"):
+        check_solutions_coverage(["a", "b"], {"a": "x"}, 0.9)
+    with pytest.raises(ValueError, match="below min_coverage 1.0"):
+        check_solutions_coverage([], {}, 1.0)
 
 
 def test_check_solutions_language_refuses_wrong_sidecar():

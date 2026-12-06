@@ -10,6 +10,7 @@ without them.
 
 import json
 import sys
+from collections.abc import Collection
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -163,13 +164,23 @@ def format_sft_solution(example: dict[str, Any]) -> str:
     )
 
 
-def check_solutions_coverage(train_ids: list[str], solutions: dict[str, str]) -> None:
-    """Refuse unless every train id has a translated solution (never trim)."""
-    missing = [row_id for row_id in train_ids if row_id not in solutions]
-    if missing:
+def check_solutions_coverage(
+    train_ids: list[str], available: Collection[str], min_coverage: float = 1.0
+) -> float:
+    """Refuse a sidecar below the coverage floor; return the coverage.
+
+    Translated sidecars keep the 1.0 default (never trim). RFT sidecars
+    are partial by construction (mined traces only), so RFT pilots pass
+    an explicit floor and train on the covered subset.
+    """
+    missing = [row_id for row_id in train_ids if row_id not in available]
+    coverage = (len(train_ids) - len(missing)) / len(train_ids) if train_ids else 0.0
+    if coverage < min_coverage:
         raise ValueError(
-            f"{len(missing)} train ids lack translated solutions, e.g. {missing[:5]}"
+            f"sidecar covers {coverage:.3f} of train ids ({len(missing)} missing, "
+            f"e.g. {missing[:5]}), below min_coverage {min_coverage}"
         )
+    return coverage
 
 
 def check_solutions_language(train_language: str, solution_languages: list[str]) -> None:
@@ -311,13 +322,24 @@ if modal is not None:
         rows = load_dataset(job["train_repo"], split="train")
         if args["max_rows"] is not None:
             rows = rows.select(range(min(args["max_rows"], len(rows))))
+        solutions_coverage: float | None = None
         if job.get("solutions_repo"):
             sol_rows = load_dataset(job["solutions_repo"], split="train")
             solutions = {str(row["id"]): str(row["answer"]) for row in sol_rows}
-            check_solutions_coverage([str(row["id"]) for row in rows], solutions)
+            solutions_coverage = check_solutions_coverage(
+                [str(row["id"]) for row in rows], solutions,
+                float(job.get("min_coverage", 1.0)),
+            )
             check_solutions_language(
                 job["train_language"], [str(row["language"]) for row in sol_rows]
             )
+            if solutions_coverage < 1.0:
+                n_before = len(rows)
+                rows = rows.filter(lambda row: str(row["id"]) in solutions)
+                print(
+                    f"partial sidecar: training on {len(rows)}/{n_before} "
+                    f"covered rows (coverage {solutions_coverage:.3f})"
+                )
             rows = rows.map(lambda row: {"answer": solutions[str(row["id"])]})
             print(f"training question->solution on {len(rows)} joined rows")
         else:
@@ -388,6 +410,8 @@ if modal is not None:
             "hub_model_url": f"https://huggingface.co/{job['hub_model_id']}",
             "tokens_seen_approx": tokens_seen,
             "train_loss": float(stats.training_loss),
+            "train_rows": len(rows),
+            "solutions_coverage": solutions_coverage,
             "adapter_dir": adapter_dir,
             "deviations": deviations,
         }
@@ -486,14 +510,21 @@ def main() -> None:
                 str(row["id"])
                 for row in _load_hf_dataset(solutions_repo, split="train")
             ]
-            gaps = solutions_coverage_gaps(train_ids, sol_ids)
-            if gaps:
+            floor = float(cfg.min_coverage)
+            if not 0.0 < floor <= 1.0:
+                raise ValueError(f"min_coverage must be in (0, 1], got {floor}")
+            if floor < 1.0 and not deviation:
                 raise ValueError(
-                    f"solutions sidecar {solutions_repo} lacks {len(gaps)} train ids "
-                    f"(e.g. {gaps[:5]}); partial coverage cannot train (equal-rows "
-                    "discipline) — finish the sidecar first"
+                    "min_coverage below 1.0 needs deviation_note "
+                    "(matrix cells train full sidecars)"
                 )
-            print(f"solutions coverage 1.0 ({len(train_ids)} rows joined)")
+            gaps = solutions_coverage_gaps(train_ids, sol_ids)
+            coverage = check_solutions_coverage(train_ids, set(sol_ids), floor)
+            print(
+                f"solutions coverage {coverage:.3f} "
+                f"({len(train_ids) - len(gaps)}/{len(train_ids)} rows joined; "
+                f"floor {floor})"
+            )
         print_preflight(
             bench_name, lang_code, base_role, cfg.replicate, hub_model_id, gpu, timeout, job["tier"],
             solutions_repo,
@@ -504,6 +535,7 @@ def main() -> None:
             "train_repo": job["train_dataset"],
             "train_language": lang_code,
             "solutions_repo": solutions_repo,
+            "min_coverage": float(cfg.min_coverage),
             "hub_model_id": hub_model_id,
             "private": bool(cfg.private),
             "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate) + ("-dev" if deviation else ""),
@@ -537,7 +569,11 @@ def main() -> None:
             result = get_with_spend(
                 call, lambda seconds: record_spend(rates, gpu, seconds, job_label, base_model)
             )
-        print(f"Pushed to {result['hub_model_url']}; loss {result['train_loss']}")
+        print(
+            f"Pushed to {result['hub_model_url']}; loss {result['train_loss']} "
+            f"on {result.get('train_rows', '?')} rows "
+            f"(solutions coverage {result.get('solutions_coverage', '?')})"
+        )
 
     hydra_main_fn()
 
