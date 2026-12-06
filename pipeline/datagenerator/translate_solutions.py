@@ -123,8 +123,10 @@ def annotation_signed_literals(solution: str) -> list[str]:
     """Ordered signed digit literals inside <<lhs=result>> annotations.
 
     Whitespace is stripped first so "10-15" and "10 - 15" parse
-    identically. Used only as the fallback when either side's math does
-    not parse; the primary rule is mathematical validity (issue #203).
+    identically. Used only as the fallback when the SOURCE side's math
+    does not parse (an unparseable translation always fails as
+    annotation_invalid, even when byte-identical); the primary rule is
+    mathematical validity (issue #203).
     """
     literals: list[str] = []
     for lhs, result in parse_annotations(solution):
@@ -134,14 +136,23 @@ def annotation_signed_literals(solution: str) -> list[str]:
     return literals
 
 
+_ARITHMETIC_LHS = re.compile(r"[\d\s+\-*/().,]*\Z")
+
+
 def valid_annotation_results(solution: str) -> list[float] | None:
     """Ordered annotation results if every annotation computes, else None.
 
     Each <<lhs=result>> must evaluate (commas stripped first) to its
-    stated result; one unparseable or wrong annotation voids the list.
+    stated result; one unparseable or wrong annotation voids the list. The
+    lhs charset guard closes Python-literal smuggling (0x10, 1e3, 1_000),
+    and malformed <<...>> spans that parse_annotations skips void it too.
     """
+    if len(re.findall(r"<<.*?>>", solution)) != len(parse_annotations(solution)):
+        return None
     values: list[float] = []
     for lhs, result in parse_annotations(solution):
+        if not _ARITHMETIC_LHS.fullmatch(lhs):
+            return None
         try:
             computed = eval_expression(lhs.replace(",", ""))
         except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
@@ -174,32 +185,34 @@ def normalize_prose_numerals(text: str) -> str:
     English digit ordinals ("6th") and Indonesian-style digit ordinals
     ("ke-6", "ka-6") both read as bare digits; clock times ("2pm") keep
     their digit, which the letter boundary would otherwise eat as a ghost;
-    typo spaces inside numbers ("14, 400") are glued, but only before
-    exactly three digits, so lists ("5.00, 3") and space-separated numbers
-    ("12 5") are never merged; operator-adjacent spaces ("10 - 15") are
-    squashed. Deliberately NOT mapped: ordinal/cardinal WORDS ("sixth",
+    typo commas inside plain numbers ("14, 400") are glued, but never
+    after a decimal ("5.00, 300" stays two quantities), and
+    space-separated numbers ("12 5") are never merged; operator-adjacent
+    spaces ("10 - 15") are squashed. Deliberately NOT mapped:
+    ordinal/cardinal WORDS ("sixth",
     "fifteen") collide with adverbs, discourse markers, and time units
     ("First find", "5 seconds"), so word<->digit conversions stay human
     hand-fix cases.
     """
-    text = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", text)
-    text = re.sub(r"\b(ke|ka)-(\d+)", r"\2", text)
+    text = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(ke|ka)-(\d+)", r"\2", text, flags=re.IGNORECASE)
     text = re.sub(r"(\d+)\s*([ap])\.?m\.?\b", r"\1", text, flags=re.IGNORECASE)
-    text = re.sub(r"(?<=[.,])\s+(?=(\d{3})\b)", "", text)
+    text = re.sub(r"(?<![\d.])(\d+),\s+(\d{3})\b", r"\1,\2", text)
     return re.sub(r"\s*([+\-*/=])\s*", r"\1", text)
 
 
 def prose_numeral_multiset(text: str) -> Counter:
-    """Canonical prose numerals as a multiset (annotations, #### line out).
+    """Canonical prose numerals as a multiset (annotations stripped).
 
     Order is deliberately NOT compared: faithful translation reorders
     sentences (SOV drift: "bottle of vitamin D3" / "botol vitamin D3
     berisi"), and derivation order lives in the annotations, which keep
     their own ordered subsequence rule. Token multiset still catches
     dropped, added, and flipped quantities; the letter boundary still
-    rejects 9for-Marco ghosts. The #### target has its own check.
+    rejects 9for-Marco ghosts. The #### line is included so trailing junk
+    ("#### 2 plus 999") cannot hide behind the target check.
     """
-    prose = strip_annotations(text).split("####", 1)[0]
+    prose = strip_annotations(text)
     return Counter(
         canonical_numeral(m) for m in _PROSE_NUMBER.findall(normalize_prose_numerals(prose))
     )

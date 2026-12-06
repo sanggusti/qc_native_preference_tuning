@@ -85,7 +85,7 @@ def test_prose_numeral_multiset_typo_and_ordinal_tolerant():
     assert prose_numeral_multiset("8th and 12th") == prose_numeral_multiset("ke-8 dan ka-12")
     assert prose_numeral_multiset("lost -5 today") != prose_numeral_multiset("lost 5 today")
     assert prose_numeral_multiset("12 5-minute x") != prose_numeral_multiset("125-minute x")
-    assert prose_numeral_multiset("<<1+1=2>>2 and 3\n#### 3") == {"2": 1, "3": 1}
+    assert prose_numeral_multiset("<<1+1=2>>2 and 3\n#### 3") == {"2": 1, "3": 2}
     assert prose_numeral_multiset("First find 5") == prose_numeral_multiset("Pertama cari 5")
     assert prose_numeral_multiset("bottle of vitamin D3") == prose_numeral_multiset(
         "botol vitamin D3 berisi"
@@ -93,6 +93,9 @@ def test_prose_numeral_multiset_typo_and_ordinal_tolerant():
     assert prose_numeral_multiset("From 2pm to 4pm") == prose_numeral_multiset(
         "Dari jam 2 sampai jam 4"
     )
+    assert prose_numeral_multiset("her Ke-6 one") == prose_numeral_multiset("yang ke-6")
+    assert prose_numeral_multiset("rank 6TH") == prose_numeral_multiset("rank 6")
+    assert prose_numeral_multiset("costs 5.00, 300 left") == {"5.00": 1, "300": 1}
 
 
 def test_verify_solution_structure_passes_good_translation():
@@ -108,9 +111,11 @@ def test_verify_solution_structure_tolerates_comma_regrouping():
 
 def test_verify_solution_structure_target_cases():
     ok, reasons = verify_solution_structure(SOURCE, SOURCE.replace("#### 7", "#### 8"))
-    assert (ok, reasons) == (False, ["target_changed"])
+    assert (ok, reasons) == (False, ["target_changed", "prose_digits_changed"])
     ok, reasons = verify_solution_structure(SOURCE, SOURCE.replace("#### 7", "no delimiter"))
-    assert (ok, reasons) == (False, ["delimiter_missing"])
+    assert (ok, reasons) == (False, ["delimiter_missing", "prose_digits_changed"])
+    ok, reasons = verify_solution_structure(SOURCE, SOURCE.replace("#### 7", "#### 7 plus 999"))
+    assert (ok, reasons) == (False, ["prose_digits_changed"])
     ok, reasons = verify_solution_structure("no target here", "no target here")
     assert reasons == ["source_has_no_target"] and not ok
     punctuated = SOURCE.replace("#### 7", "#### 7.")
@@ -149,6 +154,15 @@ def test_verify_solution_structure_prose_digit_cases():
     assert verify_solution_structure(
         ordinal, ordinal.replace("6th", "ke-6")
     ) == (True, [])
+
+
+def test_verify_solution_structure_rejects_literal_smuggling_and_malformed():
+    smuggled = SOURCE.replace("<<3+4=7>>", "<<0x3+0x4=7>>")
+    ok, reasons = verify_solution_structure(SOURCE, smuggled)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    malformed = SOURCE.replace("<<3+4=7>>", "<<=7>>")
+    ok, reasons = verify_solution_structure(SOURCE, malformed)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
 
 
 def test_verify_solution_structure_falls_back_when_math_unparseable():
