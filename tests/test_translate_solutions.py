@@ -81,6 +81,7 @@ def test_prose_numeral_multiset_typo_and_ordinal_tolerant():
     assert prose_numeral_multiset("holds 1,500 liters") == {"1500": 1}
     assert prose_numeral_multiset("holds 14, 400 units") == {"14400": 1}
     assert prose_numeral_multiset("costs 5.00, 3 left") == {"5.00": 1, "3": 1}
+    assert prose_numeral_multiset("He has 5. 400 came") == {"5": 1, "400": 1}
     assert prose_numeral_multiset("her 6th one") == prose_numeral_multiset("yang ke-6")
     assert prose_numeral_multiset("8th and 12th") == prose_numeral_multiset("ke-8 dan ka-12")
     assert prose_numeral_multiset("lost -5 today") != prose_numeral_multiset("lost 5 today")
@@ -159,6 +160,9 @@ def test_verify_solution_structure_prose_digit_cases():
 def test_verify_solution_structure_rejects_literal_smuggling_and_malformed():
     smuggled = SOURCE.replace("<<3+4=7>>", "<<0x3+0x4=7>>")
     ok, reasons = verify_solution_structure(SOURCE, smuggled)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    smuggled_result = SOURCE.replace("<<3+4=7>>", "<<3+4=7e0>>")
+    ok, reasons = verify_solution_structure(SOURCE, smuggled_result)
     assert (ok, reasons) == (False, ["annotation_invalid"])
     malformed = SOURCE.replace("<<3+4=7>>", "<<=7>>")
     ok, reasons = verify_solution_structure(SOURCE, malformed)

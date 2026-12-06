@@ -137,6 +137,7 @@ def annotation_signed_literals(solution: str) -> list[str]:
 
 
 _ARITHMETIC_LHS = re.compile(r"[\d\s+\-*/().,]*\Z")
+_ARITHMETIC_RESULT = re.compile(r"-?[\d\s.,]*\Z")
 
 
 def valid_annotation_results(solution: str) -> list[float] | None:
@@ -144,14 +145,17 @@ def valid_annotation_results(solution: str) -> list[float] | None:
 
     Each <<lhs=result>> must evaluate (commas stripped first) to its
     stated result; one unparseable or wrong annotation voids the list. The
-    lhs charset guard closes Python-literal smuggling (0x10, 1e3, 1_000),
-    and malformed <<...>> spans that parse_annotations skips void it too.
+    charset guards close Python-literal smuggling on both sides (0x10, 1e3,
+    1_000), and malformed <<...>> spans that parse_annotations skips void
+    it too.
     """
     if len(re.findall(r"<<.*?>>", solution)) != len(parse_annotations(solution)):
         return None
     values: list[float] = []
     for lhs, result in parse_annotations(solution):
         if not _ARITHMETIC_LHS.fullmatch(lhs):
+            return None
+        if not _ARITHMETIC_RESULT.fullmatch(result):
             return None
         try:
             computed = eval_expression(lhs.replace(",", ""))
