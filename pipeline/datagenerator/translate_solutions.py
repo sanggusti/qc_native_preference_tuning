@@ -64,6 +64,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from pipeline.datagenerator.derive_split import (  # noqa: E402
+    eval_expression,
+    literal_value,
     parse_annotations,
     repo_id,
     write_jsonl,
@@ -112,12 +114,17 @@ def canonical_numeral(literal: str) -> str:
     return literal.replace(",", "")
 
 
+def strip_annotations(solution: str) -> str:
+    """Solution prose with every <<lhs=result>> span removed."""
+    return re.sub(r"<<.*?>>", "", solution)
+
+
 def annotation_signed_literals(solution: str) -> list[str]:
     """Ordered signed digit literals inside <<lhs=result>> annotations.
 
-    Signs are load-bearing (<<10-15=-5>> vs <<10-15=5>>); order is too
-    (a reordered derivation is a wrong derivation). Whitespace is stripped
-    first so "10-15" and "10 - 15" parse identically.
+    Whitespace is stripped first so "10-15" and "10 - 15" parse
+    identically. Used only as the fallback when either side's math does
+    not parse; the primary rule is mathematical validity (issue #203).
     """
     literals: list[str] = []
     for lhs, result in parse_annotations(solution):
@@ -127,30 +134,90 @@ def annotation_signed_literals(solution: str) -> list[str]:
     return literals
 
 
-def numeral_multiset(text: str) -> Counter:
-    """Multiset of canonical signed numerals.
+def valid_annotation_results(solution: str) -> list[float] | None:
+    """Ordered annotation results if every annotation computes, else None.
 
-    gate.source_numbers drops signs outside annotations, so a prose sign
-    flip would false-accept; the signed regex keeps them. Spaces around
-    operators are squashed first so "10-15" and "10 - 15" parse
-    identically, while the letter boundary still rejects 9for-Marco ghosts.
+    Each <<lhs=result>> must evaluate (commas stripped first) to its
+    stated result; one unparseable or wrong annotation voids the list.
     """
-    squashed = re.sub(r"\s*([+\-*/=])\s*", r"\1", text)
+    values: list[float] = []
+    for lhs, result in parse_annotations(solution):
+        try:
+            computed = eval_expression(lhs.replace(",", ""))
+        except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
+            return None
+        stated = literal_value(result)
+        if stated is None or abs(computed - stated) > 1e-9 * max(1.0, abs(stated)):
+            return None
+        values.append(stated)
+    return values
+
+
+def is_subsequence(needles: list[float], haystack: list[float]) -> bool:
+    """Ordered containment with tolerance (valid added steps are harmless)."""
+    cursor = 0
+    for needle in needles:
+        found = False
+        while cursor < len(haystack):
+            if abs(haystack[cursor] - needle) <= 1e-9 * max(1.0, abs(needle)):
+                found, cursor = True, cursor + 1
+                break
+            cursor += 1
+        if not found:
+            return False
+    return True
+
+
+def normalize_prose_numerals(text: str) -> str:
+    """Normalize digit spellings so faithful rewordings compare equal.
+
+    English digit ordinals ("6th") and Indonesian-style digit ordinals
+    ("ke-6", "ka-6") both read as bare digits; clock times ("2pm") keep
+    their digit, which the letter boundary would otherwise eat as a ghost;
+    typo spaces inside numbers ("14, 400") are glued, but only before
+    exactly three digits, so lists ("5.00, 3") and space-separated numbers
+    ("12 5") are never merged; operator-adjacent spaces ("10 - 15") are
+    squashed. Deliberately NOT mapped: ordinal/cardinal WORDS ("sixth",
+    "fifteen") collide with adverbs, discourse markers, and time units
+    ("First find", "5 seconds"), so word<->digit conversions stay human
+    hand-fix cases.
+    """
+    text = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", text)
+    text = re.sub(r"\b(ke|ka)-(\d+)", r"\2", text)
+    text = re.sub(r"(\d+)\s*([ap])\.?m\.?\b", r"\1", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=[.,])\s+(?=(\d{3})\b)", "", text)
+    return re.sub(r"\s*([+\-*/=])\s*", r"\1", text)
+
+
+def prose_numeral_multiset(text: str) -> Counter:
+    """Canonical prose numerals as a multiset (annotations, #### line out).
+
+    Order is deliberately NOT compared: faithful translation reorders
+    sentences (SOV drift: "bottle of vitamin D3" / "botol vitamin D3
+    berisi"), and derivation order lives in the annotations, which keep
+    their own ordered subsequence rule. Token multiset still catches
+    dropped, added, and flipped quantities; the letter boundary still
+    rejects 9for-Marco ghosts. The #### target has its own check.
+    """
+    prose = strip_annotations(text).split("####", 1)[0]
     return Counter(
-        canonical_numeral(m) for m in _PROSE_NUMBER.findall(squashed)
+        canonical_numeral(m) for m in _PROSE_NUMBER.findall(normalize_prose_numerals(prose))
     )
 
 
 def verify_solution_structure(
     source_answer: str, translated_answer: str
 ) -> tuple[bool, list[str]]:
-    """Mechanical preservation check: target, annotations, numerals.
+    """Mechanical preservation check: target, annotation math, prose digits.
 
-    The #### target must match numerically (gate.extract_final_number:
-    commas, signs, trailing punctuation tolerated); every <<lhs=result>>
-    annotation must keep identical signed digit literals in order; and the
-    translation must carry the same multiset of numerals (substring checks
-    admit dropped digits hiding inside longer numbers).
+    The #### target must match numerically; every translation annotation
+    must compute to its stated result while covering the source results in
+    order (valid added steps pass; reordered or dropped derivations fail);
+    and the prose must carry the same multiset of canonical numerals
+    (catches dropped, added, and flipped quantities; order intentionally
+    ignored since faithful translation reorders sentences). Byte-exactness
+    is required nowhere except the #### delimiter: the math must be right,
+    not identically spelled.
     """
     failures: list[str] = []
     src_target = extract_final_number(source_answer)
@@ -161,10 +228,19 @@ def verify_solution_structure(
         failures.append("delimiter_missing")
     elif tgt_target is None or tgt_target != src_target:
         failures.append("target_changed")
-    if annotation_signed_literals(translated_answer) != annotation_signed_literals(source_answer):
-        failures.append("annotation_changed")
-    if numeral_multiset(translated_answer) != numeral_multiset(source_answer):
-        failures.append("numerals_changed")
+    src_values = valid_annotation_results(source_answer)
+    tgt_values = valid_annotation_results(translated_answer)
+    if tgt_values is None:
+        failures.append("annotation_invalid")
+    elif src_values is None:
+        if annotation_signed_literals(translated_answer) != annotation_signed_literals(
+            source_answer
+        ):
+            failures.append("annotation_changed")
+    elif not is_subsequence(src_values, tgt_values):
+        failures.append("annotation_missing")
+    if prose_numeral_multiset(translated_answer) != prose_numeral_multiset(source_answer):
+        failures.append("prose_digits_changed")
     return (not failures, failures)
 
 
