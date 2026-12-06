@@ -23,6 +23,7 @@ from pipeline.training.sft_finetune import (
     scheduler_deviations,
     select_seed,
     solutions_coverage_gaps,
+    validate_coverage_floor,
     warmup_steps_for,
     write_call_handle,
 )
@@ -197,9 +198,32 @@ def test_format_sft_solution_renders_full_solution():
 
 
 def test_check_solutions_coverage_refuses_missing_ids():
-    check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"})
+    assert check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"}) == 1.0
     with pytest.raises(ValueError, match="s-9"):
         check_solutions_coverage(["a", "s-9"], {"a": "x"})
+
+
+def test_validate_coverage_floor():
+    assert validate_coverage_floor(1.0, False) == 1.0
+    assert validate_coverage_floor(0.35, True) == 0.35
+    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
+        validate_coverage_floor(0.0, True)
+    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
+        validate_coverage_floor(1.5, True)
+    with pytest.raises(ValueError, match="deviation_note"):
+        validate_coverage_floor(0.9, False)
+
+
+def test_check_solutions_coverage_returns_partial_above_floor():
+    assert check_solutions_coverage(["a", "b"], {"a": "x"}, 0.5) == 0.5
+    assert check_solutions_coverage(["a", "b"], {"a", "b"}, 1.0) == 1.0
+
+
+def test_check_solutions_coverage_refuses_below_floor():
+    with pytest.raises(ValueError, match="0.500.*below min_coverage 0.9"):
+        check_solutions_coverage(["a", "b"], {"a": "x"}, 0.9)
+    with pytest.raises(ValueError, match="below min_coverage 1.0"):
+        check_solutions_coverage([], {}, 1.0)
 
 
 def test_check_solutions_language_refuses_wrong_sidecar():
