@@ -22,6 +22,7 @@ from pipeline.training.sft_finetune import (
     run_name_for,
     scheduler_deviations,
     select_seed,
+    solutions_coverage_gaps,
     warmup_steps_for,
     write_call_handle,
 )
@@ -205,6 +206,11 @@ def test_check_solutions_language_refuses_wrong_sidecar():
     check_solutions_language("jv", ["jv", "jv"])
     with pytest.raises(ValueError, match="mixes languages"):
         check_solutions_language("jv", ["jv", "id"])
+
+
+def test_solutions_coverage_gaps_lists_missing_ids():
+    assert solutions_coverage_gaps(["a", "b"], ["a", "b"]) == []
+    assert solutions_coverage_gaps(["a", "b"], ["a"]) == ["b"]
 
 
 def test_require_deviation_hub_id_enforces_dev_prefix():

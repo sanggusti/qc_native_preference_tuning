@@ -557,16 +557,22 @@ def resolve_translator(
     retries: int,
     gpu: str,
     timeout: float,
+    skip_budget_check: bool = False,
 ) -> tuple[Callable[[list[str]], list[str]], str]:
-    """Resolve the translator seam plus its version stamp (budget-checked)."""
+    """Resolve the translator seam plus its version stamp (budget-checked).
+
+    Callers resolving several functions for one job (RFT temperatures)
+    check once themselves and pass skip_budget_check for the rest.
+    """
     if translator == "fake":
         return echo_translate_fn(), "fake/echo"
     if translator == "openai_compatible":
-        from pipeline.modal_runner.budget import check_budget, estimate_usd, load_rates
+        if not skip_budget_check:
+            from pipeline.modal_runner.budget import check_budget, estimate_usd, load_rates
 
-        rates = load_rates()
-        status = check_budget(rates, estimate_usd(rates, gpu, timeout))
-        print(f"budget ok: ${status['remaining_usd']:.2f} remaining after the planned job")
+            rates = load_rates()
+            status = check_budget(rates, estimate_usd(rates, gpu, timeout))
+            print(f"budget ok: ${status['remaining_usd']:.2f} remaining after the planned job")
         return (
             openai_translate_fn(
                 model, base_url, max_tokens, temperature, api_key,
