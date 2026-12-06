@@ -55,6 +55,37 @@ def test_orchestrate_reports_uncovered_never_fills(tmp_path):
     assert sidecar[0]["id"] == "s-1" and sidecar[0]["answer"] == "ends 7"
 
 
+def test_orchestrate_counts_empty_traces():
+    rows = [{"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}]
+    fns = {0.0: lambda prompts: [""], 0.7: lambda prompts: ["ends 7"]}
+    sidecar, report = orchestrate(rows, fns, 1, "v", "en", "s", "rft")
+    assert report["n_empty"] == 1 and report["n_sampled"] == 2
+    assert report["coverage"] == 1.0 and len(sidecar) == 1
+
+
+def test_orchestrate_aborts_on_all_empty_chunk():
+    rows = [{"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}]
+    fns = {0.0: lambda prompts: [""], 0.7: lambda prompts: [""]}
+    with pytest.raises(RuntimeError, match="systemic"):
+        orchestrate(rows, fns, 1, "v", "en", "s", "rft")
+
+
+def test_orchestrate_never_keeps_empty_traces():
+    rows = [{"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}]
+    fns = {0.0: lambda prompts: [""], 0.7: lambda prompts: ["nah"]}
+    sidecar, report = orchestrate(rows, fns, 1, "v", "en", "s", "rft")
+    assert sidecar == [] and report["uncovered"] == ["s-1"]
+    assert report["n_empty"] == 1
+
+
+def test_orchestrate_n_empty_excludes_seeded_rows():
+    rows = [{"source_id": "s-2", "instruction": "I", "question": "Q", "target": "7"}]
+    seed = ({"id": "s-1", "answer": "ends 8"},)
+    fns = {0.0: lambda prompts: ["ends 7"]}
+    _, report = orchestrate(rows, fns, 1, "v", "en", "s", "rft", seed=seed)
+    assert report["n_empty"] == 0 and report["n_sampled"] == 1
+
+
 def test_orchestrate_refuses_empty_rows_and_fns():
     with pytest.raises(ValueError, match="zero rows"):
         orchestrate([], {0.0: lambda prompts: prompts}, 1, "v", "en", "s", "rft")
