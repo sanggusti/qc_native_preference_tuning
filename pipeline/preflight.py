@@ -55,6 +55,7 @@ def check_finetune_cell(
     hub_model_id: str | None,
     max_tier: int,
     smoke: bool = False,
+    allow_name_mismatch: bool = False,
 ) -> dict[str, Any]:
     """Validate one finetune run against the planner matrix; return the job.
 
@@ -63,7 +64,9 @@ def check_finetune_cell(
     `max_tier`, and the train language must be listed in
     `analysis.floor_cleared` (recorded by the Phase 2 floor rule). Smoke runs
     bypass the tier and floor gates but still require a known cell, and a
-    provided Hub id must still match.
+    provided Hub id must still match. Labeled deviation runs
+    (allow_name_mismatch) skip only the name checks, for off-matrix
+    diagnostic probes that must never be mistaken for matrix cells.
     """
     validate_series(series)
     job = find_finetune(series, benchmark, base, language, backend, replicate)
@@ -72,13 +75,16 @@ def check_finetune_cell(
             f"no {backend} finetune cell for benchmark={benchmark} base={base} "
             f"language={language} replicate={replicate}; see pipeline.plan output"
         )
-    if hub_model_id is not None and hub_model_id != job["model"]:
-        raise ValueError(
-            f"hub_model_id {hub_model_id!r} does not match the planner-derived "
-            f"name {job['model']!r}; take hub_model_id from pipeline.plan"
-        )
-    if hub_model_id is None and not smoke:
-        raise ValueError("hub_model_id is required for a real finetune run")
+    if not allow_name_mismatch:
+        if hub_model_id is not None and hub_model_id != job["model"]:
+            raise ValueError(
+                f"hub_model_id {hub_model_id!r} does not match the planner-derived "
+                f"name {job['model']!r}; take hub_model_id from pipeline.plan"
+            )
+        if hub_model_id is None and not smoke:
+            raise ValueError("hub_model_id is required for a real finetune run")
+    elif hub_model_id is None:
+        raise ValueError("deviation runs still need an explicit hub_model_id")
     if smoke:
         return job
     if job["tier"] > max_tier:

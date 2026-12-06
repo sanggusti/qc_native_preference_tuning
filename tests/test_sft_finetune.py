@@ -14,6 +14,7 @@ from pipeline.training.sft_finetune import (
     get_with_spend,
     map_trainer_args,
     parse_target_modules,
+    require_deviation_hub_id,
     require_pinned_hyperparams,
     resolve_sft_hyperparams,
     resolve_solutions_repo,
@@ -198,6 +199,14 @@ def test_check_solutions_language_refuses_wrong_sidecar():
     check_solutions_language("jv", ["jv", "jv"])
     with pytest.raises(ValueError, match="mixes languages"):
         check_solutions_language("jv", ["jv", "id"])
+
+
+def test_require_deviation_hub_id_enforces_dev_prefix():
+    assert require_deviation_hub_id("sanggusti/dev-x") == "sanggusti/dev-x"
+    with pytest.raises(ValueError, match="sanggusti/dev-"):
+        require_deviation_hub_id("sanggusti/gsm8k-en-s01a_language_medium-qwen35-2b-sft-r1")
+    with pytest.raises(ValueError, match="sanggusti/dev-"):
+        require_deviation_hub_id(None)
 
 
 def test_resolve_solutions_repo_explicit_wins_then_series_default():

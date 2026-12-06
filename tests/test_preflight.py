@@ -128,6 +128,45 @@ def test_real_run_requires_hub_id():
         )
 
 
+def test_allow_name_mismatch_skips_only_name_checks():
+    job = check_finetune_cell(
+        cleared("jv"),
+        benchmark="gsm8k",
+        base="primary",
+        language="jv",
+        replicate=1,
+        backend="autoscientist",
+        hub_model_id="sanggusti/dev-anything",
+        max_tier=0,
+        allow_name_mismatch=True,
+    )
+    assert job["tier"] == 0
+    with pytest.raises(ValueError, match="explicit hub_model_id"):
+        check_finetune_cell(
+            cleared("jv"),
+            benchmark="gsm8k",
+            base="primary",
+            language="jv",
+            replicate=1,
+            backend="autoscientist",
+            hub_model_id=None,
+            max_tier=0,
+            allow_name_mismatch=True,
+        )
+    with pytest.raises(ValueError, match="above the bought tier"):
+        check_finetune_cell(
+            cleared("jv"),
+            benchmark="gsm8k",
+            base="primary",
+            language="jv",
+            replicate=1,
+            backend="autoscientist",
+            hub_model_id="sanggusti/dev-anything",
+            max_tier=-1,
+            allow_name_mismatch=True,
+        )
+
+
 def test_find_finetune_returns_none_for_unknown_tuple():
     series = load_series("s01_language_medium")
     assert (

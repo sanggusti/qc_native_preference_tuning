@@ -213,6 +213,15 @@ def check_backend_slug(hub_model_id: str, slug: str) -> None:
         print(f"warning: hub_model_id {hub_model_id} lacks the backend slug {slug!r}")
 
 
+def require_deviation_hub_id(hub_model_id: str | None) -> str:
+    """Deviation Hub id, prefix-enforced so probes never pollute matrix names."""
+    if not hub_model_id or not hub_model_id.startswith("sanggusti/dev-"):
+        raise ValueError(
+            f"deviation runs must push to sanggusti/dev-*, got {hub_model_id!r}"
+        )
+    return hub_model_id
+
+
 def write_call_handle(output_dir: str | Path, key: str, payload: dict[str, Any]) -> Path:
     """Persist the spawned Modal call id so a crash cannot orphan the job.
 
@@ -416,6 +425,12 @@ def main() -> None:
         from pipeline.preflight import check_finetune_cell
 
         # No smoke bypass here: even a capped sft run submits a paid Modal job.
+        deviation = cfg.deviation_note is not None
+        hub_model_id = (
+            require_deviation_hub_id(cfg.hub_model_id) if deviation else cfg.hub_model_id
+        )
+        if deviation:
+            print(f"DEVIATION (off-matrix diagnostic): {cfg.deviation_note}")
         job = check_finetune_cell(
             series,
             benchmark=bench_name,
@@ -423,8 +438,9 @@ def main() -> None:
             language=lang_code,
             replicate=int(cfg.replicate),
             backend="sft",
-            hub_model_id=cfg.hub_model_id,
+            hub_model_id=hub_model_id,
             max_tier=int(cfg.max_tier),
+            allow_name_mismatch=deviation,
         )
         sft = series["sft"]
         hyperparams = resolve_sft_hyperparams(series)
@@ -448,7 +464,7 @@ def main() -> None:
             bool(series["sft"].get("solutions", False)),
         )
         print_preflight(
-            bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, gpu, timeout, job["tier"],
+            bench_name, lang_code, base_role, cfg.replicate, hub_model_id, gpu, timeout, job["tier"],
             solutions_repo,
         )
         modal_job = {
@@ -457,9 +473,9 @@ def main() -> None:
             "train_repo": job["train_dataset"],
             "train_language": lang_code,
             "solutions_repo": solutions_repo,
-            "hub_model_id": cfg.hub_model_id,
+            "hub_model_id": hub_model_id,
             "private": bool(cfg.private),
-            "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate),
+            "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate) + ("-dev" if deviation else ""),
             "resolved_config": OmegaConf.to_container(cfg, resolve=True),
         }
         job_label = f"sft-{bench_name}-{lang_code}-{base_role}-r{cfg.replicate}"
@@ -481,7 +497,7 @@ def main() -> None:
                         "call_id": call_id,
                         "gpu": gpu,
                         "timeout": timeout,
-                        "hub_model_id": cfg.hub_model_id,
+                        "hub_model_id": hub_model_id,
                         "train_repo": job["train_dataset"],
                     },
                 )
