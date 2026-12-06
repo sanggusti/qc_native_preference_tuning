@@ -70,21 +70,31 @@ def select_traces(
     return kept
 
 
-def select_pair(traces: list[str], target: str) -> tuple[str, str] | None:
-    """First correct trace plus first non-empty incorrect one (temp order).
+def select_pair(
+    traces: list[tuple[float, str]], target: str
+) -> tuple[tuple[float, str], tuple[float, str]] | None:
+    """First correct trace plus first non-blank incorrect one (temp order).
 
-    The rejected candidate must be a genuine wrong answer: empty traces
-    (looped past the cap) are degenerate negatives, never pairs. Rows
-    without both sides have no pair (uncovered, never filled).
+    Traces are (temperature, text) in sampling order. The rejected
+    candidate must be a genuine wrong answer: blank traces (looped past
+    the cap, or whitespace-only) are degenerate negatives, never pairs.
+    Rows without both sides have no pair (uncovered, never filled).
+
+    Temp-order selection confounds temperature with correctness (chosen
+    skews to low temps, rejected to higher ones), so both temps are
+    returned for the row: the (C) analysis stratifies by them instead
+    of pretending the pair is temp-matched.
     """
+    nonblank = [(temp, trace) for temp, trace in traces if trace.strip()]
     chosen = next(
-        (trace for trace in traces if trace and trace_correct(trace, target)),
+        (item for item in nonblank if trace_correct(item[1], target)),
         None,
     )
     rejected = next(
         (
-            trace for trace in traces
-            if trace and trace != chosen and not trace_correct(trace, target)
+            item for item in nonblank
+            if item[1] != (chosen[1] if chosen else None)
+            and not trace_correct(item[1], target)
         ),
         None,
     )
@@ -100,17 +110,20 @@ def build_pair_row(
     target: str,
     chosen: str,
     rejected: str,
+    temp_chosen: float,
+    temp_rejected: float,
     blueprint_hash_value: str,
     translator_version_value: str,
 ) -> dict[str, Any]:
     """One preference-pair row (chosen = target-matching trace).
 
     Carries the target so GRPO-style verifiers can reward online samples
-    without rejoining the train split; the prompt re-renders from the
-    train join like the SFT path.
+    without rejoining the train split, and both sampling temps so the
+    temp-order selection confound stays measurable; the prompt
+    re-renders from the train join like the SFT path.
     """
-    if not rejected or trace_correct(rejected, target):
-        raise ValueError(f"rejected trace for {source_id} is empty or target-matching")
+    if not rejected.strip() or trace_correct(rejected, target):
+        raise ValueError(f"rejected trace for {source_id} is blank or target-matching")
     if not trace_correct(chosen, target):
         raise ValueError(f"chosen trace for {source_id} misses the target")
     return {
@@ -120,6 +133,8 @@ def build_pair_row(
         "target": target,
         "chosen": chosen,
         "rejected": rejected,
+        "temp_chosen": temp_chosen,
+        "temp_rejected": temp_rejected,
         "blueprint_hash": blueprint_hash_value,
         "translator_version": translator_version_value,
     }
@@ -145,8 +160,10 @@ def orchestrate(
     keeps the first correct distinct traces, and persists seed + verified
     rows so a crash loses at most one chunk. Rows with zero correct
     traces are reported, never filled: coverage shortfall is a finding,
-    not a gap to trim. With pairs, each row keeps one (chosen, rejected)
-    preference pair instead, and rows missing either side are uncovered.
+    not a gap to trim. With pairs, each row keeps exactly one
+    (chosen, rejected) preference pair instead (keep_per_row still
+    validates to 1 but does not multiply pairs), and rows missing
+    either side are uncovered.
     """
     if not rows:
         raise ValueError("refusing to sample zero rows (nothing would verify)")
@@ -184,15 +201,19 @@ def orchestrate(
             strict=True,
         ):
             if pairs:
-                pair = select_pair(traces, row["target"])
+                temps = sorted(per_temp)
+                pair = select_pair(
+                    [(temp, text) for temp, text in zip(temps, traces, strict=True)],
+                    row["target"],
+                )
                 if pair is None:
                     uncovered.append(row["source_id"])
                     continue
-                chosen, rejected = pair
+                (temp_chosen, chosen), (temp_rejected, rejected) = pair
                 sidecar.append(
                     build_pair_row(
                         row["source_id"], language, register, row["target"],
-                        chosen, rejected,
+                        chosen, rejected, temp_chosen, temp_rejected,
                         blueprint_hash_value, translator_version_value,
                     )
                 )
@@ -246,12 +267,17 @@ def default_rft_repo(
     return repo_id(naming_template, benchmark, language) + suffix
 
 
-def rft_version(model: str, temperatures: list[float]) -> str:
-    """Version stamp hashing the temperature set (resumes must match it)."""
+def rft_version(model: str, temperatures: list[float], pairs: bool = False) -> str:
+    """Version stamp hashing the temperature set (resumes must match it).
+
+    Pairs runs stamp a distinct prefix so a traces partial can never
+    resume a pairs run (or vice versa), even if files are mixed by hand.
+    """
     import hashlib
 
     digest = hashlib.sha256(",".join(str(t) for t in sorted(temperatures)).encode()).hexdigest()
-    return f"rft/{model}-k{len(temperatures)}-{digest[:8]}"
+    kind = "rft-pairs" if pairs else "rft"
+    return f"{kind}/{model}-k{len(temperatures)}-{digest[:8]}"
 
 
 def main() -> None:
@@ -327,7 +353,9 @@ def _run(cfg: Any) -> None:
         )[0]
         for temp in list(cfg.temperatures)
     }
-    version = rft_version(cfg.sample_model, [float(temp) for temp in list(cfg.temperatures)])
+    version = rft_version(
+        cfg.sample_model, [float(temp) for temp in list(cfg.temperatures)], pairs_mode
+    )
     if done:
         check_partial_freshness(done, version, "rft")
         print(f"resuming: {len(done)} rows already sampled")
