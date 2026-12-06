@@ -164,6 +164,24 @@ def format_sft_solution(example: dict[str, Any]) -> str:
     )
 
 
+def validate_coverage_floor(min_coverage: float, deviation: bool) -> float:
+    """Coverage floor both gates enforce (CLI pre-submit and remote).
+
+    Below-1.0 floors train on covered subsets only, so they need a
+    deviation note; matrix cells keep 1.0. A non-positive floor would
+    admit an empty train set, so (0, 1] is enforced, never assumed.
+    """
+    floor = float(min_coverage)
+    if not 0.0 < floor <= 1.0:
+        raise ValueError(f"min_coverage must be in (0, 1], got {floor}")
+    if floor < 1.0 and not deviation:
+        raise ValueError(
+            "min_coverage below 1.0 needs deviation_note "
+            "(matrix cells train full sidecars)"
+        )
+    return floor
+
+
 def check_solutions_coverage(
     train_ids: list[str], available: Collection[str], min_coverage: float = 1.0
 ) -> float:
@@ -328,7 +346,10 @@ if modal is not None:
             solutions = {str(row["id"]): str(row["answer"]) for row in sol_rows}
             solutions_coverage = check_solutions_coverage(
                 [str(row["id"]) for row in rows], solutions,
-                float(job.get("min_coverage", 1.0)),
+                validate_coverage_floor(
+                    float(job.get("min_coverage", 1.0)),
+                    bool(job.get("deviation", False)),
+                ),
             )
             check_solutions_language(
                 job["train_language"], [str(row["language"]) for row in sol_rows]
@@ -510,14 +531,7 @@ def main() -> None:
                 str(row["id"])
                 for row in _load_hf_dataset(solutions_repo, split="train")
             ]
-            floor = float(cfg.min_coverage)
-            if not 0.0 < floor <= 1.0:
-                raise ValueError(f"min_coverage must be in (0, 1], got {floor}")
-            if floor < 1.0 and not deviation:
-                raise ValueError(
-                    "min_coverage below 1.0 needs deviation_note "
-                    "(matrix cells train full sidecars)"
-                )
+            floor = validate_coverage_floor(float(cfg.min_coverage), deviation)
             gaps = solutions_coverage_gaps(train_ids, sol_ids)
             coverage = check_solutions_coverage(train_ids, set(sol_ids), floor)
             print(
@@ -536,6 +550,7 @@ def main() -> None:
             "train_language": lang_code,
             "solutions_repo": solutions_repo,
             "min_coverage": float(cfg.min_coverage),
+            "deviation": deviation,
             "hub_model_id": hub_model_id,
             "private": bool(cfg.private),
             "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate) + ("-dev" if deviation else ""),

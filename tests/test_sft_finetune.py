@@ -18,6 +18,7 @@ from pipeline.training.sft_finetune import (
     require_pinned_hyperparams,
     resolve_sft_hyperparams,
     resolve_solutions_repo,
+    validate_coverage_floor,
     resolve_train_repo,
     run_name_for,
     scheduler_deviations,
@@ -200,6 +201,17 @@ def test_check_solutions_coverage_refuses_missing_ids():
     assert check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"}) == 1.0
     with pytest.raises(ValueError, match="s-9"):
         check_solutions_coverage(["a", "s-9"], {"a": "x"})
+
+
+def test_validate_coverage_floor():
+    assert validate_coverage_floor(1.0, False) == 1.0
+    assert validate_coverage_floor(0.35, True) == 0.35
+    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
+        validate_coverage_floor(0.0, True)
+    with pytest.raises(ValueError, match=r"in \(0, 1\]"):
+        validate_coverage_floor(1.5, True)
+    with pytest.raises(ValueError, match="deviation_note"):
+        validate_coverage_floor(0.9, False)
 
 
 def test_check_solutions_coverage_returns_partial_above_floor():
