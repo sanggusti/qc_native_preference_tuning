@@ -492,6 +492,7 @@ def openai_translate_fn(
     timeout: float = 300.0,
     workers: int = 8,
     retries: int = 2,
+    truncation_as_empty: bool = False,
 ) -> Callable[[list[str]], list[str]]:
     """Build a translate_fn over an OpenAI-compatible API (lazy import).
 
@@ -500,7 +501,10 @@ def openai_translate_fn(
     without a base_url fails fast instead of querying OpenAI for a model it
     does not serve. Independent prompts run over a thread pool with per-call
     retries; truncation gets exactly one retry (length flakes exist under
-    load; real truncation fails deterministically twice).
+    load; real truncation fails deterministically twice). With
+    truncation_as_empty, a persistently truncated prompt yields "" (a
+    mining miss) instead of raising; transport errors always raise so an
+    outage can never masquerade as zero coverage.
     """
     if base_url is None and "/" in model:
         raise ValueError(f"translate model {model!r} needs translate_base_url (deploy it on Modal first)")
@@ -533,6 +537,8 @@ def openai_translate_fn(
                 except TruncationError:
                     truncations += 1
                     if truncations > 1 or retries < 1:
+                        if truncation_as_empty:
+                            return ""
                         raise
                     last = TruncationError("retrying one length finish")
                 except Exception as exc:  # noqa: BLE001 - transient endpoint errors
@@ -558,6 +564,7 @@ def resolve_translator(
     gpu: str,
     timeout: float,
     skip_budget_check: bool = False,
+    truncation_as_empty: bool = False,
 ) -> tuple[Callable[[list[str]], list[str]], str]:
     """Resolve the translator seam plus its version stamp (budget-checked).
 
@@ -577,6 +584,7 @@ def resolve_translator(
             openai_translate_fn(
                 model, base_url, max_tokens, temperature, api_key,
                 call_timeout, workers, retries,
+                truncation_as_empty=truncation_as_empty,
             ),
             f"modal-vllm/{model}",
         )

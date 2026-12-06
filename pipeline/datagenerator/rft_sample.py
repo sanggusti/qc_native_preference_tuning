@@ -104,6 +104,7 @@ def orchestrate(
     sidecar: list[dict[str, Any]] = []
     uncovered: list[str] = []
     sampled = 0
+    empty = 0
     for start in range(0, len(rows), chunk_size):
         chunk = rows[start : start + chunk_size]
         prompts = [render_rft_prompt(row["instruction"], row["question"]) for row in chunk]
@@ -113,6 +114,7 @@ def orchestrate(
             verify_row_survival(len(texts), len(prompts))
             per_temp[temp] = texts
             sampled += len(texts)
+            empty += sum(1 for text in texts if not text)
         for row, traces in zip(
             chunk,
             ([per_temp[temp][i] for temp in sorted(per_temp)] for i in range(len(chunk))),
@@ -136,6 +138,7 @@ def orchestrate(
         "n_rows": len(rows),
         "n_ok": len(sidecar),
         "n_sampled": sampled,
+        "n_empty": empty,
         "uncovered": uncovered,
         "coverage": (len(rows) - len(uncovered)) / len(rows) if rows else 0.0,
         "translator_version": translator_version_value,
@@ -231,6 +234,9 @@ def _run(cfg: Any) -> None:
             cfg.sample_max_tokens, float(temp), cfg.sample_api_key,
             cfg.sample_call_timeout, cfg.sample_workers, cfg.sample_retries,
             cfg.gpu, cfg.timeout, skip_budget_check=True,
+            # A looped trace is a mining miss, not a fatal error: the 2B
+            # base deterministically rambles past the cap on some rows.
+            truncation_as_empty=True,
         )[0]
         for temp in list(cfg.temperatures)
     }
@@ -255,7 +261,8 @@ def _run(cfg: Any) -> None:
         if not rows and done:
             print("all rows already sampled; assembling from the partial file")
             sidecar, report = [], {
-                "n_rows": 0, "n_ok": 0, "n_sampled": 0, "uncovered": [],
+                "n_rows": 0, "n_ok": 0, "n_sampled": 0, "n_empty": 0,
+                "uncovered": [],
                 "coverage": 1.0, "translator_version": version, "blueprint_hash": "rft",
             }
         else:
@@ -277,7 +284,8 @@ def _run(cfg: Any) -> None:
     final_uncovered = sorted(all_ids - merged_ids)
     final_coverage = len(merged_ids) / total_rows if total_rows else 0.0
     path = write_jsonl(merged, out_path)
-    print(f"Wrote {len(merged)} rows to {path} (coverage {final_coverage:.3f})")
+    print(f"Wrote {len(merged)} rows to {path} (coverage {final_coverage:.3f}, "
+          f"{report['n_empty']} empty traces this session)")
     if final_uncovered:
         print(f"uncovered ({len(final_uncovered)}): {final_uncovered[:10]}")
     if push_target:
@@ -288,6 +296,7 @@ def _run(cfg: Any) -> None:
         [bench_name, lang_code, series["series"]],
         OmegaConf.to_container(cfg, resolve=True),
         {"n_rows": len(merged), "coverage": final_coverage,
+         "n_empty": report["n_empty"],
          "push_to_hub": push_target, "translator_version": version},
     )
 
