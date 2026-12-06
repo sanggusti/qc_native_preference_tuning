@@ -34,6 +34,9 @@ sample_workers: 8
 sample_retries: 2
 temperatures: [0.0, 0.7, 1.0]
 keep_per_row: 1         # distinct correct traces kept per question (equal-rows discipline)
+pairs: false            # preference-pair mode: keep one (chosen, rejected) pair
+                        # per row instead of traces; writes -rft-pairs outputs
+                        # for DPO/KTO-style training (approach C)
 sample_chunk_size: 50
 gpu: A10G
 timeout: 7200

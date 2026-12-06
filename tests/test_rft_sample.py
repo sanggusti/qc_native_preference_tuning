@@ -3,11 +3,14 @@
 import pytest
 
 from pipeline.datagenerator.rft_sample import (
+    build_pair_row,
     default_rft_repo,
     load_input_rows,
     orchestrate,
     render_rft_prompt,
     rft_output_path,
+    rft_version,
+    select_pair,
     select_traces,
     trace_correct,
     validate_rows,
@@ -30,6 +33,76 @@ def test_select_traces_keeps_first_correct_distinct():
     assert select_traces(traces, "7", keep_per_row=2) == ["ok 7", "als 7"]
     assert select_traces(traces, "7", keep_per_row=1) == ["ok 7"]
     assert select_traces(["no", "nah"], "7") == []
+
+
+def test_select_pair_needs_both_sides():
+    both = [(0.0, "ends 7"), (0.7, "nah")]
+    assert select_pair(both, "7") == ((0.0, "ends 7"), (0.7, "nah"))
+    assert select_pair([(0.0, "ends 7"), (0.7, "also 7")], "7") is None
+    assert select_pair([(0.0, "nah"), (0.7, "nope")], "7") is None
+    assert select_pair([(0.0, ""), (0.7, "ends 7")], "7") is None
+    assert select_pair([(0.0, "   "), (0.7, "ends 7")], "7") is None
+    assert select_pair([(0.0, ""), (0.7, "ends 7"), (1.0, "nah")], "7") == (
+        (0.7, "ends 7"), (1.0, "nah"),
+    )
+
+
+def test_build_pair_row_validates_sides():
+    row = build_pair_row("s-1", "min", "source", "7", "ends 7", "nah", 0.0, 0.7, "rft", "v")
+    assert row["id"] == "s-1" and row["chosen"] == "ends 7"
+    assert row["rejected"] == "nah" and row["target"] == "7"
+    assert row["temp_chosen"] == 0.0 and row["temp_rejected"] == 0.7
+    assert sorted(row) == [
+        "blueprint_hash", "chosen", "id", "language", "register",
+        "rejected", "target", "temp_chosen", "temp_rejected",
+        "translator_version",
+    ]
+    with pytest.raises(ValueError, match="rejected"):
+        build_pair_row("s-1", "min", "source", "7", "ends 7", "", 0.0, 0.7, "rft", "v")
+    with pytest.raises(ValueError, match="rejected"):
+        build_pair_row("s-1", "min", "source", "7", "ends 7", "   ", 0.0, 0.7, "rft", "v")
+    with pytest.raises(ValueError, match="rejected"):
+        build_pair_row("s-1", "min", "source", "7", "ends 7", "also 7", 0.0, 0.7, "rft", "v")
+    with pytest.raises(ValueError, match="chosen"):
+        build_pair_row("s-1", "min", "source", "7", "nah", "nope", 0.0, 0.7, "rft", "v")
+
+
+def test_orchestrate_pairs_mode_keeps_pairs_only(tmp_path):
+    from pipeline.datagenerator.translate_solutions import load_partial
+
+    rows = [
+        {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"},
+        {"source_id": "s-2", "instruction": "I", "question": "Q", "target": "8"},
+        {"source_id": "s-3", "instruction": "I", "question": "Q", "target": "9"},
+    ]
+    fns = {
+        0.0: lambda prompts: ["ends 7", "ends 8", "nah"],
+        0.7: lambda prompts: ["nah", "ends 8", "nope"],
+    }
+    partial = tmp_path / "p-partial.jsonl"
+    sidecar, report = orchestrate(
+        rows, fns, 1, "v", "en", "s", "rft", pairs=True, partial_path=partial,
+    )
+    assert len(sidecar) == 1 and sidecar[0]["id"] == "s-1"
+    assert sidecar[0]["rejected"] == "nah"
+    assert sidecar[0]["temp_chosen"] == 0.0 and sidecar[0]["temp_rejected"] == 0.7
+    assert report["uncovered"] == ["s-2", "s-3"]
+    assert report["coverage"] == pytest.approx(1 / 3)
+    assert list(load_partial(partial)) == ["s-1"]
+
+
+def test_pairs_output_path_and_repo_suffix():
+    assert rft_output_path("d", "gsm8k", "min", None, True).name == "gsm8k-min-train-rft-pairs.jsonl"
+    assert rft_output_path("d", "gsm8k", "min", 2, True).name == "gsm8k-min-train-rft-pairs-rows2.jsonl"
+    assert rft_output_path("d", "gsm8k", "min", None).name == "gsm8k-min-train-rft.jsonl"
+    assert default_rft_repo("sanggusti/{benchmark}-{language}", "gsm8k", "min", True) == "sanggusti/gsm8k-min-rft-pairs"
+
+
+def test_rft_version_stamps_pairs_distinctly():
+    traces = rft_version("m", [0.0, 0.7])
+    pairs = rft_version("m", [0.0, 0.7], True)
+    assert traces.startswith("rft/m-") and pairs.startswith("rft-pairs/m-")
+    assert traces != pairs
 
 
 def test_orchestrate_tolerates_null_register():
