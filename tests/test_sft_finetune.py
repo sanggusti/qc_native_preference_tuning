@@ -119,6 +119,12 @@ def test_map_trainer_args_max_batch_needs_override():
     assert args["per_device_train_batch_size"] == 4
 
 
+def test_map_trainer_args_lr_override_defaults_to_pinned():
+    assert map_trainer_args(_hyperparams(), 22)["learning_rate"] == 0.0002
+    args = map_trainer_args(_hyperparams(), 22, learning_rate_override=0.00005)
+    assert args["learning_rate"] == 0.00005
+
+
 def test_parse_target_modules_all_linear_or_list():
     assert parse_target_modules("all-linear") == "all-linear"
     assert parse_target_modules("q_proj,v_proj") == ["q_proj", "v_proj"]
