@@ -25,7 +25,15 @@ try:
 except ImportError:
     modal = None  # type: ignore[assignment]
 
-GPU = "A10G"  # fits 3-4B instruct models with KV cache; size up per model
+DEFAULT_GPU = "A10G"  # fits 3-4B instruct models with KV cache; size up per model
+
+
+def resolve_gpu(default: str = DEFAULT_GPU) -> str:
+    """Deploy GPU: QC_SERVE_GPU override or the default (issue #199)."""
+    return os.environ.get("QC_SERVE_GPU", default)
+
+
+GPU = resolve_gpu()
 # One server lives for all of its checkpoint's cells: the 18-cell base sweep
 # calibrates to ~3.5h at 60/min, so 6h bounds cost at ~$3.60 worst case.
 TIMEOUT_SECONDS = 21600

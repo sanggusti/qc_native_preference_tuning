@@ -27,6 +27,7 @@ from pipeline.evals.serve_modal import (
     _project_root_for,
     build_vllm_command,
     resolve_endpoint,
+    resolve_gpu,
 )
 from pipeline.plan import eval_argv
 from src.evals.tasks.translated_benchmark import record_to_sample, translated_benchmark
@@ -292,6 +293,13 @@ def test_endpoint_env_derives_service_vars():
     assert endpoint_env("openai-api/modal/m", None) == {"MODAL_API_KEY": "EMPTY"}
     assert endpoint_env("hf/org-model", "https://x") == {"OPENAI_BASE_URL": "https://x"}
     assert endpoint_env("hf/org-model", None) == {}
+
+
+def test_resolve_gpu_env_override_or_default(monkeypatch):
+    monkeypatch.delenv("QC_SERVE_GPU", raising=False)
+    assert resolve_gpu() == "A10G"
+    monkeypatch.setenv("QC_SERVE_GPU", "L40S")
+    assert resolve_gpu() == "L40S"
 
 
 def test_tunnel_url_resolves_deployed_app():
