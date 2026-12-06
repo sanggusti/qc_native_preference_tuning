@@ -4,11 +4,11 @@ Date: 2026-12-06. Status: pilot evidence complete; no matrix finetunes launched.
 
 ## 0. Takeaway
 
-Supervised finetuning on 1,000 rows degrades Qwen3.5-2B everywhere it was tried, under two data formats and three dose settings. Bare-target SFT (approach B) collapses gsm8k-en to 0.10 (n=50, base 0.797) and medpool-en to 0.124/0.140 across two replicates (base 0.576, criterion bar 0.626): below chance, seed-robust, dead. Full-solution SFT (approach A) preserves chain-of-thought shape but still degrades monotonically with dose: base 0.797, 1 epoch 0.682, lr5e-5 x3 0.626, 3 epochs 0.577, all intervals non-overlapping with base. Paired flips run 369-to-79 against finetuning on en (McNemar p = 7.3e-46) and 120-to-7 on medpool (p = 1.1e-27). The lowest train loss (0.356) pairs with bad eval: a textbook overfitting signature. No language-medium comparison is meaningful on a recipe that destroys the patient, so the matrix stays parked until the recipe question is resolved (native-style data, cooler/longer variants, or a method pivot).
+Supervised finetuning on 1,000 rows degrades Qwen3.5-2B everywhere it was tried, under two data formats and three dose settings. Bare-target SFT (approach B) collapses gsm8k-en to 0.10 (n=50, base 0.797) and medpool-en to 0.124/0.140 across two replicates (base 0.576, criterion bar 0.626): below chance, seed-robust, dead. Full-solution SFT (approach A) preserves chain-of-thought shape but still degrades at every tested dose: base 0.797, 1 epoch 0.682, lr5e-5 x3 0.626, 3 epochs 0.577, all intervals non-overlapping with base. Within-LR and within-epoch comparisons both show more training is worse; cross-knob dose is not a single quantity. Paired flips run 369-to-79 against finetuning on en (McNemar p = 7.3e-46) and 120-to-7 on medpool (p = 1.1e-27). The lowest train loss (0.356) pairs with bad eval: consistent with overfitting, though with no validation curve or epoch-wise evals, style-shift and instruction damage are not ruled out. No language-medium comparison is meaningful on a recipe that destroys the patient, so the matrix stays parked until the recipe question is resolved (native-style data, cooler/longer variants, or a method pivot).
 
 ## 1. What was run
 
-Eleven eval cells, all temperature 0, max-tokens 2048, served one checkpoint at a time from Modal vLLM (A10G). Bases are the pinned #63 cells; finetunes are A100 LoRA (r16/a32, batch 4, cosine) on 1,000-row train splits. Metered Modal spend for the recipe program is $4.66 (`results/recipe/cost.md`); finetune train-loss curves landed in the `huggingface` wandb project instead of this one because `train_lora` never sets `WANDB_PROJECT` (follow-up fix noted, losses below re-verified from those runs).
+Eleven eval cells, all temperature 0 per the pinned series decoding (plan threads --temperature 0.0; eval logs do not record decoding args), max-tokens 2048, served one checkpoint at a time from Modal vLLM (A10G). Bases are the pinned #63 cells; finetunes are A100 LoRA (r16/a32, batch 4, cosine) on 1,000-row train splits. Metered Modal spend for the recipe program is $4.66 (`results/recipe/cost.md`, finetunes + translation + recorded evals; full-split eval serving has no ledger row); finetune train-loss curves landed in the `huggingface` wandb project instead of this one because `train_lora` never sets `WANDB_PROJECT` (follow-up fix noted, losses below re-verified from those runs).
 
 | Run | Train loss (final step, wandb) | Eval |
 |---|---|---|
@@ -25,16 +25,16 @@ Eleven eval cells, all temperature 0, max-tokens 2048, served one checkpoint at 
 
 ![gsm8k-en accuracy by SFT dose](../results/recipe/dose-response.png)
 
-*Figure 1. Accuracy falls monotonically with SFT dose; every finetuned interval sits fully below base. Blue dash: base reference.*
+*Figure 1. Accuracy falls with SFT dose on each knob; every finetuned interval sits fully below base. Blue dash: base reference.*
 
 | Run | Accuracy | 95% interval |
 |---|---|---|
-| base en | 0.797 | [0.776, 0.819] |
+| base en | 0.797 | [0.775, 0.819] |
 | lr5e-5 x3ep (dev) | 0.626 | [0.599, 0.653] |
 | 1ep (dev) | 0.682 | [0.657, 0.708] |
 | r1 3ep | 0.577 | [0.550, 0.605] |
 
-Cooling the LR (0.626) beats the pinned 3-epoch run (0.577) but stays 17 points under base; cutting to 1 epoch (0.682) is the least harmful dose tried and still 12 points under. Harm is dose-dependent but present at every dose, so there is no interpolation that recovers base: the recipe direction, not just its magnitude, is suspect at this scale.
+Per-knob, harm is consistent: at the pinned LR, 3 epochs (0.577) is worse than 1 epoch (0.682); at 3 epochs, 2e-4 (0.577) is worse than 5e-5 (0.626), and the paired lr5e5-vs-r1 comparison separates them (212 to 148 flips, McNemar p = 8.7e-4) despite overlapping CIs. Every tested dose sits 12+ points under base with no plateau in sight; whether harm vanishes below the tested doses is untested, so the recipe direction, not just its magnitude, is suspect at this scale.
 
 ## 3. Approach (B) is dead on both task types
 
@@ -42,7 +42,7 @@ Cooling the LR (0.626) beats the pinned 3-epoch run (0.577) but stays 17 points 
 
 *Figure 2. Bare-letter SFT collapses medpool-en below chance on both replicates. Gray dotted: chance 0.25; blue dashed: criterion-1 bar (base + 0.05 = 0.626).*
 
-On medpool-en the base scores 0.576 [.514, .636]; r1 scores 0.124 [.089, .171] and r2 0.140 [.102, .189]. Criterion-1 (>= 0.626) fails by ~50 points on both replicates. The mechanism is visible in the completions: the finetuned model emits free-text medical prose and almost never a letter, because training never showed the choices block the eval requires. On gsm8k-en the (B) r1 scores 5/50 = 0.10 (base 0.797): bare-number completions with no reasoning, exactly what prompt->bare-target training teaches. Two task types, two mechanisms (format collapse, CoT collapse), same verdict.
+On medpool-en the base scores 0.576 [.514, .636]; r1 scores 0.124 [.089, .171] and r2 0.140 [.102, .188]. Criterion-1 (>= 0.626) fails by ~50 points on both replicates. The mechanism is visible in the completions: the finetuned model emits free-text medical prose, hitting ANSWER: [A-D] on only 48/250 items (19.2%), because training never showed the choices block the eval requires. On gsm8k-en the (B) r1 scores 5/50 = 0.10 (base 0.797): bare-number completions with no reasoning, exactly what prompt->bare-target training teaches. Two task types, two mechanisms (format collapse, CoT collapse), same verdict.
 
 ## 4. Pilots by language (approach A)
 
@@ -50,11 +50,11 @@ On medpool-en the base scores 0.576 [.514, .636]; r1 scores 0.124 [.089, .171] a
 
 *Figure 3. Full-solution SFT degrades in every language tested, including English regression after id tuning.*
 
-| Cell | Accuracy | Base reference |
+| Cell | Accuracy (item-bootstrap 95%) | Base reference |
 |---|---|---|
 | en pilot on en | 0.577 [.550, .605] | 0.797 |
-| id pilot on id | 0.552 [.525, .581] | 0.669 |
-| id pilot on en | 0.663 [.637, .688] | 0.797 |
+| id pilot on id | 0.552 [.525, .579] | 0.669 |
+| id pilot on en | 0.663 [.638, .689] | 0.797 |
 
 The id pilot degrades its own language by 12 points and English by 13. No language is spared, so the damage is not a translation-quality artifact of one sidecar.
 
@@ -62,17 +62,17 @@ The id pilot degrades its own language by 12 points and English by 13. No langua
 
 ![Paired flips](../results/recipe/flips.png)
 
-*Figure 4. Every comparison loses far more items than it gains; all McNemar p-values are below 1e-15 (`results/recipe/flips.md`).*
+*Figure 4. Every comparison loses far more items than it gains; all McNemar p-values are below 1e-14 (`results/recipe/flips.md`).*
 
 ![Output-convention shares](../results/recipe/format-shift.png)
 
 *Figure 5. SFT rewrites the output convention: base models use ANSWER:, approach-A models switch almost entirely to #### (as trained), approach-B emits bare numbers, medpool r1/r2 mostly free prose.*
 
-Two exhibits from the en pilot flips (target 18, model answers 88; target 64, model answers 120): fluent solution-shaped text with confident, wrong setups. The model learned the solution surface form (First/Then steps, <<annotations>>, #### line) while its arithmetic composition got worse, the classic small-model SFT failure of form without function.
+Two exhibits from the en pilot flips (target 18, model answers 88; target 64, model answers 120): fluent solution-shaped text with confident, wrong setups. The (B) gsm8k cell joins the flip table too (38-to-1, p = 1.5e-10, n=50). The model learned the solution surface form (First/Then steps, <<annotations>>, #### line) while its arithmetic composition got worse, the classic small-model SFT failure of form without function.
 
 ## 6. Cost
 
-Recipe-program Modal spend is $4.66 total (`results/recipe/cost.md`): ~$0.40-0.52 per 1,000-row A100 finetune, ~$0.15 per 250-item A10G eval cell, ~$1.10 for the four-language solution translation. The dose question this report answers cost under $2 in finetunes.
+Recipe-program Modal spend is $4.66 total (`results/recipe/cost.md`): $2.58 across 9 sft entries (~$0.40-0.52 per 1,000-row A100 finetune), ~$0.15 per recorded 250-item A10G eval cell, $1.18 for the four-language solution translation (full-split eval serving has no ledger row). The dose ladder itself (1ep + lr5e5 finetunes) cost $0.44.
 
 ## 7. What this means and what comes next
 

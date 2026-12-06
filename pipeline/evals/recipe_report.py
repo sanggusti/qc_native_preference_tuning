@@ -298,6 +298,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         ("base-en", "a-en-r1"),
         ("base-en", "a-en-1ep"),
         ("base-en", "a-en-lr5e5"),
+        ("base-en", "b-en-r1"),
         ("base-id", "a-id-r1"),
         ("med-base", "med-r1"),
         ("med-base", "med-r2"),
