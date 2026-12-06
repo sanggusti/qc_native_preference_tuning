@@ -1,0 +1,308 @@
+"""Rejection-sampled (RFT) solution mining for approach A2 (refs #182).
+
+Samples k native-style solutions per train question from the base model at
+mixed temperatures, keeps traces whose final answer matches the target
+(same numeric end-match as the eval scorer), dedups, and persists a
+sidecar-shaped dataset the sft consumer trains unchanged. RFT keeps the
+model's own reasoning style (Yuan et al. 2023: LLaMA-7B GSM8K 35.9 -> 49.3),
+which foreign-style translated solutions do not.
+"""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from pipeline.datagenerator.translate_benchmark import (  # noqa: E402
+    require_no_clobber,
+    verify_row_survival,
+)
+from pipeline.datagenerator.translate_solutions import (  # noqa: E402
+    build_sidecar_row,
+    write_jsonl_atomic,
+)
+
+
+def render_rft_prompt(instruction: str, question: str) -> str:
+    """Eval-style native prompt: the model continues with its own solution."""
+    return f"{instruction}\n\n{question}"
+
+
+def trace_correct(completion: str, target: str) -> bool:
+    """Final-answer match under the eval's numeric end-match rule."""
+    from inspect_ai.scorer._common import match_str
+
+    from src.evals.tasks.translated_benchmark import normalize_numerals
+
+    _, matched = match_str(
+        value=normalize_numerals(completion, target),
+        target=target,
+        location="end",
+        ignore_case=True,
+        numeric=True,
+    )
+    return bool(matched)
+
+
+def select_traces(
+    traces: list[str], target: str, keep_per_row: int = 1
+) -> list[str]:
+    """First `keep_per_row` distinct correct traces (deduped, order kept)."""
+    kept: list[str] = []
+    seen: set[str] = set()
+    for trace in traces:
+        if len(kept) >= keep_per_row:
+            break
+        if trace in seen:
+            continue
+        seen.add(trace)
+        if trace_correct(trace, target):
+            kept.append(trace)
+    return kept
+
+
+def orchestrate(
+    rows: list[dict[str, str]],
+    fns: dict[float, Callable[[list[str]], list[str]]],
+    keep_per_row: int,
+    translator_version_value: str,
+    language: str,
+    register: str,
+    blueprint_hash_value: str,
+    chunk_size: int = 50,
+    partial_path: str | Path | None = None,
+    seed: tuple[dict[str, Any], ...] = (),
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Sample, verify, and persist RFT traces with per-chunk partials.
+
+    Rows are [{source_id, instruction, question, target}]. Each chunk
+    samples every row once per temperature function (batched per temp),
+    keeps the first correct distinct traces, and persists seed + verified
+    rows so a crash loses at most one chunk. Rows with zero correct
+    traces are reported, never filled: coverage shortfall is a finding,
+    not a gap to trim.
+    """
+    if not rows:
+        raise ValueError("refusing to sample zero rows (nothing would verify)")
+    if chunk_size < 1:
+        raise ValueError(f"chunk_size must be >= 1, got {chunk_size}")
+    if not fns:
+        raise ValueError("need at least one temperature function")
+    sidecar: list[dict[str, Any]] = []
+    uncovered: list[str] = []
+    sampled = 0
+    for start in range(0, len(rows), chunk_size):
+        chunk = rows[start : start + chunk_size]
+        prompts = [render_rft_prompt(row["instruction"], row["question"]) for row in chunk]
+        per_temp = {}
+        for temp, fn in sorted(fns.items()):
+            texts = fn(prompts)
+            verify_row_survival(len(texts), len(prompts))
+            per_temp[temp] = texts
+            sampled += len(texts)
+        for row, traces in zip(
+            chunk,
+            ([per_temp[temp][i] for temp in sorted(per_temp)] for i in range(len(chunk))),
+            strict=True,
+        ):
+            kept = select_traces(traces, row["target"], keep_per_row)
+            if not kept:
+                uncovered.append(row["source_id"])
+                continue
+            for trace in kept:
+                sidecar.append(
+                    build_sidecar_row(
+                        row["source_id"], "", trace, language, register,
+                        blueprint_hash_value, translator_version_value,
+                    )
+                )
+        if partial_path is not None:
+            write_jsonl_atomic([*seed, *sidecar], partial_path)
+    report = {
+        "n_rows": len(rows),
+        "n_ok": len(sidecar),
+        "n_sampled": sampled,
+        "uncovered": uncovered,
+        "coverage": len(sidecar) / len(rows) if rows else 0.0,
+        "translator_version": translator_version_value,
+        "blueprint_hash": blueprint_hash_value,
+    }
+    return sidecar, report
+
+
+def rft_output_path(output_dir: str, benchmark: str, language: str, max_rows: int | None) -> Path:
+    """Local sidecar path; capped probes get a -rowsN suffix (never clobbers full)."""
+    suffix = "" if max_rows is None else f"-rows{max_rows}"
+    return Path(output_dir) / f"{benchmark}-{language}-train-rft{suffix}.jsonl"
+
+
+def default_rft_repo(naming_template: str, benchmark: str, language: str) -> str:
+    """Conventional RFT sidecar repo: the series dataset template plus -rft."""
+    from pipeline.datagenerator.derive_split import repo_id
+
+    return repo_id(naming_template, benchmark, language) + "-rft"
+
+
+def main() -> None:
+    """Hydra entry point (deferred imports keep hydra out of test collection)."""
+    from hydra import main as hydra_main
+    from omegaconf import DictConfig
+
+    @hydra_main(
+        version_base=None,
+        config_path="../../configs/datagenerator",
+        config_name="rft_sample",
+    )
+    def hydra_main_fn(cfg: DictConfig) -> None:
+        _run(cfg)
+
+    hydra_main_fn()
+
+
+def _run(cfg: Any) -> None:
+    import time as _time
+
+    from dotenv import load_dotenv
+    from omegaconf import OmegaConf
+
+    from pipeline.datagenerator.derive_split import repo_id, write_jsonl
+    from pipeline.datagenerator.translate_benchmark import maybe_log_wandb
+    from pipeline.datagenerator.translate_solutions import (
+        check_partial_freshness,
+        load_partial,
+        push_sidecar,
+        resolve_translator,
+    )
+    from pipeline.modal_runner.budget import estimate_usd, load_rates, record_spend
+    from src.utils.registry import load_entry, load_series
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+    language = load_entry("language", cfg.language)
+    benchmark = load_entry("benchmark", cfg.benchmark)
+    series = load_series(cfg.series)
+    bench_name, lang_code = benchmark["name"], language["code"]
+    if cfg.input_jsonl:
+        input_dataset, input_source = None, str(cfg.input_jsonl)
+    else:
+        input_dataset = cfg.input_dataset or repo_id(
+            series.naming["hf_dataset"], bench_name, lang_code
+        )
+        input_source = f"{input_dataset}@train"
+    rows = load_input_rows(cfg.input_jsonl, input_dataset)
+    validate_rows(rows)
+    if cfg.max_rows is not None:
+        rows = rows[: cfg.max_rows]
+    out_path = rft_output_path(cfg.output_dir, bench_name, lang_code, cfg.max_rows)
+    if cfg.max_rows is None:
+        require_no_clobber(out_path, bool(cfg.overwrite))
+    partial_path = out_path.with_name(out_path.stem + "-partial.jsonl")
+    done = load_partial(partial_path)
+    fns = {
+        float(temp): resolve_translator(
+            cfg.translator, cfg.sample_model, cfg.sample_base_url,
+            cfg.sample_max_tokens, float(temp), cfg.sample_api_key,
+            cfg.sample_call_timeout, cfg.sample_workers, cfg.sample_retries,
+            cfg.gpu, cfg.timeout,
+        )[0]
+        for temp in list(cfg.temperatures)
+    }
+    version = f"rft/{cfg.sample_model}-k{len(fns)}"
+    if done:
+        check_partial_freshness(done, version, "rft")
+        print(f"resuming: {len(done)} rows already sampled")
+        rows = [row for row in rows if row["source_id"] not in done]
+    rates = load_rates()
+    est_usd = 0.0 if cfg.translator == "fake" else estimate_usd(rates, cfg.gpu, cfg.timeout)
+    push_target = cfg.push_to_hub
+    if push_target == "default":
+        push_target = default_rft_repo(series.naming["hf_dataset"], bench_name, lang_code)
+    print("Pre-flight: rft_sample")
+    print(f"  config: benchmark={bench_name} language={lang_code} series={cfg.series}")
+    print(f"  dataset verified: {len(rows)} rows from {input_source}")
+    print(f"  model verified: {cfg.sample_model} ({cfg.translator})")
+    print(f"  cost: ~${est_usd:.2f} est; smoke_max_rows={cfg.max_rows}")
+    print(f"  persistence: push_to_hub={push_target}")
+    started = _time.monotonic()
+    try:
+        sidecar, report = orchestrate(
+            rows, fns, int(cfg.keep_per_row), version,
+            lang_code, language["translation_register"], "rft",
+            chunk_size=int(cfg.sample_chunk_size),
+            partial_path=partial_path, seed=tuple(done.values()),
+        )
+    finally:
+        if cfg.translator != "fake":
+            record_spend(
+                rates, cfg.gpu, _time.monotonic() - started,
+                f"rft-{bench_name}-{lang_code}", version,
+            )
+    merged = [*done.values(), *sidecar]
+    path = write_jsonl(merged, out_path)
+    print(f"Wrote {len(merged)} rows to {path} (coverage {report['coverage']:.3f})")
+    if report["uncovered"]:
+        print(f"uncovered ({len(report['uncovered'])}): {report['uncovered'][:10]}")
+    if push_target:
+        print(f"Pushed to {push_sidecar(merged, push_target, bool(cfg.overwrite))}")
+    maybe_log_wandb(
+        series.naming["wandb_project"],
+        f"datagen-{bench_name}-{lang_code}-rft",
+        [bench_name, lang_code, series["series"]],
+        OmegaConf.to_container(cfg, resolve=True),
+        {"n_rows": len(merged), "coverage": report["coverage"],
+         "push_to_hub": push_target, "translator_version": version},
+    )
+
+
+def load_input_rows(input_jsonl: str | None, input_dataset: str | None) -> list[dict[str, str]]:
+    """Train rows as [{source_id, instruction, question, target}] (exactly one input)."""
+    import json
+
+    if bool(input_jsonl) == bool(input_dataset):
+        raise ValueError("pass exactly one of input_jsonl or input_dataset")
+    if input_jsonl:
+        with open(input_jsonl, encoding="utf-8") as handle:
+            raw = [json.loads(line) for line in handle if line.strip()]
+    else:
+        from datasets import load_dataset
+
+        assert input_dataset is not None
+        raw = [dict(row) for row in load_dataset(input_dataset, split="train")]
+    rows = []
+    for row in raw:
+        for column in ("instruction", "question", "target"):
+            if column not in row:
+                raise KeyError(f"row lacks {column!r}; got {sorted(row)}")
+        if "id" not in row:
+            raise KeyError(f"row lacks the id column; got {sorted(row)}")
+        rows.append(
+            {
+                "source_id": str(row["id"]),
+                "instruction": str(row["instruction"]),
+                "question": str(row["question"]),
+                "target": str(row["target"]),
+            }
+        )
+    return rows
+
+
+def validate_rows(rows: list[dict[str, str]]) -> None:
+    """Upfront checks (free): unique ids, non-empty prompts and targets."""
+    seen: set[str] = set()
+    for row in rows:
+        if row["source_id"] in seen:
+            raise ValueError(f"duplicate id {row['source_id']}")
+        seen.add(row["source_id"])
+        if not row["instruction"].strip() or not row["question"].strip():
+            raise ValueError(f"empty prompt for {row['source_id']}")
+        if not row["target"].strip():
+            raise ValueError(f"empty target for {row['source_id']}")
+
+
+if __name__ == "__main__":
+    main()

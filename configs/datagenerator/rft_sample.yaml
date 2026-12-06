@@ -1,0 +1,41 @@
+# RFT solution mining for approach A2: sample the base model's own correct
+# reasoning per train question (mixed temperatures), verify by target, persist
+# a sidecar-shaped dataset. Foreign-style translated solutions degrade the 2B
+# base; RFT keeps native style (Yuan et al. 2023).
+# Smoke (no spend, no network):
+#   uv run python -m pipeline.datagenerator.rft_sample \
+#     language=en max_rows=2 translator=fake output_dir=/tmp/rft-smoke
+# Full: serve the base model on Modal vLLM, set sample_base_url, then
+# push_to_hub=default (series naming plus -rft).
+
+benchmark: gsm8k
+language: en
+series: s01a_language_medium
+
+split: train
+input_jsonl: null       # local rows {id, instruction, question, target}; else Hub train split
+input_dataset: null     # override Hub repo id (default: series naming template)
+max_rows: null          # cap for smoke runs; capped runs write -rows{N} files
+overwrite: false        # full outputs refuse to overwrite existing files unless true
+output_dir: data/rft
+push_to_hub: null       # default = series naming plus -rft (split train); null = local only
+
+# Sampler seam: openai_compatible (Modal vLLM endpoint, budget-checked) or
+# fake (smoke only: echoes prompts, proving the loop end to end).
+translator: openai_compatible
+sample_model: Qwen/Qwen3.5-2B
+sample_base_url: null   # Modal vLLM endpoint URL; required unless translator=fake
+sample_max_tokens: 2048
+sample_api_key: EMPTY
+sample_call_timeout: 300.0
+sample_workers: 8
+sample_retries: 2
+temperatures: [0.0, 0.7, 1.0]
+keep_per_row: 1         # distinct correct traces kept per question (equal-rows discipline)
+sample_chunk_size: 50
+gpu: A10G
+timeout: 7200
+
+hydra:
+  run:
+    dir: outputs/rft_sample/${now:%Y-%m-%d_%H-%M-%S}

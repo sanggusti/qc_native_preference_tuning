@@ -1,0 +1,86 @@
+"""No-network tests for RFT sampling with stub samplers."""
+
+import pytest
+
+from pipeline.datagenerator.rft_sample import (
+    default_rft_repo,
+    load_input_rows,
+    orchestrate,
+    render_rft_prompt,
+    rft_output_path,
+    select_traces,
+    trace_correct,
+    validate_rows,
+)
+
+
+def test_render_rft_prompt_joins_instruction_and_question():
+    assert render_rft_prompt("I", "Q") == "I\n\nQ"
+
+
+def test_trace_correct_uses_numeric_end_match():
+    assert trace_correct("work\nANSWER: 18", "18")
+    assert trace_correct(" trailing 18 ", "18")
+    assert not trace_correct("work\nANSWER: 19", "18")
+    assert not trace_correct("", "18")
+
+
+def test_select_traces_keeps_first_correct_distinct():
+    traces = ["no", "ok 7", "ok 7", "als 7"]
+    assert select_traces(traces, "7", keep_per_row=2) == ["ok 7", "als 7"]
+    assert select_traces(traces, "7", keep_per_row=1) == ["ok 7"]
+    assert select_traces(["no", "nah"], "7") == []
+
+
+def test_orchestrate_reports_uncovered_never_fills(tmp_path):
+    rows = [
+        {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"},
+        {"source_id": "s-2", "instruction": "I", "question": "Q", "target": "8"},
+    ]
+    fns = {0.0: lambda prompts: ["ends 7" for _ in prompts]}
+    sidecar, report = orchestrate(
+        rows, fns, 1, "rft/m-k1", "en", "source", "rft",
+        chunk_size=1, partial_path=tmp_path / "p-partial.jsonl",
+    )
+    assert report["n_ok"] == 1 and report["uncovered"] == ["s-2"]
+    assert report["coverage"] == 0.5 and report["n_sampled"] == 2
+    assert sidecar[0]["id"] == "s-1" and sidecar[0]["answer"] == "ends 7"
+
+
+def test_orchestrate_refuses_empty_rows_and_fns():
+    with pytest.raises(ValueError, match="zero rows"):
+        orchestrate([], {0.0: lambda prompts: prompts}, 1, "v", "en", "s", "rft")
+    rows = [{"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}]
+    with pytest.raises(ValueError, match="temperature function"):
+        orchestrate(rows, {}, 1, "v", "en", "s", "rft")
+    with pytest.raises(ValueError, match="chunk_size"):
+        orchestrate(rows, {0.0: lambda prompts: prompts}, 1, "v", "en", "s", "rft", chunk_size=0)
+
+
+def test_load_input_rows_and_validate(tmp_path):
+    path = tmp_path / "in.jsonl"
+    path.write_text('{"id": "s-1", "instruction": "I", "question": "Q", "target": "7"}\n')
+    assert load_input_rows(str(path), None) == [
+        {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}
+    ]
+    with pytest.raises(ValueError, match="exactly one"):
+        load_input_rows(str(path), "repo")
+    with pytest.raises(ValueError, match="duplicate id"):
+        validate_rows([
+            {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"},
+            {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"},
+        ])
+    with pytest.raises(ValueError, match="empty target"):
+        validate_rows([{"source_id": "s-1", "instruction": "I", "question": "Q", "target": " "}])
+
+
+def test_rft_paths_and_repo():
+    assert rft_output_path("/tmp/x", "gsm8k", "jv", None).name == "gsm8k-jv-train-rft.jsonl"
+    assert rft_output_path("/tmp/x", "gsm8k", "jv", 20).name == "gsm8k-jv-train-rft-rows20.jsonl"
+    assert default_rft_repo("sanggusti/{benchmark}-{language}", "gsm8k", "jv") == "sanggusti/gsm8k-jv-rft"
+
+
+def test_fixture_loads_and_verifies():
+    rows = load_input_rows("tests/fixtures/gsm8k_rft_sample.jsonl", None)
+    assert len(rows) == 3
+    validate_rows(rows)
