@@ -41,6 +41,9 @@
   "sanggusti/gsm8k-en-pro1": {
     "test": "aea87643e0ebf9060cfa92fd41f998c0d35b463f"
   },
+  "sanggusti/gsm8k-en-solutions": {
+    "train": "e0b40690716edeac2c306b9f95572c38968e4436"
+  },
   "sanggusti/gsm8k-id": {
     "test": "4123fdb5e426710ea583609ca3031627083c4f79"
   },
@@ -49,6 +52,9 @@
   },
   "sanggusti/gsm8k-id-rt": {
     "test": "8f456925b22537d820b6057c929fbf294978a948"
+  },
+  "sanggusti/gsm8k-id-solutions": {
+    "train": "a7f48da61a26547a0af9fe6cda0f4c62e5a755d6"
   },
   "sanggusti/gsm8k-jv": {
     "test": "2b92d78b0ca9fce90bd8db197a9351c500d663ca"
@@ -59,6 +65,9 @@
   "sanggusti/gsm8k-jv-rt": {
     "test": "7412f485bd0dc71d2e53d53469c81d4237f4bd5c"
   },
+  "sanggusti/gsm8k-jv-solutions": {
+    "train": "9e7dd807301dd719ad6e78de386292d99c1b9a12"
+  },
   "sanggusti/gsm8k-min": {
     "test": "d468efb63a1dc46de97eb08ecc66e10755f57536"
   },
@@ -68,6 +77,9 @@
   "sanggusti/gsm8k-min-rt": {
     "test": "32a21140720bf7218a356f67e0c78a092d7ac08d"
   },
+  "sanggusti/gsm8k-min-solutions": {
+    "train": "07b177d672d0a033f1e4d2ef145269bfbee1e1d2"
+  },
   "sanggusti/gsm8k-su": {
     "test": "f1708e799d2af61e8aa85dbb129f8d13093a1ef4"
   },
@@ -76,6 +88,9 @@
   },
   "sanggusti/gsm8k-su-rt": {
     "test": "83cd9ad4d1dd40d7df7448ee36aaf046873a0ce4"
+  },
+  "sanggusti/gsm8k-su-solutions": {
+    "train": "0f0964b1794ec916ef13f1366970b4cabae75df2"
   },
   "sanggusti/medpool-ace": {
     "test": "b483eb06cd60bb52393332b6c655421e1fef9074"

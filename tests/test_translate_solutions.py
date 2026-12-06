@@ -20,9 +20,9 @@ from pipeline.datagenerator.translate_solutions import (
     load_fixes,
     load_input_rows,
     load_partial,
-    numeral_multiset,
     openai_translate_fn,
     orchestrate,
+    prose_numeral_multiset,
     push_sidecar,
     render_solution_prompt,
     resolve_translator,
@@ -75,12 +75,28 @@ def test_annotation_signed_literals_in_order_with_signs():
     assert annotation_signed_literals(multi) == ["12", "5", "60", "60", "2", "120"]
 
 
-def test_numeral_multiset_counts_not_substrings():
-    assert numeral_multiset("9for Marco has 2") == numeral_multiset("Marco has 2")
-    assert numeral_multiset("score 120") != numeral_multiset("score 120 plus 2")
-    assert numeral_multiset("holds 1,500 liters") == numeral_multiset("holds 1500 liters")
-    assert numeral_multiset("lost -5 today") != numeral_multiset("lost 5 today")
-    assert numeral_multiset("10-15 ok") == numeral_multiset("10 - 15 ok")
+def test_prose_numeral_multiset_typo_and_ordinal_tolerant():
+    assert prose_numeral_multiset("9for Marco has 2") == prose_numeral_multiset("Marco has 2")
+    assert prose_numeral_multiset("score 120") != prose_numeral_multiset("score 120 plus 2")
+    assert prose_numeral_multiset("holds 1,500 liters") == {"1500": 1}
+    assert prose_numeral_multiset("holds 14, 400 units") == {"14400": 1}
+    assert prose_numeral_multiset("costs 5.00, 3 left") == {"5.00": 1, "3": 1}
+    assert prose_numeral_multiset("He has 5. 400 came") == {"5": 1, "400": 1}
+    assert prose_numeral_multiset("her 6th one") == prose_numeral_multiset("yang ke-6")
+    assert prose_numeral_multiset("8th and 12th") == prose_numeral_multiset("ke-8 dan ka-12")
+    assert prose_numeral_multiset("lost -5 today") != prose_numeral_multiset("lost 5 today")
+    assert prose_numeral_multiset("12 5-minute x") != prose_numeral_multiset("125-minute x")
+    assert prose_numeral_multiset("<<1+1=2>>2 and 3\n#### 3") == {"2": 1, "3": 2}
+    assert prose_numeral_multiset("First find 5") == prose_numeral_multiset("Pertama cari 5")
+    assert prose_numeral_multiset("bottle of vitamin D3") == prose_numeral_multiset(
+        "botol vitamin D3 berisi"
+    )
+    assert prose_numeral_multiset("From 2pm to 4pm") == prose_numeral_multiset(
+        "Dari jam 2 sampai jam 4"
+    )
+    assert prose_numeral_multiset("her Ke-6 one") == prose_numeral_multiset("yang ke-6")
+    assert prose_numeral_multiset("rank 6TH") == prose_numeral_multiset("rank 6")
+    assert prose_numeral_multiset("costs 5.00, 300 left") == {"5.00": 1, "300": 1}
 
 
 def test_verify_solution_structure_passes_good_translation():
@@ -96,37 +112,70 @@ def test_verify_solution_structure_tolerates_comma_regrouping():
 
 def test_verify_solution_structure_target_cases():
     ok, reasons = verify_solution_structure(SOURCE, SOURCE.replace("#### 7", "#### 8"))
-    assert (ok, reasons) == (False, ["target_changed", "numerals_changed"])
+    assert (ok, reasons) == (False, ["target_changed", "prose_digits_changed"])
     ok, reasons = verify_solution_structure(SOURCE, SOURCE.replace("#### 7", "no delimiter"))
-    assert (ok, reasons) == (False, ["delimiter_missing", "numerals_changed"])
+    assert (ok, reasons) == (False, ["delimiter_missing", "prose_digits_changed"])
+    ok, reasons = verify_solution_structure(SOURCE, SOURCE.replace("#### 7", "#### 7 plus 999"))
+    assert (ok, reasons) == (False, ["prose_digits_changed"])
     ok, reasons = verify_solution_structure("no target here", "no target here")
     assert reasons == ["source_has_no_target"] and not ok
     punctuated = SOURCE.replace("#### 7", "#### 7.")
     assert verify_solution_structure(SOURCE, punctuated) == (True, [])
 
 
-def test_verify_solution_structure_annotation_cases():
+def test_verify_solution_structure_annotation_math_cases():
     paraphrased = SOURCE.replace("<<3+4=7>>", "<<three plus four=seven>>")
     ok, reasons = verify_solution_structure(SOURCE, paraphrased)
-    assert not ok and "annotation_changed" in reasons
-    sign_flipped = "<<10-15=-5>>x\n#### -5"
-    ok, reasons = verify_solution_structure(sign_flipped, sign_flipped.replace("-5", "5"))
-    assert not ok and "annotation_changed" in reasons
-    reordered = "12 * 5 = <<60*2=120>>x then <<12*5=60>>y\n#### 120"
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    corrupted = SOURCE.replace("<<3+4=7>>", "<<3+4=8>>")
+    ok, reasons = verify_solution_structure(SOURCE, corrupted)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    dropped = SOURCE.replace("<<3+4=7>>7", "7")
+    ok, reasons = verify_solution_structure(SOURCE, dropped)
+    assert (ok, reasons) == (False, ["annotation_missing"])
+    reordered = "12 * 5 = <<60*2=120>>60 then 60 * 2 = <<12*5=60>>120\n#### 120"
     ok, reasons = verify_solution_structure(
         "12 * 5 = <<12*5=60>>60 then 60 * 2 = <<60*2=120>>120\n#### 120", reordered
     )
-    assert not ok and "annotation_changed" in reasons
+    assert (ok, reasons) == (False, ["annotation_missing"])
+    completed = SOURCE.replace("<<3+4=7>>", "<<3+4=7>><<1+1=2>>")
+    ok, reasons = verify_solution_structure(SOURCE, completed)
+    assert (ok, reasons) == (True, [])
 
 
-def test_verify_solution_structure_numeral_cases():
+def test_verify_solution_structure_prose_digit_cases():
     dropped = "score 120 plus 2\n#### 2"
     ok, reasons = verify_solution_structure(dropped, "score 120\n#### 2")
-    assert (ok, reasons) == (False, ["numerals_changed"])
+    assert (ok, reasons) == (False, ["prose_digits_changed"])
     localized = "The tank holds 1.500 liters. <<1500-325.5=1174.5>>1174,5 remain.\n#### 1174,5"
     source = "The tank holds 1,500 liters. <<1500-325.5=1174.5>>1174.5 remain.\n#### 1174.5"
     ok, reasons = verify_solution_structure(source, localized)
-    assert not ok and reasons == ["target_changed", "numerals_changed"]
+    assert not ok and reasons == ["target_changed", "prose_digits_changed"]
+    ordinal = "towards her 6th one because 14 - 5 = <<14-5=9>>9\n#### 9"
+    assert verify_solution_structure(
+        ordinal, ordinal.replace("6th", "ke-6")
+    ) == (True, [])
+
+
+def test_verify_solution_structure_rejects_literal_smuggling_and_malformed():
+    smuggled = SOURCE.replace("<<3+4=7>>", "<<0x3+0x4=7>>")
+    ok, reasons = verify_solution_structure(SOURCE, smuggled)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    smuggled_result = SOURCE.replace("<<3+4=7>>", "<<3+4=7e0>>")
+    ok, reasons = verify_solution_structure(SOURCE, smuggled_result)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    malformed = SOURCE.replace("<<3+4=7>>", "<<=7>>")
+    ok, reasons = verify_solution_structure(SOURCE, malformed)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+
+
+def test_verify_solution_structure_falls_back_when_math_unparseable():
+    source = "weird <<1/0=5>>5 math\n#### 5"
+    ok, reasons = verify_solution_structure(source, source)
+    assert (ok, reasons) == (False, ["annotation_invalid"])
+    dropped = "weird 5 math\n#### 5"
+    ok, reasons = verify_solution_structure(source, dropped)
+    assert (ok, reasons) == (False, ["annotation_changed"])
 
 
 def test_echo_translate_fn_returns_embedded_solution():
