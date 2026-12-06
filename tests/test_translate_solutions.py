@@ -9,6 +9,7 @@ from pipeline.datagenerator.translate_solutions import (
     SOLUTION_PRESERVE_NOTES,
     TruncationError,
     annotation_signed_literals,
+    apply_fixes,
     build_sidecar_row,
     build_solution_blueprint,
     canonical_numeral,
@@ -16,6 +17,7 @@ from pipeline.datagenerator.translate_solutions import (
     default_sidecar_repo,
     echo_translate_fn,
     join_sidecar,
+    load_fixes,
     load_input_rows,
     load_partial,
     numeral_multiset,
@@ -206,6 +208,21 @@ def test_orchestrate_refuses_empty_rows_and_bad_chunks():
                     chunk_size=0)
 
 
+def test_fixes_verified_stamped_and_bound(tmp_path):
+    path = tmp_path / "fixes.jsonl"
+    path.write_text('{"id": "s-1", "answer": "x"}\n')
+    assert load_fixes(str(path)) == {"s-1": "x"}
+    assert load_fixes(None) == {}
+    fixed = apply_fixes({"s-1": SOURCE}, {"s-1": SOURCE}, "jv", "ngoko", "h", "v")
+    assert fixed["s-1"]["translator_version"] == "v+manual"
+    assert fixed["s-1"]["answer"] == SOURCE
+    with pytest.raises(ValueError, match="unknown id"):
+        apply_fixes({"s-9": SOURCE}, {"s-1": SOURCE}, "jv", "ngoko", "h", "v")
+    with pytest.raises(ValueError, match="fails preservation"):
+        apply_fixes({"s-1": "garbage"}, {"s-1": SOURCE}, "jv", "ngoko", "h", "v")
+    check_partial_freshness(fixed, "v", "h")
+
+
 def test_partial_roundtrip_atomic_freshness_and_corrupt(tmp_path):
     path = tmp_path / "p-partial.jsonl"
     assert load_partial(path) == {}
@@ -379,9 +396,21 @@ def test_openai_translate_fn_retries_transients(monkeypatch):
     assert calls["kwargs"]["temperature"] == 0.0
 
 
-def test_openai_translate_fn_truncation_skips_retry(monkeypatch):
-    calls = _fake_openai_module(monkeypatch, [("partial", "length")])
+def test_openai_translate_fn_truncation_retries_once(monkeypatch):
+    calls = _fake_openai_module(monkeypatch, [("partial", "length"), ("T", "stop")])
     fn = openai_translate_fn("m", "http://e/v1", workers=1, retries=2)
+    assert fn(["p"]) == ["T"]
+    assert calls["n"] == 2
+
+
+def test_openai_translate_fn_persistent_truncation_raises(monkeypatch):
+    calls = _fake_openai_module(monkeypatch, [("a", "length"), ("b", "length")])
+    fn = openai_translate_fn("m", "http://e/v1", workers=1, retries=2)
+    with pytest.raises(TruncationError, match="length"):
+        fn(["p"])
+    assert calls["n"] == 2
+    calls = _fake_openai_module(monkeypatch, [("a", "length")])
+    fn = openai_translate_fn("m", "http://e/v1", workers=1, retries=0)
     with pytest.raises(TruncationError, match="length"):
         fn(["p"])
     assert calls["n"] == 1

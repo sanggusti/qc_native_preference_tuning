@@ -387,7 +387,7 @@ def echo_translate_fn() -> Callable[[list[str]], list[str]]:
 
 
 class TruncationError(ValueError):
-    """A translation hit max_tokens (no retry: deterministic, needs a bigger cap)."""
+    """A translation hit max_tokens twice (needs a bigger cap, not more tries)."""
 
 
 def openai_translate_fn(
@@ -406,7 +406,8 @@ def openai_translate_fn(
     no vendor key, so api_key defaults to a dummy). A HuggingFace model id
     without a base_url fails fast instead of querying OpenAI for a model it
     does not serve. Independent prompts run over a thread pool with per-call
-    retries; truncation raises TruncationError without retrying.
+    retries; truncation gets exactly one retry (length flakes exist under
+    load; real truncation fails deterministically twice).
     """
     if base_url is None and "/" in model:
         raise ValueError(f"translate model {model!r} needs translate_base_url (deploy it on Modal first)")
@@ -432,14 +433,18 @@ def openai_translate_fn(
 
         def attempt(prompt: str) -> str:
             last: Exception | None = None
-            for _ in range(retries + 1):
+            truncations = 0
+            for _ in range(max(retries, 0) + 1):
                 try:
                     return once(client, prompt)
                 except TruncationError:
-                    raise
+                    truncations += 1
+                    if truncations > 1 or retries < 1:
+                        raise
+                    last = TruncationError("retrying one length finish")
                 except Exception as exc:  # noqa: BLE001 - transient endpoint errors
                     last = exc
-            raise last  # pragma: no cover - loop always raises or returns
+            raise last  # all tries transient; re-raise the most recent
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             return list(pool.map(attempt, prompts))
@@ -579,7 +584,8 @@ def check_partial_freshness(
 ) -> None:
     """Refuse resuming partials from a different translator or blueprint."""
     for row_id, row in done.items():
-        if row.get("translator_version") != translator_version_value or row.get(
+        row_version = str(row.get("translator_version") or "").removesuffix("+manual")
+        if row_version != translator_version_value or row.get(
             "blueprint_hash"
         ) != blueprint_hash_value:
             raise ValueError(
@@ -587,6 +593,48 @@ def check_partial_freshness(
                 f"{row.get('blueprint_hash')}, not this run; delete the partial "
                 "file or rerun with the original settings"
             )
+
+
+def load_fixes(path: str | None) -> dict[str, str]:
+    """Hand-corrected translations {id: answer} for deterministic residues."""
+    import json
+
+    if not path:
+        return {}
+    fixes = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                row = json.loads(line)
+                fixes[str(row["id"])] = str(row["answer"])
+    return fixes
+
+
+def apply_fixes(
+    fixes: dict[str, str],
+    sources_by_id: dict[str, str],
+    language: str,
+    register: str,
+    blueprint_hash_value: str,
+    translator_version_value: str,
+) -> dict[str, dict[str, Any]]:
+    """Verify hand fixes like machine output; stamp survivors +manual.
+
+    Unknown ids and preservation failures raise: a fix file is held to
+    the same contract as the translator, never a waiver around it.
+    """
+    fixed = {}
+    for row_id, answer in fixes.items():
+        if row_id not in sources_by_id:
+            raise ValueError(f"fix for unknown id {row_id}; check the fixes file")
+        ok, reasons = verify_solution_structure(sources_by_id[row_id], answer)
+        if not ok:
+            raise ValueError(f"fix for {row_id} fails preservation: {reasons}")
+        fixed[row_id] = build_sidecar_row(
+            row_id, sources_by_id[row_id], answer, language, register,
+            blueprint_hash_value, translator_version_value + "+manual",
+        )
+    return fixed
 
 
 def main() -> None:
@@ -644,6 +692,19 @@ def main() -> None:
             check_partial_freshness(done, version, hash_value)
             print(f"resuming: {len(done)} verified rows already translated")
             rows = [row for row in rows if row["source_id"] not in done]
+        fixes = load_fixes(cfg.fixes_jsonl)
+        if fixes:
+            sources_by_id = {row["source_id"]: row["answer_en"] for row in rows}
+            sources_by_id.update(
+                {row_id: row["answer_en"] for row_id, row in done.items()}
+            )
+            fixed = apply_fixes(
+                fixes, sources_by_id, lang_code,
+                language["translation_register"], hash_value, version,
+            )
+            print(f"applying {len(fixed)} hand fixes")
+            done.update(fixed)
+            rows = [row for row in rows if row["source_id"] not in fixed]
         # Genuinely-empty input must fall through to orchestrate([]) and
         # raise; only a fully-consumed resume assembles from partials.
         already_complete = not rows and bool(done)

@@ -31,6 +31,8 @@ id_column: id
 max_rows: null           # cap for smoke runs; capped runs write -rows{N} files
 overwrite: false         # full sidecars refuse to overwrite existing files unless true
 output_dir: data/translated
+fixes_jsonl: null        # hand corrections {id, answer} for deterministic residues;
+                         # verified like machine output, stamped +manual, never a waiver
 
 # Translator seam: openai_compatible (Modal vLLM endpoint, budget-checked) or
 # fake (smoke only: echoes the source solution, proving the loop end to end).
