@@ -19,6 +19,8 @@ def test_classify_format_conventions():
     assert classify_format("Some prose here.") == "other"
     assert classify_format("") == "other"
     assert classify_format("ANSWER: 7\n#### 7") == "ANSWER:"
+    assert classify_format("Answer: Opportunistic prose.") == "other"
+    assert classify_format("ANSWER: [B]") == "ANSWER:"
     assert classify_format("Answer: Opportunistic.") == "other"
     assert classify_format("ANSWER: [B]") == "ANSWER:"
 
