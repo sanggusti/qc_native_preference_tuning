@@ -7,7 +7,8 @@ sidecar-shaped dataset. The sft consumer requires full coverage (checked
 pre-submit, free); a partial sidecar is a coverage finding, not a training
 input. RFT keeps the model's own reasoning style (Yuan et al. 2023:
 LLaMA-7B GSM8K 35.9 -> 49.3), which foreign-style translated solutions do
-not.
+not. With pairs=true (approach C), each row keeps one (chosen, rejected)
+preference pair for offline preference methods instead of traces.
 """
 
 from __future__ import annotations
@@ -69,6 +70,61 @@ def select_traces(
     return kept
 
 
+def select_pair(traces: list[str], target: str) -> tuple[str, str] | None:
+    """First correct trace plus first non-empty incorrect one (temp order).
+
+    The rejected candidate must be a genuine wrong answer: empty traces
+    (looped past the cap) are degenerate negatives, never pairs. Rows
+    without both sides have no pair (uncovered, never filled).
+    """
+    chosen = next(
+        (trace for trace in traces if trace and trace_correct(trace, target)),
+        None,
+    )
+    rejected = next(
+        (
+            trace for trace in traces
+            if trace and trace != chosen and not trace_correct(trace, target)
+        ),
+        None,
+    )
+    if chosen is None or rejected is None:
+        return None
+    return chosen, rejected
+
+
+def build_pair_row(
+    source_id: str,
+    language: str,
+    register: str,
+    target: str,
+    chosen: str,
+    rejected: str,
+    blueprint_hash_value: str,
+    translator_version_value: str,
+) -> dict[str, Any]:
+    """One preference-pair row (chosen = target-matching trace).
+
+    Carries the target so GRPO-style verifiers can reward online samples
+    without rejoining the train split; the prompt re-renders from the
+    train join like the SFT path.
+    """
+    if not rejected or trace_correct(rejected, target):
+        raise ValueError(f"rejected trace for {source_id} is empty or target-matching")
+    if not trace_correct(chosen, target):
+        raise ValueError(f"chosen trace for {source_id} misses the target")
+    return {
+        "id": source_id,
+        "language": language,
+        "register": register,
+        "target": target,
+        "chosen": chosen,
+        "rejected": rejected,
+        "blueprint_hash": blueprint_hash_value,
+        "translator_version": translator_version_value,
+    }
+
+
 def orchestrate(
     rows: list[dict[str, str]],
     fns: dict[float, Callable[[list[str]], list[str]]],
@@ -80,6 +136,7 @@ def orchestrate(
     chunk_size: int = 50,
     partial_path: str | Path | None = None,
     seed: tuple[dict[str, Any], ...] = (),
+    pairs: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Sample, verify, and persist RFT traces with per-chunk partials.
 
@@ -88,7 +145,8 @@ def orchestrate(
     keeps the first correct distinct traces, and persists seed + verified
     rows so a crash loses at most one chunk. Rows with zero correct
     traces are reported, never filled: coverage shortfall is a finding,
-    not a gap to trim.
+    not a gap to trim. With pairs, each row keeps one (chosen, rejected)
+    preference pair instead, and rows missing either side are uncovered.
     """
     if not rows:
         raise ValueError("refusing to sample zero rows (nothing would verify)")
@@ -125,6 +183,20 @@ def orchestrate(
             ([per_temp[temp][i] for temp in sorted(per_temp)] for i in range(len(chunk))),
             strict=True,
         ):
+            if pairs:
+                pair = select_pair(traces, row["target"])
+                if pair is None:
+                    uncovered.append(row["source_id"])
+                    continue
+                chosen, rejected = pair
+                sidecar.append(
+                    build_pair_row(
+                        row["source_id"], language, register, row["target"],
+                        chosen, rejected,
+                        blueprint_hash_value, translator_version_value,
+                    )
+                )
+                continue
             kept = select_traces(traces, row["target"], keep_per_row)
             if not kept:
                 uncovered.append(row["source_id"])
@@ -154,17 +226,24 @@ def orchestrate(
     return sidecar, report
 
 
-def rft_output_path(output_dir: str, benchmark: str, language: str, max_rows: int | None) -> Path:
+def rft_output_path(
+    output_dir: str, benchmark: str, language: str, max_rows: int | None,
+    pairs: bool = False,
+) -> Path:
     """Local sidecar path; capped probes get a -rowsN suffix (never clobbers full)."""
+    infix = "-rft-pairs" if pairs else "-rft"
     suffix = "" if max_rows is None else f"-rows{max_rows}"
-    return Path(output_dir) / f"{benchmark}-{language}-train-rft{suffix}.jsonl"
+    return Path(output_dir) / f"{benchmark}-{language}-train{infix}{suffix}.jsonl"
 
 
-def default_rft_repo(naming_template: str, benchmark: str, language: str) -> str:
+def default_rft_repo(
+    naming_template: str, benchmark: str, language: str, pairs: bool = False
+) -> str:
     """Conventional RFT sidecar repo: the series dataset template plus -rft."""
     from pipeline.datagenerator.derive_split import repo_id
 
-    return repo_id(naming_template, benchmark, language) + "-rft"
+    suffix = "-rft-pairs" if pairs else "-rft"
+    return repo_id(naming_template, benchmark, language) + suffix
 
 
 def rft_version(model: str, temperatures: list[float]) -> str:
@@ -224,7 +303,8 @@ def _run(cfg: Any) -> None:
     validate_rows(rows)
     if cfg.max_rows is not None:
         rows = rows[: cfg.max_rows]
-    out_path = rft_output_path(cfg.output_dir, bench_name, lang_code, cfg.max_rows)
+    pairs_mode = bool(cfg.pairs)
+    out_path = rft_output_path(cfg.output_dir, bench_name, lang_code, cfg.max_rows, pairs_mode)
     if cfg.max_rows is None:
         require_no_clobber(out_path, bool(cfg.overwrite))
     partial_path = out_path.with_name(out_path.stem + "-partial.jsonl")
@@ -255,9 +335,11 @@ def _run(cfg: Any) -> None:
     est_usd = 0.0 if cfg.translator == "fake" else estimate_usd(rates, cfg.gpu, cfg.timeout)
     push_target = cfg.push_to_hub
     if push_target == "default":
-        push_target = default_rft_repo(series.naming["hf_dataset"], bench_name, lang_code)
+        push_target = default_rft_repo(
+            series.naming["hf_dataset"], bench_name, lang_code, pairs_mode
+        )
     print("Pre-flight: rft_sample")
-    print(f"  config: benchmark={bench_name} language={lang_code} series={cfg.series}")
+    print(f"  config: benchmark={bench_name} language={lang_code} series={cfg.series} pairs={pairs_mode}")
     print(f"  dataset verified: {len(rows)} rows from {input_source}")
     print(f"  model verified: {cfg.sample_model} ({cfg.translator})")
     print(f"  cost: ~${est_usd:.2f} est; smoke_max_rows={cfg.max_rows}")
@@ -278,12 +360,13 @@ def _run(cfg: Any) -> None:
                 lang_code, language["translation_register"], "rft",
                 chunk_size=int(cfg.sample_chunk_size),
                 partial_path=partial_path, seed=tuple(done.values()),
+                pairs=pairs_mode,
             )
     finally:
         if cfg.translator != "fake":
             record_spend(
                 rates, cfg.gpu, _time.monotonic() - started,
-                f"rft-{bench_name}-{lang_code}", version,
+                f"rft-{bench_name}-{lang_code}{'-pairs' if pairs_mode else ''}", version,
             )
     merged = [*done.values(), *sidecar]
     merged_ids = {row["id"] for row in merged}
@@ -299,7 +382,7 @@ def _run(cfg: Any) -> None:
         print(f"Pushed to {push_sidecar(merged, push_target, bool(cfg.overwrite))}")
     maybe_log_wandb(
         series.naming["wandb_project"],
-        f"datagen-{bench_name}-{lang_code}-rft",
+        f"datagen-{bench_name}-{lang_code}-rft{'-pairs' if pairs_mode else ''}",
         [bench_name, lang_code, series["series"]],
         OmegaConf.to_container(cfg, resolve=True),
         {"n_rows": len(merged), "coverage": final_coverage,
