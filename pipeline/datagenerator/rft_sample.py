@@ -115,6 +115,11 @@ def orchestrate(
             per_temp[temp] = texts
             sampled += len(texts)
             empty += sum(1 for text in texts if not text)
+        if all(not text for texts in per_temp.values() for text in texts):
+            raise RuntimeError(
+                f"chunk {start}-{start + len(chunk)}: every trace empty across "
+                f"{len(per_temp)} temperatures; systemic failure, aborting loudly"
+            )
         for row, traces in zip(
             chunk,
             ([per_temp[temp][i] for temp in sorted(per_temp)] for i in range(len(chunk))),
@@ -134,6 +139,8 @@ def orchestrate(
         if partial_path is not None:
             write_jsonl_atomic([*seed, *sidecar], partial_path)
         print(f"chunk {start + len(chunk)}/{len(rows)} rows sampled ({len(sidecar)} kept)")
+    # n_empty counts empty traces among the n_sampled this session
+    # (n_empty <= n_sampled); resumed rows contribute to neither.
     report = {
         "n_rows": len(rows),
         "n_ok": len(sidecar),
@@ -296,7 +303,7 @@ def _run(cfg: Any) -> None:
         [bench_name, lang_code, series["series"]],
         OmegaConf.to_container(cfg, resolve=True),
         {"n_rows": len(merged), "coverage": final_coverage,
-         "n_empty": report["n_empty"],
+         "n_empty_session": report["n_empty"],
          "push_to_hub": push_target, "translator_version": version},
     )
 

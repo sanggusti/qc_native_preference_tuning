@@ -482,6 +482,10 @@ def echo_translate_fn() -> Callable[[list[str]], list[str]]:
 class TruncationError(ValueError):
     """A translation hit max_tokens twice (needs a bigger cap, not more tries)."""
 
+    def __init__(self, message: str, finish_reason: str | None = None):
+        super().__init__(message)
+        self.finish_reason = finish_reason
+
 
 def openai_translate_fn(
     model: str,
@@ -502,9 +506,10 @@ def openai_translate_fn(
     does not serve. Independent prompts run over a thread pool with per-call
     retries; truncation gets exactly one retry (length flakes exist under
     load; real truncation fails deterministically twice). With
-    truncation_as_empty, a persistently truncated prompt yields "" (a
-    mining miss) instead of raising; transport errors always raise so an
-    outage can never masquerade as zero coverage.
+    truncation_as_empty, a length-truncated prompt yields "" (a mining
+    miss) instead of raising; transport errors and non-length finishes
+    (policy, refusal) always raise so an outage can never masquerade as
+    zero coverage.
     """
     if base_url is None and "/" in model:
         raise ValueError(f"translate model {model!r} needs translate_base_url (deploy it on Modal first)")
@@ -518,7 +523,10 @@ def openai_translate_fn(
         )
         choice = response.choices[0]
         if getattr(choice, "finish_reason", "stop") not in ("stop", None):
-            raise TruncationError(f"translation truncated ({choice.finish_reason})")
+            raise TruncationError(
+                f"translation truncated ({choice.finish_reason})",
+                finish_reason=choice.finish_reason,
+            )
         return choice.message.content or ""
 
     def translate(prompts: list[str]) -> list[str]:
@@ -534,15 +542,19 @@ def openai_translate_fn(
             for _ in range(max(retries, 0) + 1):
                 try:
                     return once(client, prompt)
-                except TruncationError:
+                except TruncationError as trunc:
+                    if trunc.finish_reason != "length":
+                        raise  # policy/refusal finishes are never mining misses
                     truncations += 1
                     if truncations > 1 or retries < 1:
                         if truncation_as_empty:
                             return ""
                         raise
-                    last = TruncationError("retrying one length finish")
+                    last = TruncationError("retrying one length finish", finish_reason="length")
                 except Exception as exc:  # noqa: BLE001 - transient endpoint errors
                     last = exc
+            if truncation_as_empty and isinstance(last, TruncationError):
+                return ""  # retries exhausted on a length finish: a miss, not fatal
             raise last  # all tries transient; re-raise the most recent
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:

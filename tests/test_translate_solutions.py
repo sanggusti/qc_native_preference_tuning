@@ -484,6 +484,19 @@ def test_openai_translate_fn_truncation_as_empty_still_raises_transients(monkeyp
     assert calls["n"] == 3
 
 
+def test_openai_translate_fn_converts_length_on_retry_exhaustion(monkeypatch):
+    _fake_openai_module(monkeypatch, [RuntimeError("500"), RuntimeError("500"), ("a", "length")])
+    fn = openai_translate_fn("m", "http://e/v1", workers=1, retries=2, truncation_as_empty=True)
+    assert fn(["p"]) == [""]
+
+
+def test_openai_translate_fn_non_length_finish_always_raises(monkeypatch):
+    _fake_openai_module(monkeypatch, [("x", "content_filter")])
+    fn = openai_translate_fn("m", "http://e/v1", workers=1, retries=2, truncation_as_empty=True)
+    with pytest.raises(TruncationError, match="content_filter"):
+        fn(["p"])
+
+
 def test_openai_translate_fn_thread_pool_preserves_order(monkeypatch):
     seen = []
 
@@ -547,3 +560,11 @@ def test_resolve_translator_threads_truncation_as_empty(monkeypatch):
         skip_budget_check=True, truncation_as_empty=True,
     )
     assert fn(["p"]) == [""]
+    _fake_openai_module(monkeypatch, [("a", "length"), ("b", "length")])
+    fn, _ = resolve_translator(
+        "openai_compatible", "m", "http://e/v1",
+        2048, 0.0, "EMPTY", 300.0, 1, 2, "L40S", 1.0,
+        skip_budget_check=True,
+    )
+    with pytest.raises(TruncationError, match="length"):
+        fn(["p"])
