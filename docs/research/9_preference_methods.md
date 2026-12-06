@@ -61,6 +61,10 @@ Surveyed 2026-12-06; all numbers are author-reported.
   advantages + KL (beta=0.04). DeepSeekMath-RL: ~144k CoT prompts,
   G=64, LR 1e-6. Engine inside R1 and nearly all 2025 open reasoning
   RL (TRL GRPOTrainer). Needs sampling budget: G>=6-8 minimum.
+  Directly on-point: Reinforcement Learning with Semantic Rewards
+  (arXiv:2605.14366) trains Qwen3-4B-Instruct with LoRA rank 64 /
+  alpha 128 on attention + MLP for Tibetan expansion (GRPO, G=8,
+  temp 0.8, LR 5e-7, 1 epoch from cold start).
 - **REINFORCE++** (Hu et al., arXiv:2501.03262): critic-free with
   global-batch advantage normalization; works at k>=1, degrading
   gracefully where GRPO/RLOO groups go all-correct/all-wrong. Best
@@ -86,10 +90,12 @@ Surveyed 2026-12-06; all numbers are author-reported.
 - **RAFT/ReST(-EM)**: same loop formalized. RAFT (positives-only)
   competitive with GRPO/PPO on math-verifiable tasks with faster
   early convergence (arXiv:2504.11343): positives carry most of the
-  signal. Controlled Qwen3-4B-LoRA study (Oct 2026 preprint,
-  provisional): GRPO beats one-shot RFT by ~9-11 pts held-out,
-  iterated RFT recovers ~3. Synthesis: RFT is the cheap 70-80% of RL
-  gains; GRPO adds the rest via negatives at much higher sampling cost.
+  signal. Is it RL or Data (arXiv:2610.25812, Oct 2026 preprint,
+  provisional): GRPO beats one-shot RFT by 8.4-10.9 pts held-out on a
+  procedural counting task (Qwen3-4B-Base + LoRA, matched budgets);
+  iterated RFT recovers 3.2 of the 10.9-pt gap. Synthesis: RFT is the
+  cheap majority of RL gains on verifiable tasks; GRPO adds the rest
+  via negatives at much higher sampling cost.
 - Warning (ReST): iterate against a verifier, not a learned RM
   (RM scores rise while human preference saturates after ~1 step).
 
@@ -141,8 +147,9 @@ Surveyed 2026-12-06; all numbers are author-reported.
    et al., arXiv:2308.01825; arXiv:2504.11343): cheapest direct
    repair, no RM, no pairs; multi-temp diversity required.
 2. GRPO-RLVR (or REINFORCE++ on small budgets): current standard
-   sharpener (Tulu-3 +3.3 GSM8K at 8B; ~+9-11 over one-shot RFT per
-   the provisional Qwen3-4B study). Needs RFT-stage sampling ability.
+   sharpener (Tulu-3 +3.3 GSM8K at 8B; +8.4-10.9 over one-shot RFT per
+   arXiv:2610.25812, provisional preprint). Needs RFT-stage sampling
+   ability.
 3. DPOP (or SimPO) with SFT loss if staying offline: never vanilla
    DPO on math pairs (Pal et al., arXiv:2402.13228); SimPO adds
    length-debiasing (Meng et al., arXiv:2405.14734).

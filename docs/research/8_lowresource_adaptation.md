@@ -109,8 +109,10 @@ fertility math (~3k words), and the LoRA-capacity warning.
   correct generations as rehearsal; mixing foreign SFT sets degrades);
   (2) matched-distribution replay + same-lineage merges (DARE-TIES
   family); (3) RFT/RAFT over plain SFT for math (Yuan et al. 2023:
-  LLaMA-7B GSM8K 35.9% -> 49.3%; Dec 2026 study: RFT captures ~1/3 of
-  GRPO gain from one offline round); (4) exact eval/SFT format matching
+  LLaMA-7B GSM8K 35.9% -> 49.3%; Separating Base-Model and RL
+  Contributions (arXiv:2612.00364, Dec 2026): RFT gains at most a third
+  as much as GRPO on either task studied, from one offline round);
+  (4) exact eval/SFT format matching
   (Tulu-3, Sailor2 treat it as first-order).
 
 ## 5. Landmark table (dataset + method + scale -> delta)
