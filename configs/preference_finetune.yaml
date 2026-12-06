@@ -47,9 +47,10 @@ methods:
     loss_type: kto
     per_device_batch_size: 2
     gradient_accumulation_steps: 2   # effective batch 4, the SFT width
-    max_length: 3072   # prompt (~100) + longest sampled trace (2048 cap)
-    truncation_mode: keep_end        # reasoning traces: the final answer
-                                     # at the end matters most under truncation
+    max_length: 3072   # prompt (~100) + longest sampled trace (2048 cap).
+                       # No truncation_mode: KTOConfig has no such field
+                       # (it truncates keeping the start); the headroom
+                       # means truncation never triggers.
   dpo_discopop:        # DPOP-family fix + SFT loss on chosen (Pal et al.;
                        # never vanilla DPO on math pairs)
     learning_rate: 0.0000005         # Zephyr DPO recipe

@@ -4,8 +4,10 @@ import pytest
 
 from pipeline.training import preference_finetune as pref
 from pipeline.training.preference_finetune import (
+    build_trainer_kwargs,
     check_pairs_coverage,
     check_pairs_language,
+    effective_rows,
     format_pref_prompt,
     map_trainer_args,
     parse_target_modules,
@@ -28,7 +30,6 @@ def _methods():
             "per_device_batch_size": 2,
             "gradient_accumulation_steps": 2,
             "max_length": 3072,
-            "truncation_mode": "keep_end",
         },
         "dpo_discopop": {
             "learning_rate": 5e-7,
@@ -103,6 +104,18 @@ def test_require_method_hyperparams_validates_dpo_losses():
     bad["dpo_sigmoid"]["loss_types"] = []
     with pytest.raises(ValueError, match="loss_types"):
         require_method_hyperparams(bad, "dpo_sigmoid")
+    bad = _methods()
+    bad["dpo_sigmoid"]["loss_types"] = ["orpo"]
+    with pytest.raises(ValueError, match="unknown dpo loss_types"):
+        require_method_hyperparams(bad, "dpo_sigmoid")
+    bad = _methods()
+    bad["kto"]["loss_type"] = "simpo"
+    with pytest.raises(ValueError, match="unknown kto loss_type"):
+        require_method_hyperparams(bad, "kto")
+    bad = _methods()
+    del bad["dpo_sigmoid"]["truncation_mode"]
+    with pytest.raises(ValueError, match="truncation_mode"):
+        require_method_hyperparams(bad, "dpo_sigmoid")
 
 
 def test_format_pref_prompt_renders_without_completion():
@@ -134,6 +147,8 @@ def test_resolve_pairs_repo_explicit_and_default():
         resolve_pairs_repo(None, "sanggusti/gsm8k-min")
         == "sanggusti/gsm8k-min-rft-pairs"
     )
+    with pytest.raises(ValueError, match="blank"):
+        resolve_pairs_repo("  ", "sanggusti/gsm8k-min")
 
 
 def test_map_trainer_args_merges_lora_and_method():
@@ -147,6 +162,29 @@ def test_map_trainer_args_merges_lora_and_method():
     assert args["learning_rate"] == 1e-6 and args["num_train_epochs"] == 2.0
     assert args["max_rows"] == 50 and args["loss_type"] == "kto"
     assert args["loss_types"] is None and args["discopop_tau"] is None
+    assert args["truncation_mode"] is None
+
+
+def test_effective_rows_doubles_for_kto():
+    assert effective_rows("kto", 400) == 800
+    assert effective_rows("dpo_sigmoid", 400) == 400
+
+
+def test_build_trainer_kwargs_matches_trl_field_names():
+    kto_args = map_trainer_args(_lora(), _methods()["kto"], 7)
+    kwargs = build_trainer_kwargs("kto", kto_args, 3, "run")
+    assert kwargs["loss_type"] == "kto" and kwargs["warmup_steps"] == 3
+    assert kwargs["run_name"] == "run" and "truncation_mode" not in kwargs
+    assert "loss_types" not in kwargs and "discopop_tau" not in kwargs
+    dpo_args = map_trainer_args(_lora(), _methods()["dpo_discopop"], 7)
+    kwargs = build_trainer_kwargs("dpo_discopop", dpo_args, 5, "run")
+    assert kwargs["loss_type"] == ["discopop", "sft"]
+    assert kwargs["loss_weights"] == [1.0, 1.0] and kwargs["discopop_tau"] == 0.05
+    assert kwargs["truncation_mode"] == "keep_end" and "loss_types" not in kwargs
+    sig_args = map_trainer_args(_lora(), _methods()["dpo_sigmoid"], 7)
+    kwargs = build_trainer_kwargs("dpo_sigmoid", sig_args, 5, "run")
+    assert kwargs["loss_type"] == ["sigmoid"] and "loss_weights" not in kwargs
+    assert "discopop_tau" not in kwargs
 
 
 def test_warmup_steps_for_uses_effective_batch():
@@ -168,6 +206,47 @@ def test_validate_coverage_floor_matches_sft_rule():
         validate_coverage_floor(0.0, True)
     with pytest.raises(ValueError, match="deviation_note"):
         validate_coverage_floor(0.9, False)
+
+
+def _top_level_bound_names(tree):
+    """Names bound at module top level (descending only into if/try blocks).
+
+    Sibling function bodies do NOT contribute: their imports are local to
+    them and unavailable inside the remote function.
+    """
+    import ast
+
+    bound = set()
+    def targets(target):
+        if isinstance(target, ast.Name):
+            bound.add(target.id)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for elt in target.elts:
+                targets(elt)
+    def visit_block(stmts):
+        for node in stmts:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                bound.add(node.name)
+            elif isinstance(node, ast.Import):
+                bound.update((a.asname or a.name.split(".")[0]) for a in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                bound.update((a.asname or a.name) for a in node.names)
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    targets(target)
+            elif isinstance(node, ast.AnnAssign):
+                targets(node.target)
+            elif isinstance(node, ast.If):
+                visit_block(node.body)
+                visit_block(node.orelse)
+            elif isinstance(node, ast.Try):
+                visit_block(node.body)
+                for handler in node.handlers:
+                    visit_block(handler.body)
+                visit_block(node.orelse)
+                visit_block(node.finalbody)
+    visit_block(tree.body)
+    return bound
 
 
 def test_remote_function_references_no_pipeline_modules():
@@ -195,3 +274,38 @@ def test_remote_function_references_no_pipeline_modules():
         node.id for node in ast.walk(remote) if isinstance(node, ast.Name)
     }
     assert "sft_finetune" not in names
+
+
+def test_remote_function_globals_all_resolve_in_file():
+    import ast
+    import builtins
+
+    source = (pref.PROJECT_ROOT / "pipeline/training/preference_finetune.py").read_text()
+    tree = ast.parse(source)
+    remote = next(
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "train_preference"
+    )
+    nested = [
+        node for node in ast.walk(remote)
+        if node is not remote
+        and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+    assert not nested, "nested scopes defeat the local/global split below"
+    # Lambdas are allowed (row filters); the split stays sound while no
+    # lambda reads a name bound only inside a sibling lambda.
+    available = _top_level_bound_names(tree) | set(dir(builtins))
+    local: set[str] = set()
+    for node in ast.walk(remote):
+        if isinstance(node, ast.arg):
+            local.add(node.arg)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = node.names
+            local.update((a.asname or a.name.split(".")[0]) for a in names)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            local.add(node.id)
+    free = {
+        node.id for node in ast.walk(remote)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+    } - local
+    assert free <= available, f"remote globals missing from the app file: {free - available}"

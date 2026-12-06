@@ -43,7 +43,15 @@ REQUIRED_METHOD_HYPERPARAMS = (
     "per_device_batch_size",
     "gradient_accumulation_steps",
     "max_length",
-    "truncation_mode",
+)
+
+# Loss names TRL 1.19 implements (verified against the pinned source, not
+# the docs): unknown names fail fast locally instead of on a paid GPU.
+KTO_LOSS_TYPES = ("kto", "apo_zero_unpaired")
+DPO_LOSS_TYPES = (
+    "sigmoid", "hinge", "ipo", "exo_pair", "nca_pair", "robust",
+    "bco_pair", "sppo_hard", "aot", "aot_unpaired", "apo_zero",
+    "apo_down", "discopop", "sft", "sigmoid_norm", "udpo",
 )
 
 REQUIRED_PAIR_COLUMNS = ("id", "language", "chosen", "rejected")
@@ -60,17 +68,27 @@ def require_method_hyperparams(methods: Any, method: str) -> dict[str, Any]:
     if method == "kto":
         if fields.get("loss_type") is None:
             missing.append("loss_type")
+        elif fields["loss_type"] not in KTO_LOSS_TYPES:
+            raise ValueError(
+                f"unknown kto loss_type {fields['loss_type']!r}; "
+                f"expected one of {KTO_LOSS_TYPES}"
+            )
     else:
         if not isinstance(fields.get("loss_types"), (list, tuple)) or not fields["loss_types"]:
             missing.append("loss_types")
         weights = fields.get("loss_weights")
-        losses = fields.get("loss_types") or []
-        if weights is not None and len(list(weights)) != len(list(losses)):
+        losses = list(fields.get("loss_types") or [])
+        unknown = [loss for loss in losses if loss not in DPO_LOSS_TYPES]
+        if unknown:
+            raise ValueError(f"unknown dpo loss_types {unknown}; expected subset of {DPO_LOSS_TYPES}")
+        if weights is not None and len(list(weights)) != len(losses):
             raise ValueError(
                 f"loss_weights length {len(list(weights))} must match "
-                f"loss_types length {len(list(losses))}"
+                f"loss_types length {len(losses)}"
             )
-        if "discopop" in list(losses) and fields.get("discopop_tau") is None:
+        if fields.get("truncation_mode") is None:
+            missing.append("truncation_mode")
+        if "discopop" in losses and fields.get("discopop_tau") is None:
             missing.append("discopop_tau")
     if missing:
         raise ValueError(f"method {method!r} lacks required fields: {missing}")
@@ -163,6 +181,50 @@ def run_name_for(benchmark: str, language: str, base: str, replicate: int, metho
     return f"finetune-{benchmark}-{language}-{base}-r{replicate}-pref-{method}"
 
 
+def effective_rows(method: str, n_pairs: int) -> int:
+    """Rows the trainer iterates per epoch: KTO unpairs to 2N, DPO stays N."""
+    return 2 * n_pairs if method == "kto" else n_pairs
+
+
+def build_trainer_kwargs(
+    method: str, args: dict[str, Any], warmup_steps: int, wandb_run: str
+) -> dict[str, Any]:
+    """Config kwargs for KTOConfig/DPOConfig (field names match TRL 1.19).
+
+    KTOConfig has no truncation_mode (KTO truncates to max_length keeping
+    the start); max_length headroom covers our traces, so the asymmetry
+    never triggers. DPO carries the loss combo plus truncation_mode.
+    """
+    kwargs: dict[str, Any] = {
+        "output_dir": "/tmp/pref",
+        "learning_rate": args["learning_rate"],
+        "num_train_epochs": args["num_train_epochs"],
+        "per_device_train_batch_size": args["per_device_train_batch_size"],
+        "gradient_accumulation_steps": args["gradient_accumulation_steps"],
+        "lr_scheduler_type": args["lr_scheduler_type"],
+        "warmup_steps": warmup_steps,
+        "weight_decay": args["weight_decay"],
+        "max_grad_norm": args["max_grad_norm"],
+        "seed": args["seed"],
+        "report_to": ["wandb"],
+        "run_name": wandb_run,
+        "logging_steps": 10,
+        "save_strategy": "no",
+        "max_length": args["max_length"],
+        "beta": args["beta"],
+    }
+    if method == "kto":
+        kwargs["loss_type"] = args["loss_type"]
+        return kwargs
+    kwargs["loss_type"] = list(args["loss_types"])
+    kwargs["truncation_mode"] = args["truncation_mode"]
+    if args.get("loss_weights") is not None:
+        kwargs["loss_weights"] = list(args["loss_weights"])
+    if args.get("discopop_tau") is not None:
+        kwargs["discopop_tau"] = args["discopop_tau"]
+    return kwargs
+
+
 if modal is not None:
     app = modal.App(name="qc-native-preference")
     pref_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
@@ -248,35 +310,21 @@ if modal is not None:
             task_type="CAUSAL_LM",
         )
         eff_batch = args["per_device_train_batch_size"] * args["gradient_accumulation_steps"]
+        # KTO unpairs to 2N rows per epoch (DPO iterates N pairs), so the
+        # warmup denominator is the trainer's effective rows; same-epoch
+        # KTO/DPO step counts still differ by ~2x (comparison caveat).
+        n_effective = effective_rows(method, len(train_dataset))
         warmup_steps = warmup_steps_for(
-            args["warmup_ratio"], len(train_dataset), eff_batch, args["num_train_epochs"]
+            args["warmup_ratio"], n_effective, eff_batch, args["num_train_epochs"]
         )
-        base_kwargs: dict[str, Any] = {
-            "output_dir": "/tmp/pref",
-            "learning_rate": args["learning_rate"],
-            "num_train_epochs": args["num_train_epochs"],
-            "per_device_train_batch_size": args["per_device_train_batch_size"],
-            "gradient_accumulation_steps": args["gradient_accumulation_steps"],
-            "lr_scheduler_type": args["lr_scheduler_type"],
-            "warmup_steps": warmup_steps,
-            "weight_decay": args["weight_decay"],
-            "max_grad_norm": args["max_grad_norm"],
-            "seed": args["seed"],
-            "report_to": ["wandb"],
-            "run_name": job["wandb_run"],
-            "logging_steps": 10,
-            "save_strategy": "no",
-            "max_length": args["max_length"],
-            "truncation_mode": args["truncation_mode"],
-            "beta": args["beta"],
-        }
+        trainer_kwargs = build_trainer_kwargs(method, args, warmup_steps, job["wandb_run"])
         if method == "kto":
             from trl import KTOConfig, KTOTrainer
 
             trainer = KTOTrainer(
                 model=model,
                 ref_model=None,
-                args=KTOConfig(**base_kwargs, loss_type=args["loss_type"]),
+                args=KTOConfig(**trainer_kwargs),
                 train_dataset=train_dataset,
                 processing_class=tokenizer,
                 peft_config=peft_config,
@@ -284,18 +332,10 @@ if modal is not None:
         else:
             from trl import DPOConfig, DPOTrainer
 
-            dpo_kwargs = {
-                **base_kwargs,
-                "loss_type": list(args["loss_types"]),
-            }
-            if args.get("loss_weights") is not None:
-                dpo_kwargs["loss_weights"] = list(args["loss_weights"])
-            if args.get("discopop_tau") is not None:
-                dpo_kwargs["discopop_tau"] = args["discopop_tau"]
             trainer = DPOTrainer(
                 model=model,
                 ref_model=None,
-                args=DPOConfig(**dpo_kwargs),
+                args=DPOConfig(**trainer_kwargs),
                 train_dataset=train_dataset,
                 processing_class=tokenizer,
                 peft_config=peft_config,
@@ -323,6 +363,7 @@ if modal is not None:
             "method": method,
             "train_loss": float(stats.training_loss),
             "train_rows": len(train_dataset),
+            "train_rows_effective": n_effective,
             "pairs_coverage": pairs_coverage,
             "adapter_dir": adapter_dir,
         }
@@ -350,7 +391,10 @@ def map_trainer_args(
         "per_device_train_batch_size": int(method_params["per_device_batch_size"]),
         "gradient_accumulation_steps": int(method_params["gradient_accumulation_steps"]),
         "max_length": int(method_params["max_length"]),
-        "truncation_mode": str(method_params["truncation_mode"]),
+        "truncation_mode": (
+            str(method_params["truncation_mode"])
+            if method_params.get("truncation_mode") is not None else None
+        ),
         "beta": float(method_params["beta"]),
         "loss_type": method_params.get("loss_type"),
         "loss_types": list(method_params["loss_types"]) if method_params.get("loss_types") else None,
@@ -376,9 +420,12 @@ def resolve_pairs_repo(explicit: str | None, train_dataset: str) -> str:
     """Pairs repo for preference training (explicit flag wins).
 
     Defaults to {train_dataset} plus the -rft-pairs suffix, the
-    conventional output of the sampler's pairs mode.
+    conventional output of the sampler's pairs mode. A blank explicit
+    value is refused (it would silently fall back to the default).
     """
-    if explicit:
+    if explicit is not None:
+        if not explicit.strip():
+            raise ValueError("pairs_dataset is blank; pass a repo id or null for the default")
         return explicit
     return f"{train_dataset}-rft-pairs"
 
@@ -437,9 +484,13 @@ def main() -> None:
         )
         # No smoke bypass here: even a capped run submits a paid Modal job.
         deviation = cfg.deviation_note is not None
-        hub_model_id = (
-            require_deviation_hub_id(cfg.hub_model_id) if deviation else cfg.hub_model_id
-        )
+        if not deviation:
+            raise ValueError(
+                "preference matrix runs need planner pref naming first; "
+                "pilots use deviation_note (a pref run must never push onto "
+                "an sft matrix repo)"
+            )
+        hub_model_id = require_deviation_hub_id(cfg.hub_model_id)
         if deviation:
             print(f"DEVIATION (off-matrix diagnostic): {cfg.deviation_note}")
         # The train cell is the sft cell (same base, language, replicate);
@@ -543,8 +594,9 @@ def main() -> None:
             )
         print(
             f"Pushed to {result['hub_model_url']}; {result.get('method', method)} loss "
-            f"{result['train_loss']} on {result.get('train_rows', '?')} rows "
-            f"(pairs coverage {result.get('pairs_coverage', '?')})"
+            f"{result['train_loss']} on {result.get('train_rows', '?')} pairs "
+            f"({result.get('train_rows_effective', '?')} effective rows; "
+            f"pairs coverage {result.get('pairs_coverage', '?')})"
         )
 
     hydra_main_fn()
