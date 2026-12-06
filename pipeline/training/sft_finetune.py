@@ -185,6 +185,12 @@ def check_solutions_language(train_language: str, solution_languages: list[str])
         )
 
 
+def solutions_coverage_gaps(train_ids: list[str], solution_ids: list[str]) -> list[str]:
+    """Train ids missing from the sidecar (empty means full coverage)."""
+    available = set(solution_ids)
+    return [row_id for row_id in train_ids if row_id not in available]
+
+
 def resolve_train_repo(naming_template: str, benchmark: str, language: str) -> str:
     """Format the series naming template (stages prefer the planner-derived job field)."""
     return naming_template.format(benchmark=benchmark, language=language)
@@ -469,6 +475,25 @@ def main() -> None:
             cfg.solutions_dataset, job["train_dataset"],
             bool(series["sft"].get("solutions", False)),
         )
+        if solutions_repo is not None:
+            from datasets import load_dataset as _load_hf_dataset
+
+            train_ids = [
+                str(row["id"])
+                for row in _load_hf_dataset(job["train_dataset"], split="train")
+            ]
+            sol_ids = [
+                str(row["id"])
+                for row in _load_hf_dataset(solutions_repo, split="train")
+            ]
+            gaps = solutions_coverage_gaps(train_ids, sol_ids)
+            if gaps:
+                raise ValueError(
+                    f"solutions sidecar {solutions_repo} lacks {len(gaps)} train ids "
+                    f"(e.g. {gaps[:5]}); partial coverage cannot train (equal-rows "
+                    "discipline) — finish the sidecar first"
+                )
+            print(f"solutions coverage 1.0 ({len(train_ids)} rows joined)")
         print_preflight(
             bench_name, lang_code, base_role, cfg.replicate, hub_model_id, gpu, timeout, job["tier"],
             solutions_repo,

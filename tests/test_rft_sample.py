@@ -32,6 +32,14 @@ def test_select_traces_keeps_first_correct_distinct():
     assert select_traces(["no", "nah"], "7") == []
 
 
+def test_orchestrate_tolerates_null_register():
+    rows = [{"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}]
+    sidecar, _ = orchestrate(
+        rows, {0.0: lambda prompts: ["ends 7"]}, 1, "v", "en", None, "rft"
+    )
+    assert sidecar[0]["register"] is None
+
+
 def test_orchestrate_reports_uncovered_never_fills(tmp_path):
     rows = [
         {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"},

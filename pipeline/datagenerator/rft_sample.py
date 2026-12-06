@@ -3,9 +3,11 @@
 Samples k native-style solutions per train question from the base model at
 mixed temperatures, keeps traces whose final answer matches the target
 (same numeric end-match as the eval scorer), dedups, and persists a
-sidecar-shaped dataset the sft consumer trains unchanged. RFT keeps the
-model's own reasoning style (Yuan et al. 2023: LLaMA-7B GSM8K 35.9 -> 49.3),
-which foreign-style translated solutions do not.
+sidecar-shaped dataset. The sft consumer requires full coverage (checked
+pre-submit, free); a partial sidecar is a coverage finding, not a training
+input. RFT keeps the model's own reasoning style (Yuan et al. 2023:
+LLaMA-7B GSM8K 35.9 -> 49.3), which foreign-style translated solutions do
+not.
 """
 
 from __future__ import annotations
@@ -94,6 +96,11 @@ def orchestrate(
         raise ValueError(f"chunk_size must be >= 1, got {chunk_size}")
     if not fns:
         raise ValueError("need at least one temperature function")
+    if keep_per_row != 1:
+        raise ValueError(
+            f"keep_per_row must be 1 (equal-rows discipline; got {keep_per_row}); "
+            "multi-trace rows need trace-level ids plus a consumer change first"
+        )
     sidecar: list[dict[str, Any]] = []
     uncovered: list[str] = []
     sampled = 0
@@ -124,12 +131,13 @@ def orchestrate(
                 )
         if partial_path is not None:
             write_jsonl_atomic([*seed, *sidecar], partial_path)
+        print(f"chunk {start + len(chunk)}/{len(rows)} rows sampled ({len(sidecar)} kept)")
     report = {
         "n_rows": len(rows),
         "n_ok": len(sidecar),
         "n_sampled": sampled,
         "uncovered": uncovered,
-        "coverage": len(sidecar) / len(rows) if rows else 0.0,
+        "coverage": (len(rows) - len(uncovered)) / len(rows) if rows else 0.0,
         "translator_version": translator_version_value,
         "blueprint_hash": blueprint_hash_value,
     }
@@ -147,6 +155,14 @@ def default_rft_repo(naming_template: str, benchmark: str, language: str) -> str
     from pipeline.datagenerator.derive_split import repo_id
 
     return repo_id(naming_template, benchmark, language) + "-rft"
+
+
+def rft_version(model: str, temperatures: list[float]) -> str:
+    """Version stamp hashing the temperature set (resumes must match it)."""
+    import hashlib
+
+    digest = hashlib.sha256(",".join(str(t) for t in sorted(temperatures)).encode()).hexdigest()
+    return f"rft/{model}-k{len(temperatures)}-{digest[:8]}"
 
 
 def main() -> None:
@@ -203,21 +219,26 @@ def _run(cfg: Any) -> None:
         require_no_clobber(out_path, bool(cfg.overwrite))
     partial_path = out_path.with_name(out_path.stem + "-partial.jsonl")
     done = load_partial(partial_path)
+    rates = load_rates()
+    if cfg.translator != "fake":
+        from pipeline.modal_runner.budget import check_budget
+
+        status = check_budget(rates, estimate_usd(rates, cfg.gpu, cfg.timeout))
+        print(f"budget ok: ${status['remaining_usd']:.2f} remaining after the planned job")
     fns = {
         float(temp): resolve_translator(
             cfg.translator, cfg.sample_model, cfg.sample_base_url,
             cfg.sample_max_tokens, float(temp), cfg.sample_api_key,
             cfg.sample_call_timeout, cfg.sample_workers, cfg.sample_retries,
-            cfg.gpu, cfg.timeout,
+            cfg.gpu, cfg.timeout, skip_budget_check=True,
         )[0]
         for temp in list(cfg.temperatures)
     }
-    version = f"rft/{cfg.sample_model}-k{len(fns)}"
+    version = rft_version(cfg.sample_model, [float(temp) for temp in list(cfg.temperatures)])
     if done:
         check_partial_freshness(done, version, "rft")
         print(f"resuming: {len(done)} rows already sampled")
         rows = [row for row in rows if row["source_id"] not in done]
-    rates = load_rates()
     est_usd = 0.0 if cfg.translator == "fake" else estimate_usd(rates, cfg.gpu, cfg.timeout)
     push_target = cfg.push_to_hub
     if push_target == "default":
@@ -228,14 +249,22 @@ def _run(cfg: Any) -> None:
     print(f"  model verified: {cfg.sample_model} ({cfg.translator})")
     print(f"  cost: ~${est_usd:.2f} est; smoke_max_rows={cfg.max_rows}")
     print(f"  persistence: push_to_hub={push_target}")
+    total_rows = len(rows) + len(done)
     started = _time.monotonic()
     try:
-        sidecar, report = orchestrate(
-            rows, fns, int(cfg.keep_per_row), version,
-            lang_code, language["translation_register"], "rft",
-            chunk_size=int(cfg.sample_chunk_size),
-            partial_path=partial_path, seed=tuple(done.values()),
-        )
+        if not rows and done:
+            print("all rows already sampled; assembling from the partial file")
+            sidecar, report = [], {
+                "n_rows": 0, "n_ok": 0, "n_sampled": 0, "uncovered": [],
+                "coverage": 1.0, "translator_version": version, "blueprint_hash": "rft",
+            }
+        else:
+            sidecar, report = orchestrate(
+                rows, fns, int(cfg.keep_per_row), version,
+                lang_code, language["translation_register"], "rft",
+                chunk_size=int(cfg.sample_chunk_size),
+                partial_path=partial_path, seed=tuple(done.values()),
+            )
     finally:
         if cfg.translator != "fake":
             record_spend(
@@ -243,10 +272,14 @@ def _run(cfg: Any) -> None:
                 f"rft-{bench_name}-{lang_code}", version,
             )
     merged = [*done.values(), *sidecar]
+    merged_ids = {row["id"] for row in merged}
+    all_ids = {row["source_id"] for row in rows} | set(done)
+    final_uncovered = sorted(all_ids - merged_ids)
+    final_coverage = len(merged_ids) / total_rows if total_rows else 0.0
     path = write_jsonl(merged, out_path)
-    print(f"Wrote {len(merged)} rows to {path} (coverage {report['coverage']:.3f})")
-    if report["uncovered"]:
-        print(f"uncovered ({len(report['uncovered'])}): {report['uncovered'][:10]}")
+    print(f"Wrote {len(merged)} rows to {path} (coverage {final_coverage:.3f})")
+    if final_uncovered:
+        print(f"uncovered ({len(final_uncovered)}): {final_uncovered[:10]}")
     if push_target:
         print(f"Pushed to {push_sidecar(merged, push_target, bool(cfg.overwrite))}")
     maybe_log_wandb(
@@ -254,7 +287,7 @@ def _run(cfg: Any) -> None:
         f"datagen-{bench_name}-{lang_code}-rft",
         [bench_name, lang_code, series["series"]],
         OmegaConf.to_container(cfg, resolve=True),
-        {"n_rows": len(merged), "coverage": report["coverage"],
+        {"n_rows": len(merged), "coverage": final_coverage,
          "push_to_hub": push_target, "translator_version": version},
     )
 

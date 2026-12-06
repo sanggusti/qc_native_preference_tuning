@@ -4,7 +4,10 @@
 # base; RFT keeps native style (Yuan et al. 2023).
 # Smoke (no spend, no network):
 #   uv run python -m pipeline.datagenerator.rft_sample \
-#     language=en max_rows=2 translator=fake output_dir=/tmp/rft-smoke
+#     language=en max_rows=2 input_jsonl=tests/fixtures/gsm8k_rft_sample.jsonl \
+#     translator=fake output_dir=/tmp/rft-smoke
+# Note: the fake translator echoes prompts, which never end-match, so the
+# smoke keeps 0 rows (coverage 0.000) and proves plumbing only.
 # Full: serve the base model on Modal vLLM, set sample_base_url, then
 # push_to_hub=default (series naming plus -rft).
 
@@ -12,7 +15,6 @@ benchmark: gsm8k
 language: en
 series: s01a_language_medium
 
-split: train
 input_jsonl: null       # local rows {id, instruction, question, target}; else Hub train split
 input_dataset: null     # override Hub repo id (default: series naming template)
 max_rows: null          # cap for smoke runs; capped runs write -rows{N} files
@@ -38,4 +40,5 @@ timeout: 7200
 
 hydra:
   run:
-    dir: outputs/rft_sample/${now:%Y-%m-%d_%H-%M-%S}
+    dir: .
+  output_subdir: null
