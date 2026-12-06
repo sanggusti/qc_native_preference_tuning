@@ -45,7 +45,7 @@ CELLS: list[tuple[str, str, str, str, str]] = [
     ("med-r2", "medpool r2", "bare-target", "s01m_language_medium/medpool/en/native/primary-r2", "choice"),
 ]
 
-_ANSWER_MARKER = re.compile(r"ANSWER\s*:", re.IGNORECASE)
+_ANSWER_MARKER = re.compile(r"ANSWER\s*:\s*\[?(?:[A-D]|\d)", re.IGNORECASE)
 _HASH_MARKER = re.compile(r"####")
 _BARE_NUMBER = re.compile(r"\A\s*[\d][\d.,]*\s*\Z")
 
@@ -299,16 +299,18 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         ("base-en", "a-en-1ep"),
         ("base-en", "a-en-lr5e5"),
         ("base-en", "b-en-r1"),
+        ("a-en-lr5e5", "a-en-r1"),
         ("base-id", "a-id-r1"),
         ("med-base", "med-r1"),
         ("med-base", "med-r2"),
     ]
     flip_rows = []
-    for base_key, tuned_key in flip_pairs:
-        if not have(base_key, tuned_key):
+    for first_key, second_key in flip_pairs:
+        if not have(first_key, second_key):
             continue
-        flips = paired_flips(cells[base_key]["by_id"], cells[tuned_key]["by_id"])
-        flips["comparison"] = f"{cells[base_key]['label']} vs {cells[tuned_key]['label']}"
+        flips = paired_flips(cells[first_key]["by_id"], cells[second_key]["by_id"])
+        flips["comparison"] = f"{cells[first_key]['label']} vs {cells[second_key]['label']}"
+        flips["base_first"] = cells[first_key]["group"] == "base"
         flip_rows.append(flips)
     if flip_rows:
         (out / "flips.md").write_text(
@@ -317,21 +319,22 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
                     {
                         "comparison": row["comparison"],
                         "n": row["n"],
-                        "base_right_ft_wrong": row["base_right_ft_wrong"],
-                        "base_wrong_ft_right": row["base_wrong_ft_right"],
+                        "first_right_second_wrong": row["base_right_ft_wrong"],
+                        "first_wrong_second_right": row["base_wrong_ft_right"],
                         "mcnemar_p": f"{row['mcnemar_p']:.2g}",
                     }
                     for row in flip_rows
                 ],
-                ["comparison", "n", "base_right_ft_wrong", "base_wrong_ft_right", "mcnemar_p"],
+                ["comparison", "n", "first_right_second_wrong", "first_wrong_second_right", "mcnemar_p"],
             ),
             encoding="utf-8",
         )
         artifacts["tables"]["flips"] = "flips.md"
+        base_rows = [row for row in flip_rows if row["base_first"]]
         flip_bar_plot(
-            [row["comparison"] for row in flip_rows],
-            [row["base_wrong_ft_right"] for row in flip_rows],
-            [row["base_right_ft_wrong"] for row in flip_rows],
+            [row["comparison"] for row in base_rows],
+            [row["base_wrong_ft_right"] for row in base_rows],
+            [row["base_right_ft_wrong"] for row in base_rows],
             out / "flips.png",
             "Paired flips: base vs finetuned",
         )
