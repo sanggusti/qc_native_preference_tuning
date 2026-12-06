@@ -1,0 +1,36 @@
+| date | job | gpu | seconds | usd |
+|---|---|---|---|---|
+| 2026-12-05 | sft-gsm8k-en-primary-r1 | A100 | 14 | 0.008 |
+| 2026-12-05 | sft-gsm8k-en-primary-r1 | A100 | 46 | 0.0257 |
+| 2026-12-05 | sft-gsm8k-en-primary-r1 | A100 | 23 | 0.013 |
+| 2026-12-05 | sft-gsm8k-en-primary-r1 | A100 | 99 | 0.0555 |
+| 2026-12-05 | sft-gsm8k-en-primary-r1 | A100 | 931 | 0.5173 |
+| 2026-12-05 | eval-r1-en-smoke | A10G | 900 | 0.15 |
+| 2026-12-05 | sft-medpool-en-primary-r1 | A100 | 707 | 0.3929 |
+| 2026-12-06 | solutions-gsm8k-id | L40S | 23 | 0.0063 |
+| 2026-12-06 | solutions-gsm8k-jv | L40S | 22 | 0.006 |
+| 2026-12-06 | solutions-gsm8k-su | L40S | 22 | 0.0059 |
+| 2026-12-06 | solutions-gsm8k-min | L40S | 73 | 0.0194 |
+| 2026-12-06 | solutions-gsm8k-id | L40S | 0 | 0.0 |
+| 2026-12-06 | solutions-gsm8k-min | L40S | 371 | 0.0979 |
+| 2026-12-06 | solutions-gsm8k-id | L40S | 800 | 0.2112 |
+| 2026-12-06 | solutions-gsm8k-jv | L40S | 866 | 0.2285 |
+| 2026-12-06 | solutions-gsm8k-su | L40S | 933 | 0.2464 |
+| 2026-12-06 | sft-medpool-en-primary-r2 | A100 | 729 | 0.4052 |
+| 2026-12-06 | solutions-gsm8k-min | L40S | 463 | 0.1222 |
+| 2026-12-06 | solutions-gsm8k-min | L40S | 165 | 0.0437 |
+| 2026-12-06 | solutions-gsm8k-min | L40S | 690 | 0.1821 |
+| 2026-12-06 | solutions-gsm8k-id | L40S | 10 | 0.0028 |
+| 2026-12-06 | solutions-gsm8k-jv | L40S | 11 | 0.0031 |
+| 2026-12-06 | solutions-gsm8k-su | L40S | 11 | 0.0031 |
+| 2026-12-06 | solutions-gsm8k-min | L40S | 16 | 0.0044 |
+| 2026-12-06 | eval-medpool-en-base | A10G | 900 | 0.15 |
+| 2026-12-06 | eval-medpool-en-r1 | A10G | 900 | 0.15 |
+| 2026-12-06 | eval-medpool-en-r2 | A10G | 900 | 0.15 |
+| 2026-12-06 | sft-gsm8k-en-primary-r1 | A100 | 106 | 0.0592 |
+| 2026-12-06 | sft-gsm8k-en-primary-r1 | A100 | 462 | 0.2572 |
+| 2026-12-06 | sft-gsm8k-id-primary-r1 | A100 | 729 | 0.405 |
+| 2026-12-06 | sft-gsm8k-en-primary-r1 | A100 | 315 | 0.1751 |
+| 2026-12-06 | sft-gsm8k-en-primary-r1 | A100 | 477 | 0.2653 |
+| 2026-12-06 | eval-dev-epoch1-lr5e5 | A10G | 1800 | 0.3 |
+|  | TOTAL (recipe program) |  |  | 4.6624 |
