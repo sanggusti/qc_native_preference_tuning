@@ -6,8 +6,11 @@ import pytest
 
 from pipeline.training.sft_finetune import (
     check_backend_slug,
+    check_solutions_coverage,
+    check_solutions_language,
     format_example,
     format_sft_example,
+    format_sft_solution,
     get_with_spend,
     map_trainer_args,
     parse_target_modules,
@@ -177,6 +180,23 @@ class _Call:
 def test_format_sft_example_renders_one_row():
     row = {"instruction": "I", "question": "Q", "target": 42}
     assert format_sft_example(row) == "I\n\nQ\n\n42"
+
+
+def test_format_sft_solution_renders_full_solution():
+    row = {"instruction": "I", "question": "Q", "answer": "Why.\n#### 7"}
+    assert format_sft_solution(row) == "I\n\nQ\n\nWhy.\n#### 7"
+
+
+def test_check_solutions_coverage_refuses_missing_ids():
+    check_solutions_coverage(["a", "b"], {"a": "x", "b": "y"})
+    with pytest.raises(ValueError, match="s-9"):
+        check_solutions_coverage(["a", "s-9"], {"a": "x"})
+
+
+def test_check_solutions_language_refuses_wrong_sidecar():
+    check_solutions_language("jv", ["jv", "jv"])
+    with pytest.raises(ValueError, match="mixes languages"):
+        check_solutions_language("jv", ["jv", "id"])
 
 
 def test_warmup_steps_for_scales_ratio_by_total_steps():

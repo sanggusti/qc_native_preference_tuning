@@ -153,6 +153,35 @@ def format_sft_example(example: dict[str, Any]) -> str:
     )
 
 
+def format_sft_solution(example: dict[str, Any]) -> str:
+    """One train row as question->full-solution SFT text (approach A)."""
+    return format_example(
+        str(example["instruction"]), str(example["question"]), str(example["answer"])
+    )
+
+
+def check_solutions_coverage(train_ids: list[str], solutions: dict[str, str]) -> None:
+    """Refuse unless every train id has a translated solution (never trim)."""
+    missing = [row_id for row_id in train_ids if row_id not in solutions]
+    if missing:
+        raise ValueError(
+            f"{len(missing)} train ids lack translated solutions, e.g. {missing[:5]}"
+        )
+
+
+def check_solutions_language(train_language: str, solution_languages: list[str]) -> None:
+    """Refuse a sidecar whose rows are not all in the train language.
+
+    GSM8K ids are identical across languages, so id coverage cannot catch
+    joining jv rows with an id sidecar; the sidecar language column can.
+    """
+    wrong = sorted({language for language in solution_languages if language != train_language})
+    if wrong:
+        raise ValueError(
+            f"solutions sidecar mixes languages {wrong}, expected {train_language!r}"
+        )
+
+
 def resolve_train_repo(naming_template: str, benchmark: str, language: str) -> str:
     """Format the series naming template (stages prefer the planner-derived job field)."""
     return naming_template.format(benchmark=benchmark, language=language)
@@ -249,8 +278,21 @@ if modal is not None:
         rows = load_dataset(job["train_repo"], split="train")
         if args["max_rows"] is not None:
             rows = rows.select(range(min(args["max_rows"], len(rows))))
+        if job.get("solutions_repo"):
+            sol_rows = load_dataset(job["solutions_repo"], split="train")
+            solutions = {str(row["id"]): str(row["answer"]) for row in sol_rows}
+            check_solutions_coverage([str(row["id"]) for row in rows], solutions)
+            check_solutions_language(
+                job["train_language"], [str(row["language"]) for row in sol_rows]
+            )
+            rows = rows.map(lambda row: {"answer": solutions[str(row["id"])]})
+            print(f"training question->solution on {len(rows)} joined rows")
+        else:
+            print("training question->target (no solutions_repo; approach B)")
 
         def formatting_func(example: dict[str, Any]) -> str:
+            if job.get("solutions_repo"):
+                return format_sft_solution(example)
             return format_sft_example(example)
 
         peft_config = LoraConfig(
@@ -327,10 +369,13 @@ def print_preflight(
     gpu: str,
     timeout: int,
     tier: int,
+    solutions_repo: str | None = None,
 ) -> None:
     """Print the AGENTS.md pre-flight checklist before submitting the Modal job."""
     print("Pre-flight: sft finetune")
     print(f"  cell: benchmark={benchmark} language={language} base={base} replicate={replicate}")
+    mode = f"question->solution ({solutions_repo})" if solutions_repo else "question->target"
+    print(f"  completion: {mode}")
     print(f"  tier/floor: tier {tier}, planner name verified, floor cleared")
     print(f"  compute: Modal GPU {gpu}, timeout {timeout}")
     print(f"  persistence: {hub_model_id} (merged model; adapter kept alongside)")
@@ -384,12 +429,15 @@ def main() -> None:
         rates = load_rates()
         check_budget(rates, estimate_usd(rates, gpu, timeout))
         print_preflight(
-            bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, gpu, timeout, job["tier"]
+            bench_name, lang_code, base_role, cfg.replicate, cfg.hub_model_id, gpu, timeout, job["tier"],
+            cfg.solutions_dataset,
         )
         modal_job = {
             "trainer_args": trainer_args,
             "base_model": series["base_models"][base_role],
             "train_repo": job["train_dataset"],
+            "train_language": lang_code,
+            "solutions_repo": cfg.solutions_dataset,
             "hub_model_id": cfg.hub_model_id,
             "private": bool(cfg.private),
             "wandb_run": run_name_for(bench_name, lang_code, base_role, cfg.replicate),

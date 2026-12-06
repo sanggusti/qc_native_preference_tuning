@@ -1,0 +1,3 @@
+{"answer_en": "Let S be the amount Alexis paid for the shoes.\nShe spent S + 30 + 46 + 38 + 11 + 18 = S + <<+30+46+38+11+18=143>>143.\nShe used all but $16 of her budget, so S + 143 = 200 - 16 = 184.\nThus, Alexis paid S = 184 - 143 = $<<184-143=41>>41 for the shoes.\n#### 41", "id": "gsm8k-train-00001", "real_id": "gsm8k-train-00008"}
+{"answer_en": "Lisa earned $60 * 1/2 = $<<60*1/2=30>>30.\nTommy earned $30 * 1/2 = $<<30*1/2=15>>15.\nLisa earned $30 - $15 = $<<30-15=15>>15 more than Tommy.\n#### 15", "id": "gsm8k-train-00002", "real_id": "gsm8k-train-00036"}
+{"answer_en": "Carlos memorized 24/6=<<24/6=4>>4 digits of pi.\nSam memorized 4+6=10 digits of pi.\n#### 10", "id": "gsm8k-train-00003", "real_id": "gsm8k-train-00048"}
