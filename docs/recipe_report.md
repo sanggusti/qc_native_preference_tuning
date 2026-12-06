@@ -34,7 +34,7 @@ Eleven eval cells, all temperature 0 per the pinned series decoding (plan thread
 | 1ep (dev) | 0.682 | [0.657, 0.707] |
 | r1 3ep | 0.577 | [0.550, 0.603] |
 
-Per-knob, harm is consistent: at the pinned LR, 3 epochs (0.577) is worse than 1 epoch (0.682); at 3 epochs, 2e-4 (0.577) is worse than 5e-5 (0.626), and the paired lr5e5-vs-r1 comparison separates them (212 to 148 flips, McNemar p = 8.7e-4, now a flips.md row) despite overlapping CIs. Every tested dose sits ~12 points under base with no plateau in sight; whether harm vanishes below the tested doses is untested, so the recipe direction, not just its magnitude, is suspect at this scale.
+Per-knob, harm is consistent: at the pinned LR, 3 epochs (0.577) is worse than 1 epoch (0.682); at 3 epochs, 2e-4 (0.577) is worse than 5e-5 (0.626), and the paired lr5e5-vs-r1 comparison separates them (212 to 148 flips, McNemar p = 8.7e-4, now a flips.md row) despite overlapping CIs. Gaps to base run 11.5 points (1ep), 17.1 points (lr5e5), and 22.0 points (3ep); no tested dose comes close, so the recipe direction, not just its magnitude, is suspect at this scale.
 
 ## 3. Approach (B) is dead on both task types
 
@@ -42,7 +42,7 @@ Per-knob, harm is consistent: at the pinned LR, 3 epochs (0.577) is worse than 1
 
 *Figure 2. Bare-letter SFT collapses medpool-en below chance on both replicates. Gray dotted: chance 0.25; blue dashed: criterion-1 bar (base + 0.05 = 0.626).*
 
-On medpool-en the base scores 0.576 [.514, .636]; r1 scores 0.124 [.084, .168] and r2 0.140 [.100, .184] (item-bootstrap 95%; Wilson in the companion table). Criterion-1 (>= 0.626) fails by ~50 points on both replicates. The mechanism is visible in the completions: the finetuned model emits free-text medical prose, hitting ANSWER: [A-D] on only 48/250 items (19.2%), because training never showed the choices block the eval requires. On gsm8k-en the (B) r1 scores 5/50 = 0.10 (base 0.797): bare-number completions with no reasoning, exactly what prompt->bare-target training teaches. Two task types, two mechanisms (format collapse, CoT collapse), same verdict.
+On medpool-en the base scores 0.576 [.516, .636]; r1 scores 0.124 [.084, .168] and r2 0.140 [.100, .184] (item-bootstrap 95%; Wilson in the companion table). Criterion-1 (>= 0.626) fails by ~50 points on both replicates. The mechanism is visible in the completions: the finetuned model emits free-text medical prose, r1 hitting ANSWER: [A-D] on only 48/250 items (19.2%; r2: 57), because training never showed the choices block the eval requires. On gsm8k-en the (B) r1 scores 5/50 = 0.10 (base 0.797): bare-number completions with no reasoning, exactly what prompt->bare-target training teaches. Two task types, two mechanisms (format collapse, CoT collapse), same verdict.
 
 ## 4. Pilots by language (approach A)
 
@@ -62,7 +62,7 @@ The id pilot degrades its own language by 12 points and English by 13. No langua
 
 ![Paired flips](../results/recipe/flips.png)
 
-*Figure 4. Every comparison loses far more items than it gains; all McNemar p-values are below 1e-14 (`results/recipe/flips.md`).*
+*Figure 4. Every plotted base-vs-tuned comparison loses far more items than it gains; all plotted McNemar p-values are below 1e-9 (the table additionally holds the lr5e5-vs-r1 pair at p = 8.7e-4).*
 
 ![Output-convention shares](../results/recipe/format-shift.png)
 
@@ -72,7 +72,7 @@ Two exhibits from the en pilot flips (target 18, model answers 88; target 64, mo
 
 ## 6. Cost
 
-Recipe-program Modal spend is $4.66 total (`results/recipe/cost.md`): $2.58 across 12 sft entries (~$0.40-0.52 per 1,000-row A100 finetune), ~$0.15 per recorded 250-item A10G eval cell, $1.18 for the four-language solution translation (full-split eval serving has no ledger row). The dose ladder itself (the 1ep + lr5e5 deviation finetunes, the $0.1751 + $0.2653 sft rows) cost $0.44.
+Recipe-program Modal spend is $4.66 total (`results/recipe/cost.md`): $2.58 across 12 sft entries (~$0.40-0.52 per 1,000-row A100 finetune), ~$0.15 per recorded 250-item A10G eval cell, $1.18 for the four-language solution translation (full-split eval serving has no ledger row). The dose ladder itself (the 1ep + lr5e5 deviation finetunes, the $0.1751 + $0.2653 sft rows, matched to the two -dev wandb runs by wall time) cost $0.44.
 
 ## 7. What this means and what comes next
 
