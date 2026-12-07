@@ -214,6 +214,14 @@ def test_validate_coverage_floor():
         validate_coverage_floor(0.9, False)
 
 
+def test_validate_coverage_floor_enforces_series_pin():
+    assert validate_coverage_floor(0.35, False, 0.35) == 0.35
+    assert validate_coverage_floor(0.9, False, 0.35) == 0.9
+    assert validate_coverage_floor(0.2, True, 0.35) == 0.2
+    with pytest.raises(ValueError, match="below the series pin 0.35"):
+        validate_coverage_floor(0.2, False, 0.35)
+
+
 def test_check_solutions_coverage_returns_partial_above_floor():
     assert check_solutions_coverage(["a", "b"], {"a": "x"}, 0.5) == 0.5
     assert check_solutions_coverage(["a", "b"], {"a", "b"}, 1.0) == 1.0
@@ -249,6 +257,7 @@ def test_resolve_solutions_repo_explicit_wins_then_series_default():
     assert resolve_solutions_repo("custom/repo", "sanggusti/gsm8k-jv", True) == "custom/repo"
     assert resolve_solutions_repo(None, "sanggusti/gsm8k-jv", True) == "sanggusti/gsm8k-jv-solutions"
     assert resolve_solutions_repo(None, "sanggusti/gsm8k-jv", False) is None
+    assert resolve_solutions_repo(None, "sanggusti/gsm8k-jv", True, "-rft") == "sanggusti/gsm8k-jv-rft"
 
 
 def test_warmup_steps_for_scales_ratio_by_total_steps():

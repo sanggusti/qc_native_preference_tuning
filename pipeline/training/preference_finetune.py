@@ -107,20 +107,22 @@ def validate_pairs_schema(columns: Collection[str]) -> None:
         raise ValueError(f"pairs sidecar lacks required columns: {missing}")
 
 
-def validate_coverage_floor(min_coverage: float, deviation: bool) -> float:
+def validate_coverage_floor(
+    min_coverage: float, deviation: bool, pin: float = 1.0
+) -> float:
     """Coverage floor both gates enforce (CLI pre-submit and remote).
 
-    Same rule as the sft backend: below-1.0 floors train on covered
-    subsets only, so they need a deviation note; matrix cells keep 1.0.
+    Same rule as the sft backend: the floor may not go below the series
+    pin without a deviation note (matrix cells train at the pin).
     (Local copy: the remote function cannot import pipeline modules.)
     """
     floor = float(min_coverage)
     if not 0.0 < floor <= 1.0:
         raise ValueError(f"min_coverage must be in (0, 1], got {floor}")
-    if floor < 1.0 and not deviation:
+    if floor < pin and not deviation:
         raise ValueError(
-            "min_coverage below 1.0 needs deviation_note "
-            "(matrix cells train full sidecars)"
+            f"min_coverage {floor} below the series pin {pin} needs "
+            "deviation_note (matrix cells train at the pin)"
         )
     return floor
 
@@ -280,6 +282,7 @@ if modal is not None:
             validate_coverage_floor(
                 float(job.get("min_coverage", 1.0)),
                 bool(job.get("deviation", False)),
+                float(job.get("min_coverage_pin", 1.0)),
             ),
         )
         check_pairs_language(
@@ -416,6 +419,35 @@ def map_trainer_args(
     }
 
 
+def select_pref_backend(
+    series: Any,
+    benchmark: str,
+    base_role: str,
+    train_language: str,
+    replicate: int,
+    method: str,
+    deviation: bool,
+) -> str:
+    """Backend cell a preference run trains against.
+
+    Matrix runs use the method's own cell (exact planner-name check
+    downstream); deviation pilots on a series without pref cells ride
+    the sft cell for the same train tuple (dev-* Hub id enforced
+    downstream). Non-deviation runs without a method cell keep the
+    method so the check below raises the no-cell error.
+    """
+    from pipeline.preflight import find_finetune
+
+    if (
+        find_finetune(series, benchmark, base_role, train_language, method, replicate)
+        is not None
+    ):
+        return method
+    if deviation:
+        return "sft"
+    return method
+
+
 def resolve_pairs_repo(explicit: str | None, train_dataset: str) -> str:
     """Pairs repo for preference training (explicit flag wins).
 
@@ -477,32 +509,35 @@ def main() -> None:
         bench_name, lang_code = cfg.benchmark.name, cfg.language.code
         base_role = cfg.base
         method = str(cfg.method)
+        pref_block = series.get("pref")
+        if pref_block is None or pref_block.get("methods") is None:
+            raise ValueError(
+                f"series {series.series} pins no pref.methods recipes; run "
+                "preference training on a series that does (s01b+)"
+            )
         # Plain-container the recipes: the helper takes dicts/lists, and
         # OmegaConf ListConfig is neither a list nor a tuple.
         method_params = require_method_hyperparams(
-            OmegaConf.to_container(cfg.methods, resolve=True), method
+            OmegaConf.to_container(pref_block["methods"], resolve=True), method
         )
         # No smoke bypass here: even a capped run submits a paid Modal job.
         deviation = cfg.deviation_note is not None
-        if not deviation:
-            raise ValueError(
-                "preference matrix runs need planner pref naming first; "
-                "pilots use deviation_note (a pref run must never push onto "
-                "an sft matrix repo)"
-            )
-        hub_model_id = require_deviation_hub_id(cfg.hub_model_id)
+        hub_model_id = (
+            require_deviation_hub_id(cfg.hub_model_id) if deviation else cfg.hub_model_id
+        )
         if deviation:
             print(f"DEVIATION (off-matrix diagnostic): {cfg.deviation_note}")
-        # The train cell is the sft cell (same base, language, replicate);
-        # the method only changes the trainer. Deviation pilots skip the
-        # name check; a registered pref matrix needs its own series work.
+        backend = select_pref_backend(
+            series, bench_name, base_role, lang_code,
+            int(cfg.replicate), method, deviation,
+        )
         job = check_finetune_cell(
             series,
             benchmark=bench_name,
             base=base_role,
             language=lang_code,
             replicate=int(cfg.replicate),
-            backend="sft",
+            backend=backend,
             hub_model_id=hub_model_id,
             max_tier=int(cfg.max_tier),
             allow_name_mismatch=deviation,
@@ -536,7 +571,12 @@ def main() -> None:
         ]
         pair_rows = _load_hf_dataset(pairs_repo, split="train")
         validate_pairs_schema(pair_rows.column_names)
-        floor = validate_coverage_floor(float(cfg.min_coverage), deviation)
+        pin = float(series["pref"].get("min_coverage", 1.0))
+        floor = validate_coverage_floor(
+            float(cfg.min_coverage) if cfg.min_coverage is not None else pin,
+            deviation,
+            pin,
+        )
         pair_ids = [str(row["id"]) for row in pair_rows]
         coverage = check_pairs_coverage(train_ids, set(pair_ids), floor)
         n_joined = len(set(pair_ids) & set(train_ids))
@@ -555,7 +595,8 @@ def main() -> None:
             "train_repo": job["train_dataset"],
             "train_language": lang_code,
             "pairs_repo": pairs_repo,
-            "min_coverage": float(cfg.min_coverage),
+            "min_coverage": floor,
+            "min_coverage_pin": pin,
             "deviation": deviation,
             "hub_model_id": hub_model_id,
             "private": bool(cfg.private),

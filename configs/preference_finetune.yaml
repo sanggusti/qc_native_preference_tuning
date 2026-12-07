@@ -8,9 +8,10 @@
 # Provenance (docs/research/9_preference_methods.md): ORPO/SimPO trainers
 # were dropped in TRL 1.x, so the offline ladder is KTO, DPO discopop+sft
 # (the DPOP-family fix with SFT loss on chosen) and vanilla DPO as the
-# predicted-negative control. LoRA shape, seeds, scheduler, GPU and
-# timeout are the series sft constants (comparability with sft runs);
-# only the loss, beta, LR, epochs, batch and length cap are per-method.
+# predicted-negative control. Method recipes live in the series pref block
+# (the single pin); LoRA shape, seeds, scheduler, GPU and timeout are the
+# series sft constants (comparability with sft runs). Refuses series
+# without a pref pin.
 
 defaults:
   - series: s01_language_medium
@@ -23,7 +24,7 @@ replicate: 1
 method: kto            # kto | dpo_discopop | dpo_sigmoid
 hub_model_id: null     # required; deviation pilots use sanggusti/dev-*
 condition: null        # for wandb tags only
-max_tier: 1            # pref pilots ride the sft cell's tier gates
+max_tier: 1            # the method block sits at tier 1
 max_rows: null         # cap train rows for smoke runs (50)
 epochs: null           # override pinned n_epochs for smoke runs (1)
 learning_rate: null    # deviation-only LR override; null = pinned
@@ -33,42 +34,7 @@ deviation_note: null      # set to label an off-matrix diagnostic run; allows a
                           # the planner-name check. Never for matrix cells.
 pairs_dataset: null    # explicit pairs repo id, or null for the default
                        # ({train_dataset}-rft-pairs from the sampler)
-min_coverage: 1.0      # tolerated pairs coverage floor; RFT pairs are partial
-                       # by construction, so pilots pass an explicit floor
-                       # with deviation_note. Matrix cells keep 1.0.
+min_coverage: null      # override of the series pref.min_coverage pin; null takes
+                          # the pin. Below-pin overrides need deviation_note.
 private: false
 output_dir: data/pref
-
-methods:
-  kto:                 # Ethayarajh et al., ICML 2024; Zephyr-KTO recipe
-    learning_rate: 0.0000005
-    n_epochs: 1
-    beta: 0.1          # paper/TRL default risk aversion
-    loss_type: kto
-    per_device_batch_size: 2
-    gradient_accumulation_steps: 2   # effective batch 4, the SFT width
-    max_length: 3072   # prompt (~100) + longest sampled trace (2048 cap).
-                       # No truncation_mode: KTOConfig has no such field
-                       # (it truncates keeping the start); the headroom
-                       # means truncation never triggers.
-  dpo_discopop:        # DPOP-family fix + SFT loss on chosen (Pal et al.;
-                       # never vanilla DPO on math pairs)
-    learning_rate: 0.0000005         # Zephyr DPO recipe
-    n_epochs: 1
-    beta: 0.1          # Zephyr DPO recipe
-    loss_types: [discopop, sft]
-    loss_weights: [1.0, 1.0]         # pilot default, equal weighting
-    discopop_tau: 0.05               # paper default (TRL docstring)
-    per_device_batch_size: 1         # DPO holds policy+ref x chosen+rejected
-    gradient_accumulation_steps: 4   # effective batch 4, the SFT width
-    max_length: 3072
-    truncation_mode: keep_end
-  dpo_sigmoid:         # vanilla DPO: the predicted-negative control
-    learning_rate: 0.0000005
-    n_epochs: 1
-    beta: 0.1
-    loss_types: [sigmoid]
-    per_device_batch_size: 1
-    gradient_accumulation_steps: 4
-    max_length: 3072
-    truncation_mode: keep_end

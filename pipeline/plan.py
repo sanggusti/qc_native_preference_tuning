@@ -32,9 +32,15 @@ from src.utils.registry import (  # noqa: E402
 
 # One stage module per training backend. The managed loop is the default; `sft` is the
 # transparent LoRA loop with fixed seeds used by the platform-independence check.
+# Preference backends share one module; the backend name IS the method name, passed
+# through as method= so no alias table can drift (S01b tier-1 method block).
+PREF_ENTRY_POINT = "pipeline.training.preference_finetune"
 FINETUNE_ENTRY_POINTS = {
     "autoscientist": "pipeline.training.autoscientist_finetune",
     "sft": "pipeline.training.sft_finetune",
+    "kto": PREF_ENTRY_POINT,
+    "dpo_sigmoid": PREF_ENTRY_POINT,
+    "dpo_discopop": PREF_ENTRY_POINT,
 }
 
 
@@ -120,11 +126,12 @@ def render_commands(series: DictConfig, cells: list[dict], stage: str) -> str:
             module = FINETUNE_ENTRY_POINTS.get(job["backend"])
             if module is None:
                 raise ValueError(f"no finetune entry point for backend {job['backend']!r}")
+            method_arg = f" method={job['backend']}" if module == PREF_ENTRY_POINT else ""
             lines.append(
                 f"uv run python -m {module} "
                 f"series={series.series} benchmark={job['benchmark']} "
                 f"base={job['base_role']} language={job['train_language']} "
-                f"replicate={job['replicate']} hub_model_id={job['model']}"
+                f"replicate={job['replicate']} hub_model_id={job['model']}{method_arg}"
             )
     if stage in ("all", "eval"):
         lines.append("# eval: one Inspect run per cell")

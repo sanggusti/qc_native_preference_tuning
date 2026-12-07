@@ -14,6 +14,7 @@ from pipeline.training.preference_finetune import (
     require_method_hyperparams,
     resolve_pairs_repo,
     run_name_for,
+    select_pref_backend,
     validate_coverage_floor,
     validate_pairs_schema,
     warmup_steps_for,
@@ -206,6 +207,36 @@ def test_validate_coverage_floor_matches_sft_rule():
         validate_coverage_floor(0.0, True)
     with pytest.raises(ValueError, match="deviation_note"):
         validate_coverage_floor(0.9, False)
+
+
+def test_validate_coverage_floor_enforces_series_pin():
+    assert validate_coverage_floor(0.3, False, 0.3) == 0.3
+    assert validate_coverage_floor(0.9, False, 0.3) == 0.9
+    with pytest.raises(ValueError, match="below the series pin 0.3"):
+        validate_coverage_floor(0.2, False, 0.3)
+
+
+def test_select_pref_backend_uses_method_cell_or_sft_fallback():
+    from src.utils.registry import load_series
+
+    s01b = load_series("s01b_language_medium")
+    assert select_pref_backend(s01b, "gsm8k", "primary", "min", 1, "kto", False) == "kto"
+    assert select_pref_backend(s01b, "gsm8k", "primary", "min", 1, "kto", True) == "kto"
+    s01a = load_series("s01a_language_medium")
+    assert select_pref_backend(s01a, "gsm8k", "primary", "min", 1, "kto", True) == "sft"
+    assert select_pref_backend(s01a, "gsm8k", "primary", "min", 1, "kto", False) == "kto"
+
+
+def test_s01b_pref_recipes_resolve_for_every_method():
+    from omegaconf import OmegaConf
+
+    from src.utils.registry import load_series
+
+    series = load_series("s01b_language_medium")
+    methods = OmegaConf.to_container(series.pref.methods, resolve=True)
+    for method in ("kto", "dpo_sigmoid", "dpo_discopop"):
+        params = require_method_hyperparams(methods, method)
+        assert params["learning_rate"] == 5e-6 and params["n_epochs"] == 3
 
 
 def _top_level_bound_names(tree):

@@ -82,6 +82,14 @@ def validate_series(series: DictConfig) -> None:
         if code not in series.languages:
             raise ValueError(f"series {name!r} sets a tier for language {code!r} not in series")
     slugs = series.naming.get("backend_slugs") or {}
+    seen_slugs: dict[str, str] = {}
+    for backend_name, slug in slugs.items():
+        if slug in seen_slugs:
+            raise ValueError(
+                f"series {name!r} gives backends {seen_slugs[slug]!r} and "
+                f"{backend_name!r} the same slug {slug!r}; Hub model names would collide"
+            )
+        seen_slugs[slug] = backend_name
     for cond_name, cond in series.conditions.items():
         for base in cond.get("bases") or []:
             if base not in series.base_models:

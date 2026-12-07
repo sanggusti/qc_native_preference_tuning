@@ -8,7 +8,8 @@ Every series, every paid run and every artifact is recorded here. The planner ou
 |---|---|---|---|---|
 | S01 | `configs/series/s01_language_medium.yaml` | which language of finetuning data is best for each target language: native, English anchor, Indonesian pivot or pooled (docs/methodology.md) | superseded by S01m for execution (2026-12-05 amendment; managed backend unfundable); design record only | 9bf22cb10bf16f2a61bc87a63c3d939f116519b9 (recorded 2026-12-02, #109; last commit before the first paid probe runs; frozen, see section 4) |
 | S01m | `configs/series/s01m_language_medium.yaml` | same as S01, every finetune on the sft backend (Modal LoRA, literature-pinned recipe) | bare-target pilot falsified the data format (en r1 0.10 vs 0.797 base; medpool r1/r2 0.124/0.14 vs 0.576); kept as the (B) evidence series, no further finetunes | 9bf22cb (inherits the S01 freeze; deltas via section 4 only) |
-| S01a | `configs/series/s01a_language_medium.yaml` | same as S01m, training question->full-solution from the -solutions sidecars | in progress: sidecars pushed (4x1000); en + id pilots next (#182) | 9bf22cb (inherits the S01 freeze; deltas via section 4 only) |
+| S01a | `configs/series/s01a_language_medium.yaml` | same as S01m, training question->full-solution from the -solutions sidecars | translated-style SFT harms dose-dependently (en 0.577, id 0.552 vs 0.797 base); kept as evidence, matrix parked (docs/recipe_report.md) | 9bf22cb (inherits the S01 freeze; deltas via section 4 only) |
+| S01b | `configs/series/s01b_language_medium.yaml` | same question as S01a; sft trains on RFT native traces (-rft), tier-1 method block crosses the core arms with KTO/DPO-sigmoid/DPO-discopop on -rft-pairs | registered, pre-matrix (this PR); tier-0 data complete after the en/id gap sampling | TBD at merge (first paid matrix run follows items 2-4 of the handover) |
 | S02 | to be created from S01 with `max_iterations: 3`, `target_win_rate: 1.0` | does the adaptive AutoScientist loop change the language ranking | planned after S01 tier 0 | |
 | S03 | to be created | preference tuning with cross-lingual consistency pairs | planned | |
 | S04 | to be created | additional benchmarks and the second language wave (ban, bjn, bug, mad) | planned | |
@@ -46,6 +47,18 @@ Per tier (finetunes / evaluations): 15/85, 15/32, 27/135, 30/165. Six fewer fine
 | Evaluation runs | 85 | 417 |
 
 Identical counts to S01m (same matrix; only the training completion differs). All finetunes train question->full-solution via sft.solutions=true. Base models and floor clearances inherited from the S01m #63 pin.
+
+## 2d. S01b plan (from `uv run python -m pipeline.plan series=s01b_language_medium`)
+
+| Quantity | Tier 0 | Full series |
+|---|---|---|
+| Datasets (translated and derived) | 14 | 45 |
+| Finetune runs | 15 | 168 |
+| Evaluation runs | 85 | 642 |
+
+Per tier (finetunes / evaluations): tier 0, gsm8k on en, id, jv, su, min with the native, English-anchor and Indonesian-pivot arms on RFT traces, 15 / 85; tier 1, the sft contrast/check block (15) plus the method block crossing native, English-anchor and regression with KTO, DPO-sigmoid and DPO-discopop (45), 60 / 149; tier 2, ace, ban, bjn, bug in every lower-tier condition including the method variants (36) plus pooled, 63 / 243; tier 3, medpool sft-only (methods stay gsm8k-only), 30 / 165.
+
+Tier-0/1 data status at registration: -rft traces for en, jv, su, min (+id sampling with this series); -rft-pairs for min, jv, su (+en, id sampling with this series); ace/ban/bjn/bug traces and pairs deferred to the tier-2 buy. Coverage floors pinned in series (sft 0.35, pref 0.30) below the observed minima (su traces 0.390, min pairs 0.329).
 
 ## 3. Ledger
 

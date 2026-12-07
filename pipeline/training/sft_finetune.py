@@ -164,20 +164,23 @@ def format_sft_solution(example: dict[str, Any]) -> str:
     )
 
 
-def validate_coverage_floor(min_coverage: float, deviation: bool) -> float:
+def validate_coverage_floor(
+    min_coverage: float, deviation: bool, pin: float = 1.0
+) -> float:
     """Coverage floor both gates enforce (CLI pre-submit and remote).
 
-    Below-1.0 floors train on covered subsets only, so they need a
-    deviation note; matrix cells keep 1.0. A non-positive floor would
-    admit an empty train set, so (0, 1] is enforced, never assumed.
+    The floor may not go below the series pin without a deviation note
+    (matrix cells train at the pin; going under it is a diagnostic act).
+    A non-positive floor would admit an empty train set, so (0, 1] is
+    enforced, never assumed.
     """
     floor = float(min_coverage)
     if not 0.0 < floor <= 1.0:
         raise ValueError(f"min_coverage must be in (0, 1], got {floor}")
-    if floor < 1.0 and not deviation:
+    if floor < pin and not deviation:
         raise ValueError(
-            "min_coverage below 1.0 needs deviation_note "
-            "(matrix cells train full sidecars)"
+            f"min_coverage {floor} below the series pin {pin} needs "
+            "deviation_note (matrix cells train at the pin)"
         )
     return floor
 
@@ -226,17 +229,21 @@ def resolve_train_repo(naming_template: str, benchmark: str, language: str) -> s
 
 
 def resolve_solutions_repo(
-    explicit: str | None, train_dataset: str, use_solutions: bool
+    explicit: str | None,
+    train_dataset: str,
+    use_solutions: bool,
+    suffix: str = "-solutions",
 ) -> str | None:
     """Sidecar repo for question->solution training (explicit flag wins).
 
-    A series with sft.solutions=true (S01a) defaults to {train_dataset} plus
-    the -solutions suffix; anything else trains question->target.
+    A series with sft.solutions=true defaults to {train_dataset} plus the
+    series suffix ("-solutions" for translated traces, "-rft" for native
+    mined traces in S01b); anything else trains question->target.
     """
     if explicit:
         return explicit
     if use_solutions:
-        return f"{train_dataset}-solutions"
+        return f"{train_dataset}{suffix}"
     return None
 
 
@@ -349,6 +356,7 @@ if modal is not None:
                 validate_coverage_floor(
                     float(job.get("min_coverage", 1.0)),
                     bool(job.get("deviation", False)),
+                    float(job.get("min_coverage_pin", 1.0)),
                 ),
             )
             check_solutions_language(
@@ -519,6 +527,13 @@ def main() -> None:
         solutions_repo = resolve_solutions_repo(
             cfg.solutions_dataset, job["train_dataset"],
             bool(series["sft"].get("solutions", False)),
+            str(series["sft"].get("solutions_suffix", "-solutions")),
+        )
+        pin = float(series["sft"].get("min_coverage", 1.0))
+        floor = validate_coverage_floor(
+            float(cfg.min_coverage) if cfg.min_coverage is not None else pin,
+            deviation,
+            pin,
         )
         if solutions_repo is not None:
             from datasets import load_dataset as _load_hf_dataset
@@ -531,7 +546,6 @@ def main() -> None:
                 str(row["id"])
                 for row in _load_hf_dataset(solutions_repo, split="train")
             ]
-            floor = validate_coverage_floor(float(cfg.min_coverage), deviation)
             gaps = solutions_coverage_gaps(train_ids, sol_ids)
             coverage = check_solutions_coverage(train_ids, set(sol_ids), floor)
             print(
@@ -549,7 +563,8 @@ def main() -> None:
             "train_repo": job["train_dataset"],
             "train_language": lang_code,
             "solutions_repo": solutions_repo,
-            "min_coverage": float(cfg.min_coverage),
+            "min_coverage": floor,
+            "min_coverage_pin": pin,
             "deviation": deviation,
             "hub_model_id": hub_model_id,
             "private": bool(cfg.private),
