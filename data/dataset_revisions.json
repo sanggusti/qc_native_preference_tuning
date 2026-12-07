@@ -68,6 +68,9 @@
   "sanggusti/gsm8k-jv-rft": {
     "train": "a3b0e16186670095c6ac4dccea555bd194ee2491"
   },
+  "sanggusti/gsm8k-jv-rft-pairs": {
+    "train": "0aacaf1a43006cd14d221a3e0f8f2b38279ae5d0"
+  },
   "sanggusti/gsm8k-jv-rt": {
     "test": "7412f485bd0dc71d2e53d53469c81d4237f4bd5c"
   },
@@ -83,6 +86,9 @@
   "sanggusti/gsm8k-min-rft": {
     "train": "96d00c7cb03a11a0fd14e16ef71b2fbe3488bd63"
   },
+  "sanggusti/gsm8k-min-rft-pairs": {
+    "train": "1294e188107fd28a43e02ba1e38356f1cab8009e"
+  },
   "sanggusti/gsm8k-min-rt": {
     "test": "32a21140720bf7218a356f67e0c78a092d7ac08d"
   },
@@ -97,6 +103,9 @@
   },
   "sanggusti/gsm8k-su-rft": {
     "train": "aea949aa550a4a515552406caf98c40807848b02"
+  },
+  "sanggusti/gsm8k-su-rft-pairs": {
+    "train": "3dd765e0105497c49c4352713cac1dffc24f576e"
   },
   "sanggusti/gsm8k-su-rt": {
     "test": "83cd9ad4d1dd40d7df7448ee36aaf046873a0ce4"
