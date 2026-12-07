@@ -161,6 +161,56 @@ def test_full_matrix_has_no_duplicate_cells_and_derives_names():
     assert "sanggusti/gsm8k-all" in datasets
 
 
+def test_s01b_tier0_matches_s01a_shape_with_new_names():
+    now = load_series("s01b_language_medium")
+    before = load_series("s01a_language_medium")
+    cells = [c for c in expand_matrix(now) if c["tier"] == 0]
+    old = [c for c in expand_matrix(before) if c["tier"] == 0]
+    assert len(cells) == len(old)
+    assert all("s01b_language_medium" in c["model"] for c in cells if c["train_language"])
+    fts = unique_finetunes(cells)
+    assert len(fts) == len(unique_finetunes(old))
+    assert {f["backend"] for f in fts} == {"sft"}
+
+
+def test_s01b_method_block_sits_at_tier1_with_method_backends():
+    series = load_series("s01b_language_medium")
+    cells = expand_matrix(series)
+    kto = [c for c in cells if c["backend"] == "kto"]
+    assert kto and all(c["benchmark"] == "gsm8k" for c in kto)
+    assert {c["eval_language"] for c in kto if c["tier"] == 1} == {
+        "en", "id", "jv", "su", "min",
+    }
+    assert all(c["model"].endswith(f"-kto-r{c['replicate']}") for c in kto)
+    assert {c["train_language"] for c in kto if c["condition"] == "native_kto"} >= {
+        "en", "id", "jv", "su", "min",
+    }
+    dpo = [c for c in cells if c["backend"] == "dpo_sigmoid"]
+    assert dpo and all("-dpo-r" in c["model"] for c in dpo)
+    disc = [c for c in cells if c["backend"] == "dpo_discopop"]
+    assert disc and all("-discopop-r" in c["model"] for c in disc)
+    fts = [f for f in unique_finetunes(cells) if f["tier"] == 1]
+    assert {f["backend"] for f in fts} >= {"kto", "dpo_sigmoid", "dpo_discopop"}
+
+
+def test_s01b_matrix_has_no_duplicate_cells():
+    series = load_series("s01b_language_medium")
+    cells = expand_matrix(series)
+    keys = {
+        (
+            c["benchmark"],
+            c["eval_language"],
+            c["eval_variant"],
+            c["base_role"],
+            c["train_language"],
+            c["backend"],
+            c["replicate"],
+        )
+        for c in cells
+    }
+    assert len(keys) == len(cells)
+
+
 def test_base_contrast_cells_are_eval_only_on_contrast():
     series = load_series("s01_language_medium")
     cells = expand_matrix(series)

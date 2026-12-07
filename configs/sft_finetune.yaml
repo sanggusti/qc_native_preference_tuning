@@ -26,11 +26,10 @@ deviation_note: null      # set to label an off-matrix diagnostic run; allows a
                           # sanggusti/dev-* Hub id (prefix-enforced) and skips only
                           # the planner-name check. Never for matrix cells.
 solutions_dataset: null   # approach (A): explicit sidecar repo id, or null to take
-                          # the series default ({train_dataset}-solutions when
-                          # series sft.solutions is true, else question->target)
-min_coverage: 1.0         # tolerated sidecar coverage floor; RFT sidecars are
-                          # partial by construction, so RFT pilots pass an
-                          # explicit floor (e.g. 0.35) with deviation_note and
-                          # train on the covered subset. Matrix cells keep 1.0.
+                          # the series default ({train_dataset} plus the series
+                          # sft.solutions_suffix when sft.solutions is true,
+                          # else question->target)
+min_coverage: null      # override of the series sft.min_coverage pin; null takes
+                          # the pin. Below-pin overrides need deviation_note.
 private: false
 output_dir: data/sft
