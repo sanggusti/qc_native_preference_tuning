@@ -3,7 +3,7 @@
 import pytest
 from omegaconf import OmegaConf
 
-from pipeline.plan import FINETUNE_ENTRY_POINTS, render_commands
+from pipeline.plan import FINETUNE_ENTRY_POINTS, PREF_ENTRY_POINT, render_commands
 from src.utils.registry import expand_matrix, load_series, unique_finetunes
 
 
@@ -26,6 +26,18 @@ def test_pref_finetune_commands_carry_method():
     assert dpo and all("method=dpo_sigmoid" in line for line in dpo)
     sft = [line for line in text.splitlines() if "hub_model_id=" in line and "-sft-r" in line]
     assert sft and all("method=" not in line for line in sft)
+
+
+def test_pref_mapped_backends_are_real_methods():
+    from pipeline.training.preference_finetune import METHODS
+
+    pref_backends = [
+        backend
+        for backend, module in FINETUNE_ENTRY_POINTS.items()
+        if module == PREF_ENTRY_POINT
+    ]
+    assert pref_backends
+    assert set(pref_backends) <= set(METHODS)
 
 
 def test_unknown_backend_finetune_command_raises():

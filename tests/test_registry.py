@@ -268,6 +268,14 @@ def test_backend_without_slug_is_rejected():
         validate_series(series)
 
 
+def test_duplicate_backend_slug_is_rejected():
+    series = load_series("s01b_language_medium")
+    raw = OmegaConf.to_container(series, resolve=True)
+    raw["naming"]["backend_slugs"]["kto"] = "-dpo"
+    with pytest.raises(ValueError, match="same slug"):
+        validate_series(OmegaConf.create(raw))
+
+
 def test_tier_for_unknown_language_is_rejected():
     series = load_entry("series", "s01_language_medium")
     series = OmegaConf.merge(series, {"tiers": {"languages": {"zz": 1}}})
