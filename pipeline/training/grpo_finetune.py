@@ -11,14 +11,17 @@ Both vLLM modes are rejected with evidence: server mode syncs weights
 trainer->server over NCCL (trl/generation/vllm_generation.py
 sync_weights via update_named_params), which cannot cross Modal
 containers, and a frozen-policy OpenAI server would be RFT, not GRPO;
-colocate mode fails on Qwen3.5's hierarchy (smoke error): the trainer
-loads Qwen3_5ForCausalLM with model.language_model.* weights (VL
-training-stack layout, proven by the merged checkpoint's 320 tensors)
-while the engine builds Qwen3_5ForConditionalGeneration from
-architectures (language_model.* / visual.*), so sync_weights dies on
-the first segment and TRL 1.19 exposes no hf_overrides hook to
-redirect it. HF rollouts are slower; the pilot stages dose instead
-(100 prompts, then the full pairs set).
+colocate mode fails on Qwen3.5's split namespaces (smoke error): the
+trainer-side PEFT names strip to clean model.* (proven by the pushed
+adapter's base_model.model.model.layers.* keys) while the engine
+builds Qwen3_5ForConditionalGeneration from architectures
+(language_model.* / visual.*), so sync_weights dies on the first
+segment and TRL 1.19 exposes no hf_overrides hook to redirect it.
+(Checkpoints save and load under model.language_model.* via
+transformers 5.x cross-layout mapping: the base, merged and
+eval-server artifacts all use that layout, which is also why serving
+works while syncing does not.) HF rollouts are slower; the pilot
+stages dose instead (100 prompts, then the full pairs set).
 
 Deviation-only: no series pins a grpo recipe, so every run needs a
 deviation note and a sanggusti/dev-* id. Heavy imports live inside the
