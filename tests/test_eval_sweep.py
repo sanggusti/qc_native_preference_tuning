@@ -15,6 +15,7 @@ from pipeline.evals.run_cells import (
     export_cell_results,
     filter_cells,
     load_endpoints,
+    load_lid_fn,
     newest_log,
     order_cells_checkpoint_first,
     override_model_argv,
@@ -22,6 +23,7 @@ from pipeline.evals.run_cells import (
     should_abort_checkpoint,
     smoke_gate,
     smoke_samples,
+    split_lid_spec,
 )
 from pipeline.evals.serve_modal import (
     _project_root_for,
@@ -52,6 +54,33 @@ def test_filter_cells_each_dimension():
     assert len(filter_cells(cells, condition="base")) == 1
     assert len(filter_cells(cells, benchmark="medqa")) == 0
     assert len(filter_cells(cells, base="primary")) == 4
+    assert len(filter_cells(cells, replicate=1)) == 4
+    assert len(filter_cells(cells, replicate=2)) == 0
+
+
+def test_lid_spec_none_local_and_repo_forms():
+    assert load_lid_fn(None) is None
+    assert split_lid_spec("/x/model.ftz") == (None, "/x/model.ftz")
+    assert split_lid_spec("repo/model:file.ftz") == ("repo/model", "file.ftz")
+
+    seen = {}
+
+    class FakeLid:
+        def __init__(self, path):
+            seen["path"] = path
+
+        def label(self, texts):
+            return [("eng_Latn", 0.9) for _ in texts]
+
+    fn = load_lid_fn("/x/model.ftz", loader=FakeLid)
+    assert seen["path"] == "/x/model.ftz"
+    assert fn(["hi"]) == [("eng_Latn", 0.9)]
+    fn = load_lid_fn(
+        "repo/model:file.ftz",
+        downloader=lambda repo, allow_patterns: "/snap",
+        loader=FakeLid,
+    )
+    assert seen["path"] == "/snap/file.ftz"
 
 
 def test_order_cells_groups_models_with_en_id_first():

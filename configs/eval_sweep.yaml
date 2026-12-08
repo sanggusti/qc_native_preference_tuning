@@ -13,6 +13,7 @@ filter:
   language: null
   condition: null
   base: null
+  replicate: null   # single-replicate slices (vertical slice, s_r probe); null = all
 
 smoke_limit: 20
 max_connections: 60     # client parallelism vs the served endpoint (temp-0 safe)
@@ -23,6 +24,8 @@ timeout: 7200
 output_dir: logs
 endpoints_json: null      # {planner model: {api_model, base_url?, api_key?}}; required when serve=true
 base_url: null            # fallback base_url for entries that omit it (never a standalone path)
+lid_model_path: null      # GlotLID spec for output_language_fidelity: local path or repo:file
+                          # (e.g. cis-lmu/glotlid:model_v4_small.ftz); null keeps exports label-free
 
 wandb:
   project: qc_native_preference_tuning

@@ -32,6 +32,7 @@ def filter_cells(
     language: str | None = None,
     condition: str | None = None,
     base: str | None = None,
+    replicate: int | None = None,
 ) -> list[dict[str, Any]]:
     """Filter expanded cells (language matches the eval language)."""
     return [
@@ -42,6 +43,7 @@ def filter_cells(
         and (language is None or cell["eval_language"] == language)
         and (condition is None or cell["condition"] == condition)
         and (base is None or cell["base_role"] == base)
+        and (replicate is None or cell["replicate"] == replicate)
     ]
 
 
@@ -114,6 +116,46 @@ def cell_argv(
     if max_connections is not None:
         argv += ["--max-connections", str(max_connections)]
     return argv
+
+
+def split_lid_spec(spec: str) -> tuple[str | None, str]:
+    """Split a lid spec into (repo, file-or-path): repo:file downloads, else local."""
+    if ":" in spec:
+        repo, file = spec.split(":", 1)
+        return repo, file
+    return None, spec
+
+
+def load_lid_fn(
+    spec: str | None,
+    downloader: Callable[..., str] | None = None,
+    loader: Callable[[str], Any] | None = None,
+) -> Callable[[list[str]], list[tuple[str, float]]] | None:
+    """GlotLID label fn from a spec (None keeps exports label-free).
+
+    Specs are local paths or repo:file resolved via snapshot_download
+    (cache-hit when present, 35MB fetch when absent). Seams stay
+    injectable; the loader defaults to the gate's FastTextLid.
+    """
+    if not spec:
+        return None
+    repo, file_or_path = split_lid_spec(spec)
+    if repo is not None:
+        if downloader is None:
+            from huggingface_hub import snapshot_download
+
+            downloader = snapshot_download
+        path = downloader(repo, allow_patterns=[file_or_path])
+        model_path = str(Path(path) / file_or_path)
+    else:
+        model_path = file_or_path
+    if loader is None:
+        from pipeline.datagenerator.gate import FastTextLid
+
+        def loader(path: str) -> Any:  # type: ignore[no-redef]
+            return FastTextLid(path)
+
+    return loader(model_path).label
 
 
 def export_cell_results(
@@ -366,7 +408,8 @@ def execute_cell(
         raise RuntimeError(f"smoke gate failed for {log_dir}: {smoke}")
     run_command(argv, extra_env or None)
     export = export_cell_results(
-        newest_log(log_dir), int(series["generation"]["max_tokens"])
+        newest_log(log_dir), int(series["generation"]["max_tokens"]),
+        lid_fn=load_lid_fn(cfg.get("lid_model_path")),
     )
     with open(Path(log_dir) / "export.json", "w", encoding="utf-8") as handle:
         handle.write(json_dumps(export))
@@ -402,7 +445,7 @@ def main() -> None:
         cells = filter_cells(
             expand_matrix(series),
             cfg.filter.tier, cfg.filter.benchmark, cfg.filter.language,
-            cfg.filter.condition, cfg.filter.base,
+            cfg.filter.condition, cfg.filter.base, cfg.filter.get("replicate"),
         )
         cells = order_cells_checkpoint_first(cells)
         print(f"Sweep {series['series']}: {len(cells)} cells (dry_run={cfg.dry_run})")
