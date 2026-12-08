@@ -245,6 +245,38 @@ def replicate_k_needed(s_r_points: float, q: float, n: int, target: float = 0.05
     return max(3, needed)
 
 
+def pooled_run_sd(groups: list[list[float]]) -> tuple[float, int]:
+    """Pooled between-replicate sd in points plus degrees of freedom (10.5).
+
+    Groups are per-language replicate accuracies in points; the pool
+    removes one mean per group (five tier-0 languages times three
+    replicates gives 10 df). Single-replicate groups carry no variance
+    and are skipped.
+    """
+    num, df = 0.0, 0
+    for group in groups:
+        if len(group) < 2:
+            continue
+        mean = statistics.fmean(group)
+        num += sum((value - mean) ** 2 for value in group)
+        df += len(group) - 1
+    if df < 1:
+        raise ValueError("need at least one group with two replicates")
+    return math.sqrt(num / df), df
+
+
+def sd_interval(s: float, df: int, ci: float = 0.95) -> tuple[float, float]:
+    """Chi-square interval for a normal sd from df degrees of freedom."""
+    if s < 0 or df < 1:
+        raise ValueError(f"need s >= 0 and df >= 1, got {s} and {df}")
+    if s == 0:
+        return (0.0, 0.0)
+    tail = (1 - ci) / 2
+    lo = math.sqrt(df / scipy_stats.chi2.ppf(1 - tail, df)) * s
+    hi = math.sqrt(df / scipy_stats.chi2.ppf(tail, df)) * s
+    return (lo, hi)
+
+
 def replicate_rule(
     s_r: float, s_r_lo: float, s_r_hi: float, q: float, n: int
 ) -> dict[str, Any]:

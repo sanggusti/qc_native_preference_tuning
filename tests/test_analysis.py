@@ -112,6 +112,22 @@ def test_e7_verdict_all_three_labels():
     assert few["verdict"] == "not testable at this precision"
 
 
+def test_pooled_run_sd_df_and_interval():
+    s, df = inf.pooled_run_sd([[80.0, 81.0, 82.0]])
+    assert df == 2
+    assert s == pytest.approx(1.0)
+    lo, hi = inf.sd_interval(s, df)
+    assert lo < s < hi
+    assert hi == pytest.approx(6.28, abs=0.05)  # df=2 upper tail is wide
+    s5, df5 = inf.pooled_run_sd([[80.0, 81.0, 82.0]] * 5)
+    assert df5 == 10 and s5 == pytest.approx(1.0)
+    lo5, hi5 = inf.sd_interval(s5, df5)
+    assert lo5 > lo and hi5 < hi  # pooling tightens both ends
+    with pytest.raises(ValueError):
+        inf.pooled_run_sd([[80.0]])
+    assert inf.sd_interval(0.0, 3) == (0.0, 0.0)
+
+
 def test_replicate_rule_bands_and_pause():
     assert inf.replicate_rule(1.0, 0.8, 1.2, 0.2, 1319)["k"] == 3
     assert inf.replicate_rule(2.0, 1.8, 2.0, 0.2, 1319)["k"] == 5
