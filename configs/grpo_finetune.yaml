@@ -34,10 +34,10 @@ output_dir: data/grpo
 # pins; a future series grpo block would need wiring in main(), which
 # only reads cfg.grpo today):
 # G=8/temp 0.8: Tibetan Qwen3 GRPO precedent + survey floor (G>=6-8);
-# beta 0.0: TRL default (verified on pinned 1.19), no ref model: a full
-#   reference copy does not fit alongside colocated vLLM on one A100.
-#   Overrides the issue's DeepSeekMath 0.04 (see #221); R1-Zero runs
-#   GRPO without KL, and the 1-epoch pilot dose bounds drift risk.
+# beta 0.0: TRL default (verified on pinned 1.19), no ref model:
+#   halves memory; KL-free runs are the R1-Zero precedent.
+#   Overrides the issue's DeepSeekMath 0.04 (see #221); the 1-epoch
+#   pilot dose bounds drift risk.
 # LR 5e-6: LoRA-consistent with the pref ladder (5e-7 full-model LR does
 # not transfer); 1 epoch: pilot dose; batch 32 generations/step =
 # 4 prompts x G=8 (TRL counts generations and requires the batch be
