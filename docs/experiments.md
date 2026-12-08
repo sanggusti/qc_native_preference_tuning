@@ -65,13 +65,13 @@ Tier-0/1 data status at registration: -rft traces for en, jv, su, min (+id sampl
 
 | Quantity | Tier 0 | Tier 1 | Full series |
 |---|---|---|---|
-| Datasets (translated and derived) | 14 | 14 | 45 |
+| Datasets (translated and derived) | 14 | 5 | 45 |
 | Finetune runs | 40 | 160 | 448 |
 | Evaluation runs | 210 | 389 | 1637 |
 
 Per tier (finetunes / evaluations): tier 0, 40 / 210; tier 1, 160 / 389 (40 sft contrast/check + 120 method: 40 kto + 40 dpo_sigmoid + 40 dpo_discopop); tier 2, 168 / 628; tier 3, 80 / 410.
 
-Execution (not re-derivation): tier-0 r1-r3 already exist as S01b twins (identical constants and seeds, same row counts) and are not re-run; S01c buys tier-0 r4-r8 (25 finetunes / ~125 evals) first per Phase 4, then tier-1 (160 / 389). Analysis pools S01b r1-r3 + S01c r4-r8 for tier-0 with series membership documented.
+Execution (not re-derivation): tier-0 r1-r3 already exist as S01b twins (identical constants and seeds, same row counts) and are not re-run; S01c buys tier-0 r4-r8 (25 finetunes / 125 evals) first per Phase 4, then tier-1 (160 / 389). Tier-1 touches 5 dataset repos, all already in tier-0's 14. Analysis pools S01b r1-r3 + S01c r4-r8 for tier-0 with series membership documented.
 
 Cost warning (measured unit costs: sft ~$0.45, pref ~$1.00, eval ~$0.20): tier-0 r4-r8 ~$36, tier-1 ~$216, total ~$252 against ~$150 remaining of the $200 cap. Full tier-1 at k=8 does not fit the budget as priced; buying needs a scope decision (subset, extra budget, or revisited q) before the first paid S01c run. Pre-registration hash goes in section 1 after this file merges.
 
