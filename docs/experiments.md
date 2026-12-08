@@ -9,7 +9,8 @@ Every series, every paid run and every artifact is recorded here. The planner ou
 | S01 | `configs/series/s01_language_medium.yaml` | which language of finetuning data is best for each target language: native, English anchor, Indonesian pivot or pooled (docs/methodology.md) | superseded by S01m for execution (2026-12-05 amendment; managed backend unfundable); design record only | 9bf22cb10bf16f2a61bc87a63c3d939f116519b9 (recorded 2026-12-02, #109; last commit before the first paid probe runs; frozen, see section 4) |
 | S01m | `configs/series/s01m_language_medium.yaml` | same as S01, every finetune on the sft backend (Modal LoRA, literature-pinned recipe) | bare-target pilot falsified the data format (en r1 0.10 vs 0.797 base; medpool r1/r2 0.124/0.14 vs 0.576); kept as the (B) evidence series, no further finetunes | 9bf22cb (inherits the S01 freeze; deltas via section 4 only) |
 | S01a | `configs/series/s01a_language_medium.yaml` | same as S01m, training question->full-solution from the -solutions sidecars | translated-style SFT harms dose-dependently (en 0.577, id 0.552 vs 0.797 base); kept as evidence, matrix parked (docs/recipe_report.md) | 9bf22cb (inherits the S01 freeze; deltas via section 4 only) |
-| S01b | `configs/series/s01b_language_medium.yaml` | same question as S01a; sft trains on RFT native traces (-rft), tier-1 method block crosses the core arms with KTO/DPO-sigmoid/DPO-discopop on -rft-pairs | vertical slice green 2026-12-07 (en family end to end); tier-0 data complete (id-rft 807/0.807); tier-1 pairs sampling | dc5875dc43498ae6f13e4b12f2913b119aee8f45 (PR #219 merge; last commit before paid matrix runs; first matrix run follows handover items 2-4) |
+| S01b | `configs/series/s01b_language_medium.yaml` | same question as S01a; sft trains on RFT native traces (-rft), tier-1 method block crosses the core arms with KTO/DPO-sigmoid/DPO-discopop on -rft-pairs | tier-0 COMPLETE 2026-12-08 (85/85 cells, k=3); pooled rule revises k=3 to k=8 (see S01c); tier-0 stands at achieved precision | dc5875dc43498ae6f13e4b12f2913b119aee8f45 (PR #219 merge; last commit before paid matrix runs; first matrix run follows handover items 2-4) |
+| S01c | `configs/series/s01c_language_medium.yaml` | identical to S01b except replicates [1..8] (pooled 10.5 rule: s_r 1.19, max-q 0.275, k=8) | registered, pre-paid; tier-0 r1-r3 ride S01b twins, r4-r8 + tier-1+ to buy (budget collision flagged: ~$252 est vs ~$150 left) | TBD (record merge hash before first paid S01c run) |
 | S02 | to be created from S01 with `max_iterations: 3`, `target_win_rate: 1.0` | does the adaptive AutoScientist loop change the language ranking | planned after S01 tier 0 | |
 | S03 | to be created | preference tuning with cross-lingual consistency pairs | planned | |
 | S04 | to be created | additional benchmarks and the second language wave (ban, bjn, bug, mad) | planned | |
@@ -59,6 +60,20 @@ Identical counts to S01m (same matrix; only the training completion differs). Al
 Per tier (finetunes / evaluations): tier 0, gsm8k on en, id, jv, su, min with the native, English-anchor and Indonesian-pivot arms on RFT traces, 15 / 85; tier 1, the sft contrast/check block (15) plus the method block crossing native, English-anchor and regression with KTO, DPO-sigmoid and DPO-discopop (45), 60 / 149; tier 2, ace, ban, bjn, bug in every lower-tier condition including the method variants (36) plus pooled, 63 / 243; tier 3, medpool sft-only (methods stay gsm8k-only), 30 / 165.
 
 Tier-0/1 data status at registration: -rft traces for en, jv, su, min (+id sampling with this series); -rft-pairs for min, jv, su (+en, id sampling with this series); ace/ban/bjn/bug traces and pairs deferred to the tier-2 buy. Coverage floors pinned in series (sft 0.35, pref 0.30) below the observed minima (su traces 0.390, min pairs 0.329). Update 2026-12-07: id-rft complete (807 rows, 0.807, pin d5054fad) so tier-0 data is complete; id-rft-pairs complete (388, 0.388, pin 8452b953); en-rft-pairs complete but BELOW floor (198, 0.198 vs 0.30 pin, sha 0348586e; decision pending, see ledger).
+
+## 2e. S01c plan (from `uv run python -m pipeline.plan series=s01c_language_medium`)
+
+| Quantity | Tier 0 | Tier 1 | Full series |
+|---|---|---|---|
+| Datasets (translated and derived) | 14 | 5 | 45 |
+| Finetune runs | 40 | 160 | 448 |
+| Evaluation runs | 210 | 389 | 1637 |
+
+Per tier (finetunes / evaluations): tier 0, 40 / 210; tier 1, 160 / 389 (40 sft contrast/check + 120 method: 40 kto + 40 dpo_sigmoid + 40 dpo_discopop); tier 2, 168 / 628; tier 3, 80 / 410.
+
+Execution (not re-derivation): tier-0 r1-r3 already exist as S01b twins (identical constants and seeds, same row counts) and are not re-run; S01c buys tier-0 r4-r8 (25 finetunes / 125 evals) first per Phase 4, then tier-1 (160 / 389). Tier-1 touches 5 dataset repos, all already in tier-0's 14. Analysis pools S01b r1-r3 + S01c r4-r8 for tier-0 with series membership documented.
+
+Cost warning (measured unit costs: sft ~$0.45, pref ~$1.00, eval ~$0.20): tier-0 r4-r8 ~$36, tier-1 ~$216, total ~$252 against ~$150 remaining of the $200 cap. Full tier-1 at k=8 does not fit the budget as priced; buying needs a scope decision (subset, extra budget, or revisited q) before the first paid S01c run. Pre-registration hash goes in section 1 after this file merges.
 
 ## 3. Ledger
 
