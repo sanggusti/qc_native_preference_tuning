@@ -56,7 +56,7 @@ def test_map_trainer_args_pilot_recipe():
     }
     recipe = {
         "num_generations": 8, "temperature": 0.8, "beta": 0.0,
-        "learning_rate": 5e-6, "n_epochs": 1, "per_device_batch_size": 32,
+        "learning_rate": 5e-6, "n_epochs": 1, "per_device_batch_size": 16,
         "max_completion_length": 2048,
     }
     args = grpo.map_trainer_args(lora, recipe, 11, max_rows=32)
@@ -69,6 +69,7 @@ def test_map_trainer_args_pilot_recipe():
 
 def test_batch_must_be_divisible_by_generations():
     assert grpo.prompts_per_step(32, 8) == 4
+    assert grpo.prompts_per_step(16, 8) == 2
     with pytest.raises(ValueError, match="must be divisible"):
         grpo.prompts_per_step(4, 8)
 
