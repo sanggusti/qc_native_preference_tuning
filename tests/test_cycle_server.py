@@ -21,7 +21,23 @@ def test_stop_before_deploy_commands_bake_model_id():
     ]
     argv, env = build_deploy_command("org/ckpt", gpu="A10G")
     assert argv == ["modal", "deploy", "pipeline/evals/serve_modal.py"]
-    assert env == {"QC_SERVE_MODEL_ID": "org/ckpt", "QC_SERVE_GPU": "A10G"}
+    assert env == {
+        "QC_SERVE_MODEL_ID": "org/ckpt",
+        "QC_SERVE_GPU": "A10G",
+        "MODAL_IMAGE_BUILDER_VERSION": "2025.06",
+    }
+
+
+def test_stop_quiet_if_stopped(monkeypatch):
+    import pipeline.evals.cycle_server as cyc
+
+    monkeypatch.setattr(cyc, "run_command", lambda argv: (_ for _ in ()).throw(
+        RuntimeError("modal app stop x --yes failed: App is already stopped.")))
+    cyc.stop_quiet_if_stopped()  # must not raise
+    monkeypatch.setattr(cyc, "run_command", lambda argv: (_ for _ in ()).throw(
+        RuntimeError("modal app stop x --yes failed: boom")))
+    with pytest.raises(RuntimeError, match="boom"):
+        cyc.stop_quiet_if_stopped()
 
 
 def test_served_model_id_first_entry_or_none():
