@@ -151,6 +151,16 @@ def test_smoke_gate_choice_passes_scorable_zero_rejects_unparsed():
 def test_cell_log_dir_unique_per_cell():
     series = load_series("s01_language_medium")
     first = cell_log_dir("logs", series["series"], _cell())
+    regressed = cell_log_dir(
+        "logs", series["series"],
+        _cell(condition="regression", eval_language="en", train_language="jv"),
+    )
+    assert regressed == "logs/s01_language_medium/gsm8k/en/regression-jv/primary-r1"
+    regressed_kto = cell_log_dir(
+        "logs", series["series"],
+        _cell(condition="regression_kto", eval_language="en", train_language="su"),
+    )
+    assert regressed_kto == "logs/s01_language_medium/gsm8k/en/regression_kto-su/primary-r1"
     second = cell_log_dir("logs", series["series"], _cell(replicate=2))
     third = cell_log_dir("logs", series["series"], _cell(eval_variant="rt"))
     assert len({first, second, third}) == 3
