@@ -40,8 +40,9 @@ output_dir: data/grpo
 #   Overrides the issue's DeepSeekMath 0.04 (see #221); R1-Zero runs
 #   GRPO without KL, and the 1-epoch pilot dose bounds drift risk.
 # LR 5e-6: LoRA-consistent with the pref ladder (5e-7 full-model LR does
-# not transfer); 1 epoch: pilot dose; batch 4 prompts x G=8 = 32
-# rollouts/step; completion cap 2048 matches the eval generation cap;
+# not transfer); 1 epoch: pilot dose; batch 32 generations/step =
+# 4 prompts x G=8 (TRL counts generations and requires the batch be
+# divisible by G); completion cap 2048 matches the eval generation cap;
 # vLLM mem 0.5: colocate shares the GPU, standard starting share.
 grpo:
   num_generations: 8
@@ -49,6 +50,6 @@ grpo:
   beta: 0.0
   learning_rate: 0.000005
   n_epochs: 1
-  per_device_batch_size: 4
+  per_device_batch_size: 32
   max_completion_length: 2048
   vllm_gpu_memory_utilization: 0.5
