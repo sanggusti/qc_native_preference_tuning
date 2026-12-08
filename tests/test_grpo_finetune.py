@@ -23,6 +23,12 @@ def test_reward_match_plain_and_locale_numerals():
     assert not grpo.reward_match("totalnya 1.500 rupiah", "15")
     # Decimal comma with a fractional target.
     assert grpo.reward_match("hasilnya 2,5", "2.5")
+    # Guarded thousands rule leaves decimals alone (eval parity).
+    assert not grpo.reward_match("value 3.14159", "314159")
+    assert grpo.reward_match("value 314159", "314159")
+    # Non-numeric target falls through to text endswith (eval parity).
+    assert grpo.reward_match("ends with abc", "abc")
+    assert not grpo.reward_match("ends with abd", "abc")
 
 
 def test_reward_agrees_with_pairs_labels():
@@ -33,8 +39,6 @@ def test_reward_agrees_with_pairs_labels():
     """
     checked = 0
     for path in sorted(grpo.PROJECT_ROOT.glob("data/rft/*-rft-pairs.jsonl")):
-        if path.name.endswith("-partial.jsonl"):
-            continue
         for line in path.read_text().splitlines():
             row = json.loads(line)
             target = row["target"]

@@ -44,8 +44,9 @@ REQUIRED_GRPO_COLUMNS = ("id", "language", "target")
 # fallback (_parse_number tries unicode_number_to_float after float) is
 # deliberately omitted: GSM8K traces are Latin-script, and the
 # pairs-agreement test proves parity on real rows without it.
-_DECIMAL_COMMA = re.compile(r"(\d),(\d)")
-_THOUSANDS_PERIOD = re.compile(r"\d{1,3}(?:\.\d{3})+")
+# Verbatim copies of the eval regexes (translated_benchmark.py), guards included.
+_DECIMAL_COMMA = re.compile(r"(?<![\d.,])(\d+),(\d+)(?![\d,])")
+_THOUSANDS_PERIOD = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?![\d.])")
 _NUMERIC_TRIM = "!?;:()[]{}'\"`"
 _LATEX_ESCAPE = re.compile(r"\\([$,£,€*_])")
 _CURRENCY_STARS = re.compile(r"[$,£,€,*,_]")
@@ -58,7 +59,7 @@ def normalize_numerals_local(text: str, target: str) -> str:
         return text
     if "." in target:
         return _DECIMAL_COMMA.sub(r"\1.\2", text)
-    return _THOUSANDS_PERIOD.sub(lambda m: m.group(0).replace(".", ""), text)
+    return _THOUSANDS_PERIOD.sub(lambda m: m.group(1).replace(".", ""), text)
 
 
 def _strip_numeric_punctuation(text: str) -> str:
@@ -78,18 +79,25 @@ def _parse_number_word(word: str) -> float | None:
 
 
 def reward_match(completion: str, target: str) -> bool:
-    """Verifier predicate: the completion's last number-word equals the target.
+    """Verifier predicate: numeric end-match, else text endswith (eval parity).
 
     Vendored because the remote function cannot import the eval scorer.
     Parity with the eval predicate is proven by the pairs-agreement
     test over every committed pairs row, not by inspection.
     """
+    import string
+
+    def _strip_punctuation(text: str) -> str:
+        return text.strip(string.whitespace + string.punctuation)
+
     normalized = normalize_numerals_local(completion or "", target or "")
-    target_num = _parse_number_word(
-        _strip_numeric_punctuation((target or "").strip().casefold())
-    )
+    clean_target = (target or "").strip().casefold()
+    target_num = _parse_number_word(_strip_numeric_punctuation(clean_target))
     if target_num is None:
-        return False
+        # Non-numeric target: inspect falls through to text endswith.
+        return _strip_punctuation(normalized.strip().casefold()).endswith(
+            _strip_punctuation(clean_target)
+        )
     words = re.split(r"\s+", _strip_numeric_punctuation(normalized.strip().casefold()))
     for word in reversed(words):
         num = _parse_number_word(word)
@@ -516,22 +524,27 @@ def main() -> None:
         # The CLI runs as a bare process, so the app runs ephemerally here: spawn
         # and harvest both need the hydration it provides (issue #188).
         with app.run():
-            call = train_grpo.spawn(modal_job)
-            call_id = call.object_id
-            print(f"Modal function call id: {call_id}")
-            handle_path = write_call_handle(
-                cfg.output_dir,
-                job_label,
-                {
-                    "call_id": call_id,
-                    "gpu": gpu,
-                    "timeout": timeout,
-                    "hub_model_id": hub_model_id,
-                    "train_repo": job["train_dataset"],
-                    "pairs_repo": pairs_repo,
-                },
-            )
-            print(f"call handle written to {handle_path}")
+            if cfg.resume_call_id:
+                call_id = str(cfg.resume_call_id)
+                print(f"resuming Modal call {call_id} (harvest-only; no spawn)")
+                call = modal.FunctionCall.from_id(call_id)
+            else:
+                call = train_grpo.spawn(modal_job)
+                call_id = call.object_id
+                print(f"Modal function call id: {call_id}")
+                handle_path = write_call_handle(
+                    cfg.output_dir,
+                    job_label,
+                    {
+                        "call_id": call_id,
+                        "gpu": gpu,
+                        "timeout": timeout,
+                        "hub_model_id": hub_model_id,
+                        "train_repo": job["train_dataset"],
+                        "pairs_repo": pairs_repo,
+                    },
+                )
+                print(f"call handle written to {handle_path}")
             base_model = series["base_models"][base_role]
             result = get_with_spend(
                 call, lambda seconds: record_spend(rates, gpu, seconds, job_label, base_model)

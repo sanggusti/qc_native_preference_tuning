@@ -22,6 +22,7 @@ hub_model_id: null     # required; deviation pilots use sanggusti/dev-*
 condition: null        # for wandb tags only
 max_tier: 1            # rides the sft cell for preflight (deviation-only)
 max_rows: null         # cap train prompts for smoke runs (32)
+resume_call_id: null   # set to a Modal call id to skip spawn and harvest that call
 deviation_note: null   # REQUIRED: no series pins grpo; every run is off-matrix
 pairs_dataset: null    # explicit pairs repo id, or null for the default
                        # ({train_dataset}-rft-pairs from the sampler)
@@ -31,12 +32,17 @@ private: false
 output_dir: data/grpo
 
 # Pilot recipe (deviation defaults with literature provenance, NOT matrix
-# pins; a series grpo block would supersede these):
+# pins; a future series grpo block would need wiring in main(), which
+# only reads cfg.grpo today):
 # G=8/temp 0.8: Tibetan Qwen3 GRPO precedent + survey floor (G>=6-8);
-# beta 0.0: TRL default, no ref model (memory: vLLM shares the one GPU);
+# beta 0.0: TRL default (verified on pinned 1.19), no ref model: a full
+#   reference copy does not fit alongside colocated vLLM on one A100.
+#   Overrides the issue's DeepSeekMath 0.04 (see #221); R1-Zero runs
+#   GRPO without KL, and the 1-epoch pilot dose bounds drift risk.
 # LR 5e-6: LoRA-consistent with the pref ladder (5e-7 full-model LR does
 # not transfer); 1 epoch: pilot dose; batch 4 prompts x G=8 = 32
-# rollouts/step; completion cap 2048 matches the eval generation cap.
+# rollouts/step; completion cap 2048 matches the eval generation cap;
+# vLLM mem 0.5: colocate shares the GPU, standard starting share.
 grpo:
   num_generations: 8
   temperature: 0.8
