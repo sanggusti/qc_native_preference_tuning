@@ -77,11 +77,14 @@ def family_languages(series: dict[str, Any]) -> tuple[list[str], list[str]]:
     cleared = list((series.get("analysis", {}) or {}).get("floor_cleared", []))
     conditions = series.get("conditions", {}) or {}
     anchor_train = str((conditions.get("english_anchor", {}) or {}).get("train", "en"))
-    pivot_excludes = list(
-        (conditions.get("indonesian_anchor", {}) or {}).get("exclude_eval_languages", [])
-    )
+    pivot = conditions.get("indonesian_anchor", {}) or {}
+    pivot_train = str(pivot.get("train", "id"))
+    pivot_excludes = list(pivot.get("exclude_eval_languages", []))
     delta_en = [lang for lang in cleared if lang != anchor_train]
-    delta_id = [lang for lang in cleared if lang not in ([anchor_train, "id"] + pivot_excludes)]
+    delta_id = [
+        lang for lang in cleared
+        if lang not in ([anchor_train, pivot_train] + pivot_excludes)
+    ]
     return delta_en, delta_id
 
 
@@ -281,6 +284,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         cells, args.benchmark, delta_en, delta_id, args.draws, args.seed
     )
     family = summarize_primary_family(contrasts, bound)
+    for row in family:  # display rounding only; verdicts used full precision
+        row["estimate"] = round(row["estimate"], 2)
+        row["lo95"] = round(row["lo95"], 2)
+        row["hi95"] = round(row["hi95"], 2)
+        row["p_holm"] = round(row["p_holm"], 4)
     anchor_train = str(series["conditions"]["english_anchor"]["train"])
     panel = replicate_panel(
         cells, args.benchmark,

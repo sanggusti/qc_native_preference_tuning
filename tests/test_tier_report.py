@@ -45,7 +45,8 @@ def _series():
         "analysis": {"floor_cleared": ["en", "id", "jv"]},
         "conditions": {
             "english_anchor": {"train": "en"},
-            "indonesian_anchor": {"exclude_eval_languages": ["en", "id"]},
+            "indonesian_anchor": {
+                "train": "id", "exclude_eval_languages": ["en", "id"]},
         },
         "replicates": [1, 2, 3],
     }
