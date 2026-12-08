@@ -88,14 +88,27 @@ def smoke_gate(
 
 
 def cell_log_dir(log_root: str, series: str, cell: dict[str, Any]) -> str:
-    """One log directory per cell (no collisions across replicates/variants)."""
+    """One log directory per cell (no collisions across replicates/variants).
+
+    The regression family varies train language independently of the
+    eval language, so its directories carry the train language: without
+    it the four train languages collide and the losers skip on the
+    winner's completed marker (tier-0 fan-out incident, 2026-12-08).
+    Every other family is unique without it, so their paths stay put
+    and existing markers keep working.
+    """
     variant = f"-{cell['eval_variant']}" if cell.get("eval_variant") else ""
+    train = (
+        f"-{cell['train_language']}"
+        if str(cell["condition"]).startswith("regression") and cell.get("train_language")
+        else ""
+    )
     return str(
         Path(log_root)
         / series
         / cell["benchmark"]
         / cell["eval_language"]
-        / f"{cell['condition']}{variant}"
+        / f"{cell['condition']}{variant}{train}"
         / f"{cell['base_role']}-r{cell['replicate']}"
     )
 
