@@ -1,5 +1,5 @@
 {
-  "commit": "2bfbea82772562a4e6830629b8cbdedae52e9ea6",
+  "commit": "2ff7a7d6ba0d4e9d13c3ccc331fc4fd635740589",
   "logs": [
     {
       "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/2026-12-07T09-04-57-00-00_translated-benchmark_ewBUowVYJwddsXeWo5gpRU.eval",
@@ -64,6 +64,9 @@
     "sanggusti/gsm8k-en-rft": {
       "train": "5c8d0bac27dd53837dab067dc344a30ebf727b77"
     },
+    "sanggusti/gsm8k-en-rft-pairs": {
+      "train": "0348586eab08c51d062fc981097b3d59ee104335"
+    },
     "sanggusti/gsm8k-en-solutions": {
       "train": "e0b40690716edeac2c306b9f95572c38968e4436"
     },
@@ -75,6 +78,9 @@
     },
     "sanggusti/gsm8k-id-rft": {
       "train": "d5054faddb3ab733e15efc48a6542b4ed86cec1a"
+    },
+    "sanggusti/gsm8k-id-rft-pairs": {
+      "train": "8452b953798faa5f9a3fcbc00afdb335d270a1b3"
     },
     "sanggusti/gsm8k-id-rt": {
       "test": "8f456925b22537d820b6057c929fbf294978a948"

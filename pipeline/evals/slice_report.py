@@ -93,14 +93,23 @@ def cell_row(
     }
 
 
+def shared_scorer(*groups: list[dict[str, Any]]) -> str:
+    """One scorer for a contrast; cells must agree or the pairing is void."""
+    scorers = {base.primary_scorer(samples) for samples in groups}
+    if len(scorers) != 1:
+        raise ValueError(f"contrast cells disagree on scorer: {sorted(scorers)}")
+    return scorers.pop()
+
+
 def native_effect(
-    native: list[dict[str, Any]], ref: list[dict[str, Any]], seed: int
+    native: list[dict[str, Any]], ref: list[dict[str, Any]], seed: int,
+    n_draws: int = 10000,
 ) -> dict[str, Any]:
     """Native-minus-base in points with McNemar and bootstrap interval."""
-    scorer = base.primary_scorer(native)
+    scorer = shared_scorer(native, ref)
     left, right = base.paired_values(native, ref, scorer)
     pair = base.discordance_pair(left, right, len(left), seed)
-    boot = inf.two_level_bootstrap([left], [right], seed=seed)
+    boot = inf.two_level_bootstrap([left], [right], n_draws=n_draws, seed=seed)
     return {
         "label": "native minus base (en)",
         "estimate_points": round(boot["estimate"] * 100, 2),
@@ -118,13 +127,17 @@ def contamination_did_slice(
     ref: list[dict[str, Any]],
     ref_pro1: list[dict[str, Any]],
     seed: int,
+    n_draws: int = 10000,
 ) -> dict[str, Any]:
     """Pro1 DiD in points (single replicate: item resampling only)."""
+    scorer = shared_scorer(native, native_pro1, ref, ref_pro1)
     runs = [
-        base.score_values(samples, base.primary_scorer(samples))
+        base.score_values(samples, scorer)
         for samples in (native, native_pro1, ref, ref_pro1)
     ]
-    did = inf.contamination_did([runs[0]], [runs[1]], [runs[2]], [runs[3]], seed=seed)
+    did = inf.contamination_did(
+        [runs[0]], [runs[1]], [runs[2]], [runs[3]], n_draws=n_draws, seed=seed
+    )
     return {
         "label": "contamination DiD (en)",
         "estimate_points": round(did["estimate"] * 100, 2),
@@ -158,10 +171,14 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         cell_row(labels[key], cells[key], args.draws, args.seed)
         for key in SLICE_CELLS
     ]
-    effect = native_effect(cells[("native", None, 1)], cells[("base", None, 0)], args.seed)
+    effect = native_effect(
+        cells[("native", None, 1)], cells[("base", None, 0)],
+        args.seed, args.draws,
+    )
     did = contamination_did_slice(
         cells[("native", None, 1)], cells[("native_pro1", "pro1", 1)],
-        cells[("base", None, 0)], cells[("base_pro1", "pro1", 0)], args.seed,
+        cells[("base", None, 0)], cells[("base_pro1", "pro1", 0)],
+        args.seed + 1, args.draws,
     )
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -180,18 +197,23 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         [
             {"contrast": effect["label"], "estimate": effect["estimate_points"],
              "lo95": effect["lo95"], "hi95": effect["hi95"],
-             "mcnemar_p": round(effect["mcnemar_p"], 4),
+             "p_value": f"McNemar {round(effect['mcnemar_p'], 4)}",
              "n_shared": effect["n_shared"]},
             {"contrast": did["label"], "estimate": did["estimate_points"],
              "lo95": did["lo95"], "hi95": did["hi95"],
-             "mcnemar_p": did["p_two_sided"], "n_shared": ""},
+             "p_value": f"bootstrap {did['p_two_sided']}", "n_shared": ""},
         ],
-        ["contrast", "estimate", "lo95", "hi95", "mcnemar_p", "n_shared"],
+        ["contrast", "estimate", "lo95", "hi95", "p_value", "n_shared"],
     ))
     page += ["", "## Output language fidelity (share per GlotLID label)", ""]
+    fid_labels = sorted({label for row in rows for label in row["fidelity"]})
     page.append(rep.render_markdown_table(
-        [{"cell": row["cell"], **row["fidelity"]} for row in rows],
-        ["cell"] + sorted({label for row in rows for label in row["fidelity"]}),
+        [
+            {"cell": row["cell"],
+             **{label: row["fidelity"].get(label, 0.0) for label in fid_labels}}
+            for row in rows
+        ],
+        ["cell"] + fid_labels,
     ))
     page += ["",
              "Single replicate: the run level collapses to item resampling;",

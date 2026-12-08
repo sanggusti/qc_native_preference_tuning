@@ -9,10 +9,10 @@
 
 ## Contrasts (accuracy points)
 
-| contrast | estimate | lo95 | hi95 | mcnemar_p | n_shared |
+| contrast | estimate | lo95 | hi95 | p_value | n_shared |
 |---|---|---|---|---|---|
-| native minus base (en) | 1.44 | -1.59 | 4.55 | 0.2041 | 1319 |
-| contamination DiD (en) | 1.06 | -3.41 | 5.53 | 0.6414 |  |
+| native minus base (en) | 1.44 | -1.59 | 4.55 | McNemar 0.2041 | 1319 |
+| contamination DiD (en) | 1.06 | -3.49 | 5.61 | bootstrap 0.647 |  |
 
 ## Output language fidelity (share per GlotLID label)
 
@@ -21,7 +21,7 @@
 | native / en / r1 | 0.566 | 0.001 | 0.433 |
 | native_pro1 / en / r1 | 0.574 | 0.001 | 0.425 |
 | base / en | 0.574 | 0.001 | 0.425 |
-| base_pro1 / en | 0.591 |  | 0.409 |
+| base_pro1 / en | 0.591 | 0.0 | 0.409 |
 
 Single replicate: the run level collapses to item resampling;
 intervals are slice diagnostics, not matrix findings.

@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from pipeline.evals.run_cells import (
     cell_argv,
     cell_done,
@@ -20,6 +22,7 @@ from pipeline.evals.run_cells import (
     order_cells_checkpoint_first,
     override_model_argv,
     run_name_for,
+    sanitize_snapshot_file,
     should_abort_checkpoint,
     smoke_gate,
     smoke_samples,
@@ -59,7 +62,7 @@ def test_filter_cells_each_dimension():
 
 
 def test_lid_spec_none_local_and_repo_forms():
-    assert load_lid_fn(None) is None
+    assert load_lid_fn(None) == (None, None)
     assert split_lid_spec("/x/model.ftz") == (None, "/x/model.ftz")
     assert split_lid_spec("repo/model:file.ftz") == ("repo/model", "file.ftz")
 
@@ -72,15 +75,33 @@ def test_lid_spec_none_local_and_repo_forms():
         def label(self, texts):
             return [("eng_Latn", 0.9) for _ in texts]
 
-    fn = load_lid_fn("/x/model.ftz", loader=FakeLid)
+    fn, revision = load_lid_fn("/x/model.ftz", loader=FakeLid)
     assert seen["path"] == "/x/model.ftz"
+    assert revision is None
     assert fn(["hi"]) == [("eng_Latn", 0.9)]
-    fn = load_lid_fn(
+    fn, revision = load_lid_fn(
         "repo/model:file.ftz",
-        downloader=lambda repo, allow_patterns: "/snap",
+        downloader=lambda repo, allow_patterns: "/snap/abc123",
         loader=FakeLid,
     )
-    assert seen["path"] == "/snap/file.ftz"
+    assert seen["path"] == "/snap/abc123/file.ftz"
+    assert revision == "abc123"
+
+
+def test_lid_snapshot_escape_rejected():
+    assert sanitize_snapshot_file("sub/file.ftz") == "sub/file.ftz"
+    assert sanitize_snapshot_file("/file.ftz") == "file.ftz"
+    for bad in ("", "..", "../x.ftz", "a/../../x.ftz"):
+        with pytest.raises(ValueError, match="escapes the snapshot"):
+            sanitize_snapshot_file(bad)
+
+
+def test_filter_replicate_coerces_int():
+    cells = [
+        {"tier": 0, "benchmark": "gsm8k", "eval_language": "en",
+         "condition": "native", "base_role": "primary", "replicate": 1}
+    ]
+    assert len(filter_cells(cells, replicate="1")) == 1
 
 
 def test_order_cells_groups_models_with_en_id_first():

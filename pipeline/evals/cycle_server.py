@@ -40,9 +40,22 @@ def build_deploy_command(
 
 
 def served_model_id(models_payload: dict[str, Any]) -> str | None:
-    """First model id from a /v1/models payload (None when empty)."""
+    """First model id from a /v1/models payload (None when empty/malformed)."""
     data = models_payload.get("data") or []
-    return str(data[0]["id"]) if data else None
+    if not data or not isinstance(data[0], dict) or "id" not in data[0]:
+        return None
+    return str(data[0]["id"])
+
+
+def normalize_base_url(base_url: str) -> str:
+    """Require the /v1 suffix the poll and the endpoints map both assume."""
+    cleaned = base_url.rstrip("/")
+    if not cleaned.endswith("/v1"):
+        raise ValueError(
+            f"base_url must end in /v1 (got {base_url!r}); "
+            "the poll appends /models and run_cells appends chat paths"
+        )
+    return cleaned
 
 
 def poll_served_model(
@@ -82,12 +95,20 @@ def endpoints_entry(
 def write_endpoints_json(
     path: str | Path, mapping: dict[str, dict[str, str]]
 ) -> Path:
-    """Write the {planner model: entry} map run_cells --endpoints_json reads."""
+    """Merge entries into the {planner model: entry} map run_cells reads.
+
+    Cycles accumulate: each checkpoint adds its entry without wiping
+    earlier ones, so one file can cover a multi-model sweep.
+    """
     import json
 
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(mapping, indent=2), encoding="utf-8")
+    merged: dict[str, dict[str, str]] = {}
+    if out.exists():
+        merged.update(json.loads(out.read_text(encoding="utf-8")))
+    merged.update(mapping)
+    out.write_text(json.dumps(merged, indent=2), encoding="utf-8")
     return out
 
 
@@ -108,6 +129,9 @@ def run_command(argv: list[str], extra_env: dict[str, str] | None = None) -> str
     return completed.stdout
 
 
+ATTEMPT_TIMEOUT_SECONDS = 60
+
+
 def cycle(
     model_id: str,
     base_url: str,
@@ -115,10 +139,12 @@ def cycle(
     endpoints_path: str | Path,
     gpu: str | None = None,
     timeout_seconds: float = 1800,
+    service: str = DEFAULT_SERVICE,
 ) -> dict[str, str]:
-    """Stop, redeploy on model_id, poll identity, write the endpoints map."""
+    """Stop, redeploy on model_id, poll identity, merge the endpoints map."""
     import urllib.request
 
+    url = normalize_base_url(base_url)
     print(f"stop: {' '.join(build_stop_command())}")
     run_command(build_stop_command())
     argv, env = build_deploy_command(model_id, gpu)
@@ -128,12 +154,14 @@ def cycle(
     def fetch() -> dict[str, Any]:
         import json
 
-        with urllib.request.urlopen(base_url.rstrip("/") + "/models") as handle:
+        with urllib.request.urlopen(
+            url + "/models", timeout=ATTEMPT_TIMEOUT_SECONDS
+        ) as handle:
             return json.load(handle)
 
     served = poll_served_model(model_id, fetch, timeout_seconds)
     print(f"serving: {served}")
-    entry = endpoints_entry(model_id, base_url)
+    entry = endpoints_entry(model_id, url, service)
     write_endpoints_json(endpoints_path, {planner_model: entry})
     print(f"endpoints: {endpoints_path}")
     return entry
@@ -150,10 +178,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--endpoints-json", required=True, help="map output path")
     parser.add_argument("--gpu", default=None, help="QC_SERVE_GPU override")
     parser.add_argument("--timeout", type=float, default=1800)
+    parser.add_argument("--service", default=DEFAULT_SERVICE,
+                        help="Inspect openai-api service name for the entry")
     args = parser.parse_args(argv)
     cycle(
         args.model_id, args.base_url, args.planner_model,
-        args.endpoints_json, args.gpu, args.timeout,
+        args.endpoints_json, args.gpu, args.timeout, args.service,
     )
 
 

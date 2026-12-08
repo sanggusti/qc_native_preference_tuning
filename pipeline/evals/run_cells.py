@@ -35,6 +35,7 @@ def filter_cells(
     replicate: int | None = None,
 ) -> list[dict[str, Any]]:
     """Filter expanded cells (language matches the eval language)."""
+    rep = None if replicate is None else int(replicate)
     return [
         cell
         for cell in cells
@@ -43,7 +44,7 @@ def filter_cells(
         and (language is None or cell["eval_language"] == language)
         and (condition is None or cell["condition"] == condition)
         and (base is None or cell["base_role"] == base)
-        and (replicate is None or cell["replicate"] == replicate)
+        and (rep is None or cell["replicate"] == rep)
     ]
 
 
@@ -126,36 +127,51 @@ def split_lid_spec(spec: str) -> tuple[str | None, str]:
     return None, spec
 
 
+def sanitize_snapshot_file(file: str) -> str:
+    """Reject snapshot escapes: absolute paths, parent refs, empties."""
+    cleaned = file.strip().lstrip("/")
+    if not cleaned or cleaned == "." or ".." in Path(cleaned).parts:
+        raise ValueError(f"lid file escapes the snapshot dir: {file!r}")
+    return cleaned
+
+
+def resolve_lid_path(
+    spec: str, downloader: Callable[..., str] | None = None
+) -> tuple[str, str | None]:
+    """Model path plus the resolved snapshot commit (None for local paths)."""
+    repo, file_or_path = split_lid_spec(spec)
+    if repo is None:
+        return file_or_path, None
+    if downloader is None:
+        from huggingface_hub import snapshot_download
+
+        downloader = snapshot_download
+    cleaned = sanitize_snapshot_file(file_or_path)
+    snapshot = downloader(repo, allow_patterns=[cleaned])
+    return str(Path(snapshot) / cleaned), Path(snapshot).name
+
+
 def load_lid_fn(
     spec: str | None,
     downloader: Callable[..., str] | None = None,
     loader: Callable[[str], Any] | None = None,
-) -> Callable[[list[str]], list[tuple[str, float]]] | None:
-    """GlotLID label fn from a spec (None keeps exports label-free).
+) -> tuple[Callable[[list[str]], list[tuple[str, float]]] | None, str | None]:
+    """GlotLID label fn plus snapshot commit from a spec (None keeps exports label-free).
 
     Specs are local paths or repo:file resolved via snapshot_download
     (cache-hit when present, 35MB fetch when absent). Seams stay
     injectable; the loader defaults to the gate's FastTextLid.
     """
     if not spec:
-        return None
-    repo, file_or_path = split_lid_spec(spec)
-    if repo is not None:
-        if downloader is None:
-            from huggingface_hub import snapshot_download
-
-            downloader = snapshot_download
-        path = downloader(repo, allow_patterns=[file_or_path])
-        model_path = str(Path(path) / file_or_path)
-    else:
-        model_path = file_or_path
+        return None, None
+    model_path, revision = resolve_lid_path(spec, downloader)
     if loader is None:
         from pipeline.datagenerator.gate import FastTextLid
 
         def loader(path: str) -> Any:  # type: ignore[no-redef]
             return FastTextLid(path)
 
-    return loader(model_path).label
+    return loader(model_path).label, revision
 
 
 def export_cell_results(
@@ -407,9 +423,10 @@ def execute_cell(
     if not passes:
         raise RuntimeError(f"smoke gate failed for {log_dir}: {smoke}")
     run_command(argv, extra_env or None)
+    lid_fn, lid_revision = load_lid_fn(cfg.get("lid_model_path"))
     export = export_cell_results(
         newest_log(log_dir), int(series["generation"]["max_tokens"]),
-        lid_fn=load_lid_fn(cfg.get("lid_model_path")),
+        lid_fn=lid_fn,
     )
     with open(Path(log_dir) / "export.json", "w", encoding="utf-8") as handle:
         handle.write(json_dumps(export))
@@ -420,7 +437,8 @@ def execute_cell(
         cfg.wandb.project,
         run_name_for(cell),
         [cell["benchmark"], cell["eval_language"], cell["condition"], cell["base_role"]],
-        {"cell": cell, "log_dir": log_dir, "dataset_revision": revision},
+        {"cell": cell, "log_dir": log_dir, "dataset_revision": revision,
+         "lid_revision": lid_revision},
         {"accuracy": export["accuracy"], "n": export["n"], "log_dir": log_dir},
     )
     print(f"done {log_dir}: {export['accuracy']}")
