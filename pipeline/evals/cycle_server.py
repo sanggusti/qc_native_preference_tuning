@@ -33,10 +33,25 @@ def build_deploy_command(
     model_id: str, gpu: str | None = None, module: str = SERVE_MODULE
 ) -> tuple[list[str], dict[str, str]]:
     """Deploy argv plus the env baking the checkpoint into the image."""
-    env = {"QC_SERVE_MODEL_ID": model_id}
+    env = {
+        "QC_SERVE_MODEL_ID": model_id,
+        # Modal retired image builder 2024.10 (deploy fails without
+        # this once the image cache misses; 2026-12-08).
+        "MODAL_IMAGE_BUILDER_VERSION": "2025.06",
+    }
     if gpu:
         env["QC_SERVE_GPU"] = gpu
     return ["modal", "deploy", module], env
+
+
+def stop_quiet_if_stopped() -> None:
+    """Stop the app, tolerating the already-stopped state."""
+    try:
+        run_command(build_stop_command())
+    except RuntimeError as exc:
+        if "already stopped" not in str(exc):
+            raise
+        print("app already stopped; deploying cold")
 
 
 def served_model_id(models_payload: dict[str, Any]) -> str | None:
@@ -146,7 +161,7 @@ def cycle(
 
     url = normalize_base_url(base_url)
     print(f"stop: {' '.join(build_stop_command())}")
-    run_command(build_stop_command())
+    stop_quiet_if_stopped()
     argv, env = build_deploy_command(model_id, gpu)
     print(f"deploy: QC_SERVE_MODEL_ID={model_id} {' '.join(argv)}")
     run_command(argv, env)
