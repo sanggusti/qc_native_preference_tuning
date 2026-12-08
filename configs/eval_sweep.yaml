@@ -14,6 +14,7 @@ filter:
   condition: null
   base: null
   replicate: null   # single-replicate slices (vertical slice, s_r probe); null = all
+  train_language: null   # one checkpoint's cells (fan-out sweeps); null = all
 
 smoke_limit: 20
 max_connections: 60     # client parallelism vs the served endpoint (temp-0 safe)

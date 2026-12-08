@@ -59,6 +59,8 @@ def test_filter_cells_each_dimension():
     assert len(filter_cells(cells, base="primary")) == 4
     assert len(filter_cells(cells, replicate=1)) == 4
     assert len(filter_cells(cells, replicate=2)) == 0
+    assert len(filter_cells(cells, train_language="jv")) == 4
+    assert len(filter_cells(cells, train_language="en")) == 0
 
 
 def test_lid_spec_none_local_and_repo_forms():

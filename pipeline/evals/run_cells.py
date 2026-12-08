@@ -33,6 +33,7 @@ def filter_cells(
     condition: str | None = None,
     base: str | None = None,
     replicate: int | None = None,
+    train_language: str | None = None,
 ) -> list[dict[str, Any]]:
     """Filter expanded cells (language matches the eval language)."""
     rep = None if replicate is None else int(replicate)
@@ -45,6 +46,7 @@ def filter_cells(
         and (condition is None or cell["condition"] == condition)
         and (base is None or cell["base_role"] == base)
         and (rep is None or cell["replicate"] == rep)
+        and (train_language is None or cell["train_language"] == train_language)
     ]
 
 
@@ -464,6 +466,7 @@ def main() -> None:
             expand_matrix(series),
             cfg.filter.tier, cfg.filter.benchmark, cfg.filter.language,
             cfg.filter.condition, cfg.filter.base, cfg.filter.get("replicate"),
+            cfg.filter.get("train_language"),
         )
         cells = order_cells_checkpoint_first(cells)
         print(f"Sweep {series['series']}: {len(cells)} cells (dry_run={cfg.dry_run})")
