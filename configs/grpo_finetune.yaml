@@ -1,0 +1,48 @@
+# Online GRPO with a verifier reward on Modal (GRPO-lite; issue #221).
+# Same override schema as the pref stage:
+#   uv run python -m pipeline.training.grpo_finetune series=... benchmark=... \
+#     base=... language=... replicate=... hub_model_id=sanggusti/dev-...
+# Deviation-only: no series pins a grpo recipe, so every run needs
+# deviation_note and a sanggusti/dev-* id. Prompts come from the
+# -rft-pairs rows (intermediate by construction); reward is the
+# target-match verifier (1.0/0.0). Rollouts use TRL GRPOTrainer with
+# colocated vLLM on the single training GPU (server mode is rejected:
+# NCCL weight sync cannot cross Modal containers).
+# Smoke: add max_rows=32 (still a paid Modal job; short by row count).
+
+defaults:
+  - series: s01_language_medium
+  - benchmark: gsm8k
+  - language: en
+  - _self_
+
+base: primary          # base role in series base_models
+replicate: 1
+hub_model_id: null     # required; deviation pilots use sanggusti/dev-*
+condition: null        # for wandb tags only
+max_tier: 1            # rides the sft cell for preflight (deviation-only)
+max_rows: null         # cap train prompts for smoke runs (32)
+deviation_note: null   # REQUIRED: no series pins grpo; every run is off-matrix
+pairs_dataset: null    # explicit pairs repo id, or null for the default
+                       # ({train_dataset}-rft-pairs from the sampler)
+min_coverage: null     # floor override; null takes the series pref pin when the
+                       # series has one (same sidecar), else refuses without explicit
+private: false
+output_dir: data/grpo
+
+# Pilot recipe (deviation defaults with literature provenance, NOT matrix
+# pins; a series grpo block would supersede these):
+# G=8/temp 0.8: Tibetan Qwen3 GRPO precedent + survey floor (G>=6-8);
+# beta 0.0: TRL default, no ref model (memory: vLLM shares the one GPU);
+# LR 5e-6: LoRA-consistent with the pref ladder (5e-7 full-model LR does
+# not transfer); 1 epoch: pilot dose; batch 4 prompts x G=8 = 32
+# rollouts/step; completion cap 2048 matches the eval generation cap.
+grpo:
+  num_generations: 8
+  temperature: 0.8
+  beta: 0.0
+  learning_rate: 0.000005
+  n_epochs: 1
+  per_device_batch_size: 4
+  max_completion_length: 2048
+  vllm_gpu_memory_utilization: 0.5

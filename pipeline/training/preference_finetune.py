@@ -13,11 +13,11 @@ Methods (TRL 1.19 reality: ORPOTrainer/SimPOTrainer were dropped in TRL
   plus SFT loss on chosen; never vanilla DPO on math, Pal et al.).
 - dpo_sigmoid: vanilla DPO, the predicted-negative control.
 
-GRPO-lite (online, verifier reward) needs a vLLM rollout image and is a
-follow-up module, not this one. Heavy imports (torch, transformers,
-peft, trl) live inside the Modal function so tests run without them;
-helpers the remote function uses are defined in this file (Modal ships
-the app file, not the pipeline package).
+GRPO-lite (online, verifier reward) lives in grpo_finetune.py, not
+here. Heavy imports (torch, transformers, peft, trl) live inside the
+Modal function so tests run without them; helpers the remote function
+uses are defined in this file (Modal ships the app file, not the
+pipeline package).
 """
 
 import sys
