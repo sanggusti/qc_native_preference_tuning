@@ -1,0 +1,369 @@
+"""Assemble the tier-0 matrix report from sweep exports (S01b).
+
+Reads one export.json per tier-0 cell, computes the pre-registered
+primary family (Delta_en for the non-English cleared languages,
+Delta_id for the pivot languages) with two-level bootstrap intervals,
+Holm adjustment and difference plus TOST equivalence verdicts, the
+pooled run variance with the 10.5 replicate rule, and writes tables, a
+forest plot and provenance. No hand numbers. Family composition,
+bound and languages come from the series file, never literals.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import sys
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from pipeline.evals.run_cells import cell_log_dir  # noqa: E402
+from src.analysis import baseline as base  # noqa: E402
+from src.analysis import inference as inf  # noqa: E402
+from src.analysis import report as rep  # noqa: E402
+from src.analysis.equivalence import (  # noqa: E402
+    load_equivalence_bound,
+    summarize_primary_family,
+)
+from src.utils.registry import expand_matrix, load_series  # noqa: E402
+
+CellKey = tuple[str, str, str, int, str | None]  # benchmark, eval lang, condition, rep, variant
+
+
+def load_tier_exports(
+    log_root: str, series_name: str, tier: int, benchmark: str, base_role: str
+) -> tuple[dict[CellKey, list[dict[str, Any]]], list[str], list[str]]:
+    """Export samples per tier cell plus sources and the missing list."""
+    series = load_series(series_name)
+    cells: dict[CellKey, list[dict[str, Any]]] = {}
+    sources: list[str] = []
+    missing: list[str] = []
+    for cell in expand_matrix(series):
+        if (
+            cell["tier"] != tier
+            or cell["benchmark"] != benchmark
+            or cell["base_role"] != base_role
+        ):
+            continue
+        key: CellKey = (
+            cell["benchmark"], cell["eval_language"], cell["condition"],
+            cell["replicate"], cell["eval_variant"],
+        )
+        if key in cells:
+            continue
+        log_dir = cell_log_dir(log_root, series["series"], cell)
+        export_path = Path(log_dir) / "export.json"
+        if not export_path.exists():
+            missing.append(log_dir)
+            continue
+        with open(export_path, encoding="utf-8") as handle:
+            cells[key] = json.load(handle)["samples"]
+        sources.append(str(export_path))
+    return cells, sources, missing
+
+
+def family_languages(series: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Delta_en languages and Delta_id languages from the series design.
+
+    Delta_en covers the cleared languages except the anchor's own train
+    language; Delta_id covers the cleared languages the pivot condition
+    evaluates (its tier set minus exclude_eval_languages).
+    """
+    cleared = list((series.get("analysis", {}) or {}).get("floor_cleared", []))
+    conditions = series.get("conditions", {}) or {}
+    anchor_train = str((conditions.get("english_anchor", {}) or {}).get("train", "en"))
+    pivot = conditions.get("indonesian_anchor", {}) or {}
+    pivot_train = str(pivot.get("train", "id"))
+    pivot_excludes = list(pivot.get("exclude_eval_languages", []))
+    delta_en = [lang for lang in cleared if lang != anchor_train]
+    delta_id = [
+        lang for lang in cleared
+        if lang not in ([anchor_train, pivot_train] + pivot_excludes)
+    ]
+    return delta_en, delta_id
+
+
+def require_family_coverage(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    delta_en: list[str],
+    delta_id: list[str],
+    replicates: list[int],
+) -> None:
+    """Fail loudly when a family cell lacks any replicate (no partial verdicts)."""
+    needed: dict[tuple[str, str], set[int]] = {}
+    for language in delta_en:
+        needed[(language, "native")] = set()
+        needed[(language, "english_anchor")] = set()
+    for language in delta_id:
+        needed[(language, "indonesian_anchor")] = set()
+    for (bench, lang, cond, replicate, variant), _samples in cells.items():
+        if bench == benchmark and variant is None and (lang, cond) in needed:
+            needed[(lang, cond)].add(replicate)
+    gaps = {
+        f"{lang}/{cond}": sorted(set(replicates) - have)
+        for (lang, cond), have in needed.items()
+        if set(replicates) - have
+    }
+    if gaps:
+        raise ValueError(f"family cells missing replicates (rerun the sweep): {gaps}")
+
+
+def cell_runs(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    eval_language: str,
+    condition: str,
+    eval_variant: str | None = None,
+) -> tuple[list[list[float]], str]:
+    """Per-replicate item values across replicates (ordered by replicate)."""
+    runs: dict[int, list[dict[str, Any]]] = {}
+    for (bench, lang, cond, replicate, variant), samples in cells.items():
+        if (
+            bench == benchmark and lang == eval_language
+            and cond == condition and variant == eval_variant
+        ):
+            runs[replicate] = samples
+    if not runs:
+        raise ValueError(f"no cells for {benchmark}/{eval_language}/{condition}/{eval_variant}")
+    scorer = base.primary_scorer(next(iter(runs.values())))
+    ordered = [base.score_values(runs[rep], scorer) for rep in sorted(runs)]
+    return ordered, scorer
+
+
+def pooled_accuracy(runs: list[list[float]]) -> float:
+    """Mean over every item of every run."""
+    return statistics.fmean([value for run in runs for value in run])
+
+
+def primary_contrasts(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    delta_en: list[str],
+    delta_id: list[str],
+    n_draws: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    """Delta_en / Delta_id contrasts (anchor/pivot minus native, in points)."""
+    out = []
+    for language in delta_en:
+        native, _ = cell_runs(cells, benchmark, language, "native")
+        anchor, _ = cell_runs(cells, benchmark, language, "english_anchor")
+        boot = inf.two_level_bootstrap(anchor, native, n_draws=n_draws, seed=seed)
+        out.append({
+            "benchmark": benchmark, "language": language, "kind": "Delta_en",
+            "estimate": boot["estimate"] * 100,
+            "lo95": boot["lo95"] * 100, "hi95": boot["hi95"] * 100,
+            "lo90": boot["lo90"] * 100, "hi90": boot["hi90"] * 100,
+            "p_difference": boot["p_two_sided"],
+        })
+        seed += 1
+    for language in delta_id:
+        native, _ = cell_runs(cells, benchmark, language, "native")
+        pivot, _ = cell_runs(cells, benchmark, language, "indonesian_anchor")
+        boot = inf.two_level_bootstrap(pivot, native, n_draws=n_draws, seed=seed)
+        out.append({
+            "benchmark": benchmark, "language": language, "kind": "Delta_id",
+            "estimate": boot["estimate"] * 100,
+            "lo95": boot["lo95"] * 100, "hi95": boot["hi95"] * 100,
+            "lo90": boot["lo90"] * 100, "hi90": boot["hi90"] * 100,
+            "p_difference": boot["p_two_sided"],
+        })
+        seed += 1
+    return out
+
+
+def contrast_discordance(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    eval_language: str,
+    left_condition: str,
+    right_condition: str,
+) -> tuple[float, int]:
+    """Paired discordance between two cells on shared items (max over replicates)."""
+    left_samples = _paired_samples(cells, benchmark, eval_language, left_condition)
+    right_samples = _paired_samples(cells, benchmark, eval_language, right_condition)
+    scorer = base.primary_scorer(left_samples[0])
+    worst, n = 0.0, 0
+    for left, right in zip(left_samples, right_samples, strict=True):
+        values_left, values_right = base.paired_values(left, right, scorer)
+        pair = base.discordance_pair(values_left, values_right, len(values_left))
+        worst = max(worst, pair["discordance"])
+        n = max(n, int(pair["n_shared"]))
+    return worst, n
+
+
+def _paired_samples(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    eval_language: str,
+    condition: str,
+) -> list[list[dict[str, Any]]]:
+    """Sample lists per replicate, ordered by replicate."""
+    runs: dict[int, list[dict[str, Any]]] = {}
+    for (bench, lang, cond, replicate, variant), samples in cells.items():
+        if (
+            bench == benchmark and lang == eval_language
+            and cond == condition and variant is None
+        ):
+            runs[replicate] = samples
+    return [runs[rep] for rep in sorted(runs)]
+
+
+def replicate_panel(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    languages: list[str],
+    delta_en: list[str],
+    delta_id: list[str],
+) -> dict[str, Any]:
+    """Pooled run sd over native cells with the 10.5 replicate rule.
+
+    Discordance is the max paired between-cell discordance over the
+    primary contrasts (conservative for the MDE).
+    """
+    groups = []
+    for language in languages:
+        runs, _ = cell_runs(cells, benchmark, language, "native")
+        groups.append([pooled_accuracy([run]) * 100 for run in runs])
+    s_r, df = inf.pooled_run_sd(groups)
+    lo, hi = inf.sd_interval(s_r, df)
+    worst_q, n = 0.0, 0
+    for language in delta_en:
+        q, shared = contrast_discordance(cells, benchmark, language, "native", "english_anchor")
+        worst_q, n = max(worst_q, q), max(n, shared)
+    for language in delta_id:
+        q, shared = contrast_discordance(cells, benchmark, language, "native", "indonesian_anchor")
+        worst_q, n = max(worst_q, q), max(n, shared)
+    if n == 0:
+        raise ValueError("no shared items for discordance; cannot set the replicate rule")
+    rule = inf.replicate_rule(s_r, lo, hi, worst_q, n)
+    return {
+        "s_r": round(s_r, 3), "df": df,
+        "s_r_lo": round(lo, 3), "s_r_hi": round(hi, 3),
+        "q": round(worst_q, 3), "n": n,
+        "k": rule["k"], "paused": rule["paused"], "reason": rule["reason"],
+    }
+
+
+def main(argv: list[str] | None = None) -> dict[str, Any]:
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+    parser = argparse.ArgumentParser(description="Assemble the tier-0 matrix report.")
+    parser.add_argument("--log-root", default="logs")
+    parser.add_argument("--series", default="s01b_language_medium")
+    parser.add_argument("--benchmark", default="gsm8k")
+    parser.add_argument("--base-role", default="primary")
+    parser.add_argument("--output-dir", default="results/tier0")
+    parser.add_argument("--draws", type=int, default=10000)
+    parser.add_argument("--seed", type=int, default=47)
+    args = parser.parse_args(argv)
+
+    series = load_series(args.series)
+    cells, sources, missing = load_tier_exports(
+        args.log_root, args.series, 0, args.benchmark, args.base_role
+    )
+    if missing:
+        print(f"warning: {len(missing)} tier cells missing export.json:")
+        for name in missing:
+            print(f"  {name}")
+    if not cells:
+        raise ValueError("no tier cells found under the log root")
+    delta_en, delta_id = family_languages(series)
+    require_family_coverage(
+        cells, args.benchmark, delta_en, delta_id, list(series["replicates"])
+    )
+    bound, _target = load_equivalence_bound(args.series)
+    contrasts = primary_contrasts(
+        cells, args.benchmark, delta_en, delta_id, args.draws, args.seed
+    )
+    family = summarize_primary_family(contrasts, bound)
+    for row in family:  # display rounding only; verdicts used full precision
+        row["estimate"] = round(row["estimate"], 2)
+        row["lo95"] = round(row["lo95"], 2)
+        row["hi95"] = round(row["hi95"], 2)
+        row["p_holm"] = round(row["p_holm"], 4)
+    anchor_train = str(series["conditions"]["english_anchor"]["train"])
+    panel = replicate_panel(
+        cells, args.benchmark,
+        [anchor_train, *delta_en], delta_en, delta_id,
+    )
+    cell_rows = []
+    for language in [anchor_train, *delta_en]:
+        for condition in ("native", "english_anchor", "indonesian_anchor"):
+            try:
+                runs, _ = cell_runs(cells, args.benchmark, language, condition)
+            except ValueError:
+                continue
+            flat = [value for run in runs for value in run]
+            summary = base.cell_summary(flat, args.draws, args.seed)
+            cell_rows.append({
+                "language": language, "condition": condition,
+                "replicates": len(runs), "n": int(summary["n"]),
+                "accuracy": round(summary["accuracy"], 4),
+                "lo95": round(summary["lo95"], 4), "hi95": round(summary["hi95"], 4),
+                "wilson_lo": round(summary["wilson_lo"], 4),
+                "wilson_hi": round(summary["wilson_hi"], 4),
+            })
+    out = Path(args.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    page = [
+        f"# Tier-0 matrix report ({args.series} {args.benchmark}, {args.base_role} base)",
+        "",
+        f"benchmark {args.benchmark}; base {args.base_role}; backend sft; "
+        f"replicates {list(series['replicates'])}; TOST bound {bound}; "
+        f"draws {args.draws}; seed {args.seed}",
+        "",
+    ]
+    page.append(rep.render_markdown_table(
+        cell_rows,
+        ["language", "condition", "replicates", "n", "accuracy",
+         "lo95", "hi95", "wilson_lo", "wilson_hi"],
+    ))
+    page += ["", "## Primary family (Holm per benchmark)", ""]
+    page.append(rep.render_markdown_table(
+        family,
+        ["benchmark", "language", "contrast", "estimate", "lo95", "hi95",
+         "p_holm", "difference", "equivalence"],
+    ))
+    page += ["", "## Replicate rule (pooled native cells)", ""]
+    page.append(rep.render_markdown_table(
+        [{
+            "s_r": panel["s_r"], "df": panel["df"],
+            "s_r_lo": panel["s_r_lo"], "s_r_hi": panel["s_r_hi"],
+            "q": panel["q"], "n": panel["n"], "k": panel["k"],
+            "paused": panel["paused"],
+        }],
+        ["s_r", "df", "s_r_lo", "s_r_hi", "q", "n", "k", "paused"],
+    ))
+    page += ["", panel["reason"], ""]
+    (out / "tier0.md").write_text("\n".join(page), encoding="utf-8")
+    rep.forest_plot(
+        [f"{row['contrast']}({row['language']})" for row in family],
+        [row["estimate"] for row in family],
+        [row["lo95"] for row in family],
+        [row["hi95"] for row in family],
+        out / "contrasts.png",
+        title="Tier-0 primary contrasts with 95% intervals (accuracy points)",
+        equivalence_bound=bound,
+    )
+    provenance = base.provenance(sources)
+    provenance["params"] = {
+        "series": args.series, "benchmark": args.benchmark,
+        "base_role": args.base_role, "bound": bound,
+        "draws": args.draws, "seed": args.seed,
+    }
+    (out / "provenance.json").write_text(
+        json.dumps(provenance, indent=2), encoding="utf-8")
+    print(f"wrote tier0.md, contrasts.png, provenance.json to {out}")
+    return {"cells": cell_rows, "family": family, "panel": panel}
+
+
+if __name__ == "__main__":
+    main()
