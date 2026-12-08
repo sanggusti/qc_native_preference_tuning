@@ -302,7 +302,9 @@ if modal is not None:
             warmup_steps=warmup_steps_for(
                 args["warmup_ratio"],
                 len(train_dataset),
-                args["per_device_train_batch_size"],
+                prompts_per_step(
+                    args["per_device_train_batch_size"], args["num_generations"]
+                ),
                 args["num_train_epochs"],
             ),
             weight_decay=args["weight_decay"],
@@ -355,6 +357,16 @@ if modal is not None:
         }
 
 
+def prompts_per_step(generation_batch_size: int, num_generations: int) -> int:
+    """Unique prompts per optimizer step; TRL requires batch % G == 0."""
+    if generation_batch_size % num_generations != 0:
+        raise ValueError(
+            f"generation_batch_size ({generation_batch_size}) must be divisible "
+            f"by num_generations ({num_generations})"
+        )
+    return generation_batch_size // num_generations
+
+
 def map_trainer_args(
     lora: dict[str, Any],
     recipe: dict[str, Any],
@@ -366,8 +378,12 @@ def map_trainer_args(
     LoRA, seeds, scheduler, warmup, grad norm and weight decay are the
     series sft constants (comparability with the sft/pref backends); the
     rollout count, temperature, beta, LR, epochs, batch, completion cap
-    and vLLM memory share are the deviation pilot recipe.
+    and vLLM memory share are the deviation pilot recipe. The batch
+    counts generations (TRL divisibility checked here, free, before GPU).
     """
+    prompts_per_step(
+        int(recipe["per_device_batch_size"]), int(recipe["num_generations"])
+    )
     return {
         "learning_rate": float(recipe["learning_rate"]),
         "num_train_epochs": float(recipe["n_epochs"]),
