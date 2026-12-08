@@ -67,6 +67,11 @@ def test_map_trainer_args_pilot_recipe():
     assert args["lora_r"] == 16
 
 
+def test_timeout_fits_stage2_dose():
+    # 83 steps x 166s/step (stage-1 measured) + startup must fit.
+    assert grpo.GRPO_TIMEOUT_SECONDS >= 83 * 166 + 1800
+
+
 def test_batch_must_be_divisible_by_generations():
     assert grpo.prompts_per_step(32, 8) == 4
     assert grpo.prompts_per_step(16, 8) == 2

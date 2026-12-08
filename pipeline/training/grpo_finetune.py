@@ -214,6 +214,12 @@ def resolve_pairs_repo(explicit: str | None, train_dataset: str) -> str:
     return f"{train_dataset}-rft-pairs"
 
 
+# HF rollout step time is ~166s (stage-1 measured); the 83-step stage-2
+# dose needs ~3.8h + startup, past the series 7200s pin. Deviation
+# module, so the longer bound lives here, not in any series file.
+GRPO_TIMEOUT_SECONDS = 18000
+
+
 if modal is not None:
     app = modal.App(name="qc-native-preference")
     grpo_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
@@ -235,7 +241,7 @@ if modal is not None:
     @app.function(
         image=grpo_image,
         gpu="A100",
-        timeout=7200,
+        timeout=GRPO_TIMEOUT_SECONDS,
         secrets=[modal.Secret.from_name("huggingface"), modal.Secret.from_name("wandb")],
     )
     def train_grpo(job: dict[str, Any]) -> dict[str, Any]:
@@ -488,7 +494,7 @@ def main() -> None:
         recipe = OmegaConf.to_container(cfg.grpo, resolve=True)
         trainer_args = map_trainer_args(lora, recipe, seed, cfg.max_rows)
         gpu = sft["gpu"]  # pinned; the Modal decorator cannot take a runtime override
-        timeout = sft["timeout"]
+        timeout = GRPO_TIMEOUT_SECONDS  # exceeds the series pin (see constant)
         from pipeline.modal_runner.budget import (
             check_budget,
             estimate_usd,
