@@ -6,11 +6,22 @@ and a wrong trace), from the same base, LoRA shape, seeds and GPU as
 the sft backend. Reward is the target-match verifier (1.0/0.0), the
 eval's own correctness predicate.
 
-Rollouts use colocated vLLM (use_vllm + vllm_mode="colocate") on the
-single training GPU. Server mode is rejected with evidence: TRL syncs
-weights trainer->server over NCCL (trl/generation/vllm_generation.py
+Rollouts use in-trainer HF generate() (use_vllm=False), not vLLM.
+Both vLLM modes are rejected with evidence: server mode syncs weights
+trainer->server over NCCL (trl/generation/vllm_generation.py
 sync_weights via update_named_params), which cannot cross Modal
-containers; a frozen-policy OpenAI server would be RFT, not GRPO.
+containers, and a frozen-policy OpenAI server would be RFT, not GRPO;
+colocate mode fails on Qwen3.5's split namespaces (smoke error): the
+trainer-side PEFT names strip to clean model.* (proven by the pushed
+adapter's base_model.model.model.layers.* keys) while the engine
+builds Qwen3_5ForConditionalGeneration from architectures
+(language_model.* / visual.*), so sync_weights dies on the first
+segment and TRL 1.19 exposes no hf_overrides hook to redirect it.
+(Checkpoints save and load under model.language_model.* via
+transformers 5.x cross-layout mapping: the base, merged and
+eval-server artifacts all use that layout, which is also why serving
+works while syncing does not.) HF rollouts are slower; the pilot
+stages dose instead (100 prompts, then the full pairs set).
 
 Deviation-only: no series pins a grpo recipe, so every run needs a
 deviation note and a sanggusti/dev-* id. Heavy imports live inside the
@@ -206,9 +217,7 @@ def resolve_pairs_repo(explicit: str | None, train_dataset: str) -> str:
 if modal is not None:
     app = modal.App(name="qc-native-preference")
     grpo_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
-        # vLLM dictates torch here (its wheels pin a compatible build);
-        # the eval server already serves Qwen3.5-2B on vllm==0.33.0.
-        "vllm==0.33.0",
+        "torch==2.9.1",
         # 5.16.1 is verified qwen3_5-capable (issue #190); 4.56.2 cannot load
         # the checkpoint and it ships no remote code.
         "transformers==5.16.1",
@@ -318,9 +327,9 @@ if modal is not None:
             temperature=args["temperature"],
             beta=args["beta"],
             max_completion_length=args["max_completion_length"],
-            use_vllm=True,
-            vllm_mode="colocate",
-            vllm_gpu_memory_utilization=args["vllm_gpu_memory_utilization"],
+            # use_vllm=False: Qwen3.5's hierarchy defeats TRL weight sync
+            # (see module docstring); HF rollouts, staged dose instead.
+            use_vllm=False,
         )
         trainer = GRPOTrainer(
             model=model,
@@ -377,9 +386,9 @@ def map_trainer_args(
 
     LoRA, seeds, scheduler, warmup, grad norm and weight decay are the
     series sft constants (comparability with the sft/pref backends); the
-    rollout count, temperature, beta, LR, epochs, batch, completion cap
-    and vLLM memory share are the deviation pilot recipe. The batch
-    counts generations (TRL divisibility checked here, free, before GPU).
+    rollout count, temperature, beta, LR, epochs, batch and completion
+    cap are the deviation pilot recipe. The batch counts generations
+    (TRL divisibility checked here, free, before GPU).
     """
     prompts_per_step(
         int(recipe["per_device_batch_size"]), int(recipe["num_generations"])
@@ -392,7 +401,6 @@ def map_trainer_args(
         "temperature": float(recipe["temperature"]),
         "beta": float(recipe["beta"]),
         "max_completion_length": int(recipe["max_completion_length"]),
-        "vllm_gpu_memory_utilization": float(recipe["vllm_gpu_memory_utilization"]),
         "lora_r": int(lora["lora_r"]),
         "lora_alpha": int(lora["lora_alpha"]),
         "lora_dropout": float(lora["lora_dropout"]),

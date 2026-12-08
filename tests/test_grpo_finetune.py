@@ -57,7 +57,7 @@ def test_map_trainer_args_pilot_recipe():
     recipe = {
         "num_generations": 8, "temperature": 0.8, "beta": 0.0,
         "learning_rate": 5e-6, "n_epochs": 1, "per_device_batch_size": 32,
-        "max_completion_length": 2048, "vllm_gpu_memory_utilization": 0.5,
+        "max_completion_length": 2048,
     }
     args = grpo.map_trainer_args(lora, recipe, 11, max_rows=32)
     assert args["num_generations"] == 8
@@ -120,7 +120,7 @@ def test_remote_function_references_no_pipeline_modules():
     assert "preference_finetune" not in names
 
 
-def test_remote_function_uses_colocate_vllm():
+def test_remote_function_disables_vllm():
     import ast
 
     source = (grpo.PROJECT_ROOT / "pipeline/training/grpo_finetune.py").read_text()
@@ -134,6 +134,6 @@ def test_remote_function_uses_colocate_vllm():
         for node in ast.walk(remote)
         if isinstance(node, ast.Call)
         for cast in node.keywords
-        if cast.arg == "vllm_mode" and isinstance(cast.value, ast.Constant)
+        if cast.arg == "use_vllm" and isinstance(cast.value, ast.Constant)
     }
-    assert keywords == {"colocate"}, keywords
+    assert keywords == {False}, keywords
