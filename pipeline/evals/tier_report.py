@@ -35,11 +35,35 @@ from src.utils.registry import expand_matrix, load_series  # noqa: E402
 CellKey = tuple[str, str, str, int, str | None]  # benchmark, eval lang, condition, rep, variant
 
 
+def resolve_log_series(
+    series_name: str,
+    twin_series: str | None,
+    twin_replicates: list[int],
+    replicate: int,
+) -> str:
+    """Log-tree series for one cell: twin replicates read twin logs.
+
+    A follow-up series that rides another series' cells (S01c tier-0
+    r1-r3 on their S01b twins, identical constants and seeds) pools
+    both log trees; every other replicate reads its own series.
+    """
+    if twin_series and replicate in twin_replicates:
+        return twin_series
+    return series_name
+
+
 def load_tier_exports(
-    log_root: str, series_name: str, tier: int, benchmark: str, base_role: str
+    log_root: str,
+    series_name: str,
+    tier: int,
+    benchmark: str,
+    base_role: str,
+    twin_series: str | None = None,
+    twin_replicates: list[int] | None = None,
 ) -> tuple[dict[CellKey, list[dict[str, Any]]], list[str], list[str]]:
     """Export samples per tier cell plus sources and the missing list."""
     series = load_series(series_name)
+    twin_reps = twin_replicates or []
     cells: dict[CellKey, list[dict[str, Any]]] = {}
     sources: list[str] = []
     missing: list[str] = []
@@ -54,16 +78,21 @@ def load_tier_exports(
             cell["benchmark"], cell["eval_language"], cell["condition"],
             cell["replicate"], cell["eval_variant"],
         )
-        if key in cells:
-            continue
-        log_dir = cell_log_dir(log_root, series["series"], cell)
+        log_series = resolve_log_series(
+            series["series"], twin_series, twin_reps, cell["replicate"])
+        log_dir = cell_log_dir(log_root, log_series, cell)
         export_path = Path(log_dir) / "export.json"
         if not export_path.exists():
             missing.append(log_dir)
             continue
+        sources.append(str(export_path))
+        if key in cells:
+            # Shared keys (the regression family varies train language
+            # outside the key): every export stays in provenance, the
+            # analysis keeps the first. Reported cells never share keys.
+            continue
         with open(export_path, encoding="utf-8") as handle:
             cells[key] = json.load(handle)["samples"]
-        sources.append(str(export_path))
     return cells, sources, missing
 
 
@@ -261,13 +290,23 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--benchmark", default="gsm8k")
     parser.add_argument("--base-role", default="primary")
     parser.add_argument("--output-dir", default="results/tier0")
+    parser.add_argument("--twin-series", default=None)
+    parser.add_argument("--twin-replicates", default="")
     parser.add_argument("--draws", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=47)
     args = parser.parse_args(argv)
 
+    twin_reps = (
+        [int(piece) for piece in args.twin_replicates.split(",") if piece.strip()]
+        if args.twin_replicates.strip()
+        else []
+    )
+    if bool(args.twin_series) != bool(twin_reps):
+        raise ValueError("--twin-series needs --twin-replicates and vice versa")
     series = load_series(args.series)
     cells, sources, missing = load_tier_exports(
-        args.log_root, args.series, 0, args.benchmark, args.base_role
+        args.log_root, args.series, 0, args.benchmark, args.base_role,
+        twin_series=args.twin_series, twin_replicates=twin_reps,
     )
     if missing:
         print(f"warning: {len(missing)} tier cells missing export.json:")
@@ -321,6 +360,13 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         f"draws {args.draws}; seed {args.seed}",
         "",
     ]
+    if args.twin_series:
+        page += [
+            f"pooled with {args.twin_series} twins for replicates {twin_reps} "
+            f"(r0 base cells ride the twin tree); series membership per cell "
+            f"is in provenance.json",
+            "",
+        ]
     page.append(rep.render_markdown_table(
         cell_rows,
         ["language", "condition", "replicates", "n", "accuracy",
@@ -358,6 +404,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "series": args.series, "benchmark": args.benchmark,
         "base_role": args.base_role, "bound": bound,
         "draws": args.draws, "seed": args.seed,
+        "twin_series": args.twin_series, "twin_replicates": twin_reps,
     }
     (out / "provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8")

@@ -1,6 +1,6 @@
 # Modal spend control. GPU $/hr rates are operator-maintained estimates;
 # verify against modal.com/pricing before relying on them for a large sweep.
-monthly_cap_usd: 200
+monthly_cap_usd: 250
 spend_ledger: data/modal_spend.json
 rates_usd_per_hour:
   A10G: 0.60

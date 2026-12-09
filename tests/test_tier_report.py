@@ -6,10 +6,12 @@ from pipeline.evals.tier_report import (
     cell_runs,
     contrast_discordance,
     family_languages,
+    load_tier_exports,
     pooled_accuracy,
     primary_contrasts,
     replicate_panel,
     require_family_coverage,
+    resolve_log_series,
 )
 from src.analysis.equivalence import summarize_primary_family
 
@@ -109,3 +111,78 @@ def test_contrast_discordance_uses_shared_items():
     q, n = contrast_discordance(_cells(), "gsm8k", "id", "native", "english_anchor")
     assert n == 200
     assert q == pytest.approx(0.1)
+
+
+def test_resolve_log_series_routes_twins():
+    assert resolve_log_series("new", "old", [0, 1, 2, 3], 2) == "old"
+    assert resolve_log_series("new", "old", [0, 1, 2, 3], 0) == "old"
+    assert resolve_log_series("new", "old", [0, 1, 2, 3], 4) == "new"
+    assert resolve_log_series("new", None, [], 2) == "new"
+
+
+def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
+    import json
+
+    import pipeline.evals.tier_report as tier_report
+
+    def _export(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
+
+    twin_dir = tmp_path / "old" / "gsm8k" / "en" / "native" / "primary-r1"
+    _export(twin_dir / "export.json")
+    own_dir = tmp_path / "new" / "gsm8k" / "en" / "native" / "primary-r4"
+    _export(own_dir / "export.json")
+
+    def _cell(rep):
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": "native",
+            "replicate": rep, "eval_variant": None,
+        }
+
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier_report, "expand_matrix", lambda series: [_cell(1), _cell(4)])
+    cells, sources, missing = load_tier_exports(
+        str(tmp_path), "new", 0, "gsm8k", "primary",
+        twin_series="old", twin_replicates=[1],
+    )
+    assert not missing
+    assert sorted(cells) == [
+        ("gsm8k", "en", "native", 1, None),
+        ("gsm8k", "en", "native", 4, None),
+    ]
+    assert str(twin_dir / "export.json") in sources
+    assert str(own_dir / "export.json") in sources
+
+
+def test_load_tier_exports_keeps_shared_keys_in_provenance(tmp_path, monkeypatch):
+    import json
+
+    import pipeline.evals.tier_report as tier_report
+
+    for train in ("id", "jv"):
+        path = (
+            tmp_path / "new" / "gsm8k" / "en" / f"regression-{train}"
+            / "primary-r1" / "export.json"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
+
+    def _cell(train):
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": "regression",
+            "replicate": 1, "eval_variant": None, "train_language": train,
+        }
+
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier_report, "expand_matrix",
+        lambda series: [_cell("id"), _cell("jv")])
+    cells, sources, missing = load_tier_exports(
+        str(tmp_path), "new", 0, "gsm8k", "primary")
+    assert not missing
+    assert sorted(cells) == [("gsm8k", "en", "regression", 1, None)]
+    assert len(sources) == 2  # both trains in provenance, first kept
