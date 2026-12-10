@@ -52,7 +52,8 @@ def test_check_budget_refuses_past_cap(tmp_path):
 
 def test_load_rates_reads_configured_cap():
     rates = load_rates()
-    assert rates["monthly_cap_usd"] == 200
+    # Raised 2026-12-09 for the scoped S01c tier-1 buy (ledgered).
+    assert rates["monthly_cap_usd"] == 250
     assert rates["rates_usd_per_hour"]["A10G"] > 0
 
 

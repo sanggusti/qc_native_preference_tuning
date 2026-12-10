@@ -1,15 +1,22 @@
 """No-network tests for the tier-0 report driver (synthetic mini-matrix)."""
 
+import json
+
 import pytest
 
+import pipeline.evals.tier_report as tier_report
 from pipeline.evals.tier_report import (
     cell_runs,
+    check_twin_design,
     contrast_discordance,
     family_languages,
+    load_tier_exports,
+    main,
     pooled_accuracy,
     primary_contrasts,
     replicate_panel,
     require_family_coverage,
+    resolve_log_series,
 )
 from src.analysis.equivalence import summarize_primary_family
 
@@ -109,3 +116,192 @@ def test_contrast_discordance_uses_shared_items():
     q, n = contrast_discordance(_cells(), "gsm8k", "id", "native", "english_anchor")
     assert n == 200
     assert q == pytest.approx(0.1)
+
+
+def test_resolve_log_series_routes_twins():
+    assert resolve_log_series("new", "old", [0, 1, 2, 3], 2) == "old"
+    assert resolve_log_series("new", "old", [0, 1, 2, 3], 0) == "old"
+    assert resolve_log_series("new", "old", [0, 1, 2, 3], 4) == "new"
+    assert resolve_log_series("new", None, [], 2) == "new"
+
+
+def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
+    def _export(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
+
+    twin_dir = tmp_path / "old" / "gsm8k" / "en" / "native" / "primary-r1"
+    _export(twin_dir / "export.json")
+    own_dir = tmp_path / "new" / "gsm8k" / "en" / "native" / "primary-r4"
+    _export(own_dir / "export.json")
+
+    def _cell(rep, condition="native"):
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": condition,
+            "replicate": rep, "eval_variant": None,
+        }
+
+    base_dir = tmp_path / "old" / "gsm8k" / "en" / "base" / "primary-r0"
+    _export(base_dir / "export.json")
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier_report, "expand_matrix",
+        lambda series: [_cell(1), _cell(4), _cell(0, "base")])
+    cells, sources, missing = load_tier_exports(
+        str(tmp_path), "new", 0, "gsm8k", "primary",
+        twin_series="old", twin_replicates=[0, 1],
+    )
+    assert not missing
+    assert sorted(cells) == [
+        ("gsm8k", "en", "base", 0, None),
+        ("gsm8k", "en", "native", 1, None),
+        ("gsm8k", "en", "native", 4, None),
+    ]
+    assert str(twin_dir / "export.json") in sources
+    assert str(own_dir / "export.json") in sources
+    assert str(base_dir / "export.json") in sources
+
+
+def test_load_tier_exports_rejects_unpaired_twin_args(tmp_path):
+    with pytest.raises(ValueError, match="vice versa"):
+        load_tier_exports(
+            str(tmp_path), "new", 0, "gsm8k", "primary",
+            twin_series="old", twin_replicates=None,
+        )
+    with pytest.raises(ValueError, match="vice versa"):
+        load_tier_exports(
+            str(tmp_path), "new", 0, "gsm8k", "primary",
+            twin_series=None, twin_replicates=[1],
+        )
+
+
+def test_load_tier_exports_keeps_shared_keys_in_provenance(tmp_path, monkeypatch):
+    for train in ("id", "jv"):
+        path = (
+            tmp_path / "new" / "gsm8k" / "en" / f"regression-{train}"
+            / "primary-r1" / "export.json"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
+
+    def _cell(train):
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": "regression",
+            "replicate": 1, "eval_variant": None, "train_language": train,
+        }
+
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier_report, "expand_matrix",
+        lambda series: [_cell("id"), _cell("jv")])
+    cells, sources, missing = load_tier_exports(
+        str(tmp_path), "new", 0, "gsm8k", "primary")
+    assert not missing
+    assert sorted(cells) == [("gsm8k", "en", "regression", 1, None)]
+    assert len(sources) == 2  # both trains in provenance, first kept
+
+
+def test_main_rejects_unpaired_twin_flags():
+    with pytest.raises(ValueError, match="vice versa"):
+        main(["--twin-series", "s01b_language_medium"])
+    with pytest.raises(ValueError, match="vice versa"):
+        main(["--twin-replicates", "1,2,3"])
+
+
+def test_main_rejects_non_integer_twin_replicates():
+    with pytest.raises(ValueError, match="comma-separated ints"):
+        main(["--twin-series", "s01b_language_medium",
+              "--twin-replicates", "a,b"])
+
+
+def test_main_rejects_twin_replicates_outside_matrix():
+    with pytest.raises(ValueError, match="outside"):
+        main(["--series", "s01c_language_medium",
+              "--twin-series", "s01b_language_medium",
+              "--twin-replicates", "0,1,9"])
+
+
+def test_main_fails_loud_on_twin_missing_cells(tmp_path):
+    with pytest.raises(ValueError, match="needs every tier cell present"):
+        main(["--log-root", str(tmp_path),
+              "--series", "s01c_language_medium",
+              "--twin-series", "s01b_language_medium",
+              "--twin-replicates", "0,1,2,3"])
+
+
+def _design(seeds, bound=3.0):
+    from omegaconf import OmegaConf
+
+    return OmegaConf.create({
+        "analysis": {"equivalence_bound_points": bound},
+        "conditions": {"native": {"train": "same"}},
+        "generation": {"temperature": 0.0},
+        "sft": {
+            "hyperparams": {"learning_rate": 0.0002}, "solutions": True,
+            "solutions_suffix": "-rft", "min_coverage": 0.35,
+            "seeds": seeds,
+        },
+    })
+
+
+def test_check_twin_design_accepts_identical_design(monkeypatch):
+    monkeypatch.setattr(
+        tier_report, "load_series", lambda name: _design([11, 22, 33]))
+    check_twin_design(_design([11, 22, 33, 44]), "twin", [0, 1, 2, 3])
+
+
+def test_check_twin_design_refuses_foreign_tree(monkeypatch):
+    series = _design([11, 22, 33, 44])
+    monkeypatch.setattr(
+        tier_report, "load_series", lambda name: _design([11, 22, 33], bound=5.0))
+    with pytest.raises(ValueError, match="series.analysis"):
+        check_twin_design(series, "twin", [1, 2, 3])
+    monkeypatch.setattr(
+        tier_report, "load_series", lambda name: _design([11, 22, 99]))
+    with pytest.raises(ValueError, match="seed mismatch at replicate 3"):
+        check_twin_design(series, "twin", [1, 2, 3])
+    monkeypatch.setattr(tier_report, "load_series", lambda name: _design([11]))
+    with pytest.raises(ValueError, match="seed mismatch at replicate 2"):
+        check_twin_design(series, "twin", [1, 2])
+
+
+def test_main_pools_twin_tree_end_to_end(tmp_path):
+    from pathlib import Path
+
+    from pipeline.evals.run_cells import cell_log_dir
+    from pipeline.evals.tier_report import resolve_log_series
+    from src.utils.registry import expand_matrix, load_series
+
+    series = load_series("s01c_language_medium")
+    written = 0
+    for cell in expand_matrix(series):
+        if (cell["tier"] != 0 or cell["benchmark"] != "gsm8k"
+                or cell["base_role"] != "primary"):
+            continue
+        log_series = resolve_log_series(
+            series["series"], "s01b_language_medium", [0, 1, 2, 3],
+            cell["replicate"])
+        export = Path(cell_log_dir(str(tmp_path), log_series, cell)) / "export.json"
+        export.parent.mkdir(parents=True, exist_ok=True)
+        rep = cell["replicate"]
+        values = [1.0 if (i + rep) % 3 else 0.0 for i in range(60)]
+        export.write_text(json.dumps({"samples": _samples(values)}))
+        written += 1
+    assert written == 210
+    out = tmp_path / "report"
+    result = main(["--log-root", str(tmp_path),
+                   "--series", "s01c_language_medium",
+                   "--twin-series", "s01b_language_medium",
+                   "--twin-replicates", "0,1,2,3",
+                   "--output-dir", str(out),
+                   "--draws", "200", "--seed", "47"])
+    assert len(result["family"]) == 7
+    page = (out / "tier0.md").read_text()
+    assert ("pooled with s01b_language_medium twins for replicates [0, 1, 2, 3] "
+            "(r0 base cells ride the twin tree)") in page
+    provenance = json.loads((out / "provenance.json").read_text())
+    assert provenance["params"]["twin_series"] == "s01b_language_medium"
+    assert provenance["params"]["twin_replicates"] == [0, 1, 2, 3]
+    assert len(provenance["logs"]) == 210

@@ -35,11 +35,70 @@ from src.utils.registry import expand_matrix, load_series  # noqa: E402
 CellKey = tuple[str, str, str, int, str | None]  # benchmark, eval lang, condition, rep, variant
 
 
+def resolve_log_series(
+    series_name: str,
+    twin_series: str | None,
+    twin_replicates: list[int],
+    replicate: int,
+) -> str:
+    """Log-tree series for one cell: twin replicates read twin logs.
+
+    A follow-up series that rides another series' cells (S01c tier-0
+    r1-r3 on their S01b twins, identical constants and seeds) pools
+    both log trees; every other replicate reads its own series.
+    """
+    if twin_series and replicate in twin_replicates:
+        return twin_series
+    return series_name
+
+
+def check_twin_design(series: Any, twin_name: str, twin_reps: list[int]) -> None:
+    """Refuse a twin tree whose design constants differ from the series.
+
+    Twin pooling is only valid when the twin ran the identical design:
+    same analysis, conditions, decoding and training recipe, with the
+    same seeds over the pooled replicates. A populated but foreign
+    tree would otherwise pool silently.
+    """
+    from omegaconf import OmegaConf
+
+    twin = load_series(twin_name)
+    for block in ("analysis", "conditions", "generation"):
+        mine = OmegaConf.to_container(series[block], resolve=True)
+        theirs = OmegaConf.to_container(twin[block], resolve=True)
+        if mine != theirs:
+            raise ValueError(f"twin {twin_name} differs in series.{block}")
+    for key in ("hyperparams", "solutions", "solutions_suffix", "min_coverage"):
+        if series["sft"][key] != twin["sft"][key]:
+            raise ValueError(f"twin {twin_name} differs in series.sft.{key}")
+    for twin_rep in twin_reps:
+        if twin_rep < 1:
+            continue
+        mine = list(series["sft"]["seeds"])
+        theirs = list(twin["sft"]["seeds"])
+        if (twin_rep > len(mine) or twin_rep > len(theirs)
+                or mine[twin_rep - 1] != theirs[twin_rep - 1]):
+            raise ValueError(
+                f"twin {twin_name} seed mismatch at replicate {twin_rep}")
+
+
 def load_tier_exports(
-    log_root: str, series_name: str, tier: int, benchmark: str, base_role: str
+    log_root: str,
+    series_name: str,
+    tier: int,
+    benchmark: str,
+    base_role: str,
+    twin_series: str | None = None,
+    twin_replicates: list[int] | None = None,
 ) -> tuple[dict[CellKey, list[dict[str, Any]]], list[str], list[str]]:
-    """Export samples per tier cell plus sources and the missing list."""
+    """Export samples per tier cell plus sources and the missing list.
+
+    Twin replicates read the twin series log tree (resolve_log_series).
+    """
+    if bool(twin_series) != bool(twin_replicates):
+        raise ValueError("twin_series needs twin_replicates and vice versa")
     series = load_series(series_name)
+    twin_reps = twin_replicates or []
     cells: dict[CellKey, list[dict[str, Any]]] = {}
     sources: list[str] = []
     missing: list[str] = []
@@ -54,16 +113,23 @@ def load_tier_exports(
             cell["benchmark"], cell["eval_language"], cell["condition"],
             cell["replicate"], cell["eval_variant"],
         )
-        if key in cells:
-            continue
-        log_dir = cell_log_dir(log_root, series["series"], cell)
+        log_series = resolve_log_series(
+            series["series"], twin_series, twin_reps, cell["replicate"])
+        log_dir = cell_log_dir(log_root, log_series, cell)
         export_path = Path(log_dir) / "export.json"
         if not export_path.exists():
             missing.append(log_dir)
             continue
+        sources.append(str(export_path))
+        if key in cells:
+            # Shared keys (the regression family varies train language
+            # outside the key): every export stays in provenance, the
+            # analysis keeps the first in expand_matrix order, which is
+            # the first non-English train language in series order.
+            # Reported cells never share keys.
+            continue
         with open(export_path, encoding="utf-8") as handle:
             cells[key] = json.load(handle)["samples"]
-        sources.append(str(export_path))
     return cells, sources, missing
 
 
@@ -261,14 +327,39 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--benchmark", default="gsm8k")
     parser.add_argument("--base-role", default="primary")
     parser.add_argument("--output-dir", default="results/tier0")
+    parser.add_argument("--twin-series", default=None)
+    parser.add_argument("--twin-replicates", default="")
     parser.add_argument("--draws", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=47)
     args = parser.parse_args(argv)
 
+    try:
+        twin_reps = (
+            [int(piece) for piece in args.twin_replicates.split(",") if piece.strip()]
+            if args.twin_replicates.strip()
+            else []
+        )
+    except ValueError:
+        raise ValueError(
+            "--twin-replicates must be comma-separated ints") from None
+    if bool(args.twin_series) != bool(twin_reps):
+        raise ValueError("--twin-series needs --twin-replicates and vice versa")
     series = load_series(args.series)
+    allowed = set(series["replicates"]) | {0}
+    if unknown := [rep for rep in twin_reps if rep not in allowed]:
+        raise ValueError(
+            f"--twin-replicates {unknown} outside {sorted(allowed)}")
+    if args.twin_series:
+        check_twin_design(series, args.twin_series, twin_reps)
     cells, sources, missing = load_tier_exports(
-        args.log_root, args.series, 0, args.benchmark, args.base_role
+        args.log_root, args.series, 0, args.benchmark, args.base_role,
+        twin_series=args.twin_series, twin_replicates=twin_reps,
     )
+    if args.twin_series and missing:
+        preview = ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else "")
+        raise ValueError(
+            f"twin mode needs every tier cell present "
+            f"({len(missing)} missing): {preview}")
     if missing:
         print(f"warning: {len(missing)} tier cells missing export.json:")
         for name in missing:
@@ -321,6 +412,13 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         f"draws {args.draws}; seed {args.seed}",
         "",
     ]
+    if args.twin_series:
+        r0_note = " (r0 base cells ride the twin tree)" if 0 in twin_reps else ""
+        page += [
+            f"pooled with {args.twin_series} twins for replicates {twin_reps}"
+            f"{r0_note}; series membership per cell is in provenance.json",
+            "",
+        ]
     page.append(rep.render_markdown_table(
         cell_rows,
         ["language", "condition", "replicates", "n", "accuracy",
@@ -358,6 +456,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "series": args.series, "benchmark": args.benchmark,
         "base_role": args.base_role, "bound": bound,
         "draws": args.draws, "seed": args.seed,
+        "twin_series": args.twin_series, "twin_replicates": twin_reps,
     }
     (out / "provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8")
