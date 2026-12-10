@@ -61,7 +61,10 @@ def load_tier_exports(
     twin_series: str | None = None,
     twin_replicates: list[int] | None = None,
 ) -> tuple[dict[CellKey, list[dict[str, Any]]], list[str], list[str]]:
-    """Export samples per tier cell plus sources and the missing list."""
+    """Export samples per tier cell plus sources and the missing list.
+
+    Twin replicates read the twin series log tree (resolve_log_series).
+    """
     series = load_series(series_name)
     twin_reps = twin_replicates or []
     cells: dict[CellKey, list[dict[str, Any]]] = {}
@@ -296,18 +299,31 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--seed", type=int, default=47)
     args = parser.parse_args(argv)
 
-    twin_reps = (
-        [int(piece) for piece in args.twin_replicates.split(",") if piece.strip()]
-        if args.twin_replicates.strip()
-        else []
-    )
+    try:
+        twin_reps = (
+            [int(piece) for piece in args.twin_replicates.split(",") if piece.strip()]
+            if args.twin_replicates.strip()
+            else []
+        )
+    except ValueError:
+        raise ValueError(
+            "--twin-replicates must be comma-separated ints") from None
     if bool(args.twin_series) != bool(twin_reps):
         raise ValueError("--twin-series needs --twin-replicates and vice versa")
     series = load_series(args.series)
+    allowed = set(series["replicates"]) | {0}
+    if unknown := [rep for rep in twin_reps if rep not in allowed]:
+        raise ValueError(
+            f"--twin-replicates {unknown} outside {sorted(allowed)}")
     cells, sources, missing = load_tier_exports(
         args.log_root, args.series, 0, args.benchmark, args.base_role,
         twin_series=args.twin_series, twin_replicates=twin_reps,
     )
+    if args.twin_series and missing:
+        preview = ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else "")
+        raise ValueError(
+            f"twin mode needs every tier cell present "
+            f"({len(missing)} missing): {preview}")
     if missing:
         print(f"warning: {len(missing)} tier cells missing export.json:")
         for name in missing:
@@ -361,10 +377,10 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "",
     ]
     if args.twin_series:
+        r0_note = " (r0 base cells ride the twin tree)" if 0 in twin_reps else ""
         page += [
-            f"pooled with {args.twin_series} twins for replicates {twin_reps} "
-            f"(r0 base cells ride the twin tree); series membership per cell "
-            f"is in provenance.json",
+            f"pooled with {args.twin_series} twins for replicates {twin_reps}"
+            f"{r0_note}; series membership per cell is in provenance.json",
             "",
         ]
     page.append(rep.render_markdown_table(

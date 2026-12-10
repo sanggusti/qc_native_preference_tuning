@@ -1,12 +1,16 @@
 """No-network tests for the tier-0 report driver (synthetic mini-matrix)."""
 
+import json
+
 import pytest
 
+import pipeline.evals.tier_report as tier_report
 from pipeline.evals.tier_report import (
     cell_runs,
     contrast_discordance,
     family_languages,
     load_tier_exports,
+    main,
     pooled_accuracy,
     primary_contrasts,
     replicate_panel,
@@ -121,10 +125,6 @@ def test_resolve_log_series_routes_twins():
 
 
 def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
-    import json
-
-    import pipeline.evals.tier_report as tier_report
-
     def _export(path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
@@ -158,10 +158,6 @@ def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
 
 
 def test_load_tier_exports_keeps_shared_keys_in_provenance(tmp_path, monkeypatch):
-    import json
-
-    import pipeline.evals.tier_report as tier_report
-
     for train in ("id", "jv"):
         path = (
             tmp_path / "new" / "gsm8k" / "en" / f"regression-{train}"
@@ -186,3 +182,31 @@ def test_load_tier_exports_keeps_shared_keys_in_provenance(tmp_path, monkeypatch
     assert not missing
     assert sorted(cells) == [("gsm8k", "en", "regression", 1, None)]
     assert len(sources) == 2  # both trains in provenance, first kept
+
+
+def test_main_rejects_unpaired_twin_flags():
+    with pytest.raises(ValueError, match="vice versa"):
+        main(["--twin-series", "s01b_language_medium"])
+    with pytest.raises(ValueError, match="vice versa"):
+        main(["--twin-replicates", "1,2,3"])
+
+
+def test_main_rejects_non_integer_twin_replicates():
+    with pytest.raises(ValueError, match="comma-separated ints"):
+        main(["--twin-series", "s01b_language_medium",
+              "--twin-replicates", "a,b"])
+
+
+def test_main_rejects_twin_replicates_outside_matrix():
+    with pytest.raises(ValueError, match="outside"):
+        main(["--series", "s01c_language_medium",
+              "--twin-series", "s01b_language_medium",
+              "--twin-replicates", "0,1,9"])
+
+
+def test_main_fails_loud_on_twin_missing_cells(tmp_path):
+    with pytest.raises(ValueError, match="needs every tier cell present"):
+        main(["--log-root", str(tmp_path),
+              "--series", "s01c_language_medium",
+              "--twin-series", "s01b_language_medium",
+              "--twin-replicates", "0,1,2,3"])

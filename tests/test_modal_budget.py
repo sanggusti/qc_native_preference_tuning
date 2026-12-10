@@ -51,13 +51,9 @@ def test_check_budget_refuses_past_cap(tmp_path):
 
 
 def test_load_rates_reads_configured_cap():
-    import yaml
-
-    from pipeline.modal_runner.budget import DEFAULT_RATES_PATH
-
     rates = load_rates()
-    configured = yaml.safe_load(DEFAULT_RATES_PATH.read_text())
-    assert rates["monthly_cap_usd"] == configured["monthly_cap_usd"]
+    # Raised 2026-12-09 for the scoped S01c tier-1 buy (ledgered).
+    assert rates["monthly_cap_usd"] == 250
     assert rates["rates_usd_per_hour"]["A10G"] > 0
 
 
