@@ -4,6 +4,8 @@ benchmark gsm8k; methods ['dpo_sigmoid', 'kto']; method languages ['id', 'jv', '
 
 tier-0 reference cells pooled with s01b_language_medium twins for replicates [0, 1, 2, 3]; series membership per cell is in provenance.json
 
+unpurchased method arms (no checkpoints): english_anchor_dpo_sigmoid, english_anchor_kto
+
 ## Method cells vs RFT-SFT reference
 
 | language | condition | replicates | n | accuracy | lo95 | hi95 | wilson_lo | wilson_hi |
@@ -16,6 +18,7 @@ tier-0 reference cells pooled with s01b_language_medium twins for replicates [0,
 | jv | native_dpo_sigmoid | 8 | 10552 | 0.2706 | 0.2621 | 0.2791 | 0.2622 | 0.2791 |
 | su | native_dpo_sigmoid | 8 | 10552 | 0.2923 | 0.2835 | 0.3008 | 0.2837 | 0.301 |
 | min | native_dpo_sigmoid | 8 | 10552 | 0.3134 | 0.3046 | 0.3222 | 0.3046 | 0.3223 |
+| en | native | 8 | 10552 | 0.8019 | 0.7944 | 0.8095 | 0.7942 | 0.8094 |
 | id | native | 8 | 10552 | 0.6871 | 0.6783 | 0.6958 | 0.6782 | 0.6959 |
 | jv | native | 8 | 10552 | 0.2919 | 0.2833 | 0.3006 | 0.2833 | 0.3006 |
 | su | native | 8 | 10552 | 0.2743 | 0.2659 | 0.2826 | 0.2658 | 0.2829 |
@@ -23,24 +26,26 @@ tier-0 reference cells pooled with s01b_language_medium twins for replicates [0,
 
 ## Exploratory contrasts (BH)
 
-| label | estimate | lo95 | hi95 | p_bh | family |
-|---|---|---|---|---|---|
-| kto-sft(id) | -1.03 | -2.54 | 0.47 | 0.2831 | exploratory (BH) |
-| kto-sft(jv) | -1.38 | -2.76 | -0.02 | 0.1291 | exploratory (BH) |
-| kto-sft(su) | 4.62 | 3.08 | 6.17 | 0.0 | exploratory (BH) |
-| kto-sft(min) | -3.38 | -5.07 | -1.67 | 0.0 | exploratory (BH) |
-| dpo_sigmoid-sft(id) | 0.28 | -1.15 | 1.71 | 0.7351 | exploratory (BH) |
-| dpo_sigmoid-sft(jv) | -2.13 | -3.45 | -0.81 | 0.0016 | exploratory (BH) |
-| dpo_sigmoid-sft(su) | 1.8 | 0.34 | 3.24 | 0.0435 | exploratory (BH) |
-| dpo_sigmoid-sft(min) | -5.32 | -6.95 | -3.62 | 0.0 | exploratory (BH) |
-| en-cost:kto(id) | 0.81 | -1.56 | 3.11 | 0.5792 | exploratory (BH) |
-| en-cost:kto(jv) | 0.3 | -2.04 | 2.65 | 0.8048 | exploratory (BH) |
-| en-cost:kto(su) | 1.02 | -1.36 | 3.36 | 0.4948 | exploratory (BH) |
-| en-cost:kto(min) | -2.04 | -4.37 | 0.27 | 0.1808 | exploratory (BH) |
-| en-cost:dpo_sigmoid(id) | 1.53 | -0.8 | 3.85 | 0.2831 | exploratory (BH) |
-| en-cost:dpo_sigmoid(jv) | 1.58 | -0.72 | 3.89 | 0.2831 | exploratory (BH) |
-| en-cost:dpo_sigmoid(su) | 2.03 | -0.29 | 4.36 | 0.1808 | exploratory (BH) |
-| en-cost:dpo_sigmoid(min) | 1.19 | -1.15 | 3.52 | 0.4315 | exploratory (BH) |
+one BH family over 8 efficacy and 8 anchor-cost contrasts; raw p-values retained for audit
+
+| label | estimate | lo95 | hi95 | p_raw | p_bh | family |
+|---|---|---|---|---|---|---|
+| kto-sft(id) | -1.03 | -2.54 | 0.47 | 0.1876 | 0.3002 | exploratory (BH) |
+| kto-sft(jv) | -1.38 | -2.79 | -0.02 | 0.0466 | 0.1243 | exploratory (BH) |
+| kto-sft(su) | 4.62 | 3.13 | 6.12 | <0.0001 | <0.0001 | exploratory (BH) |
+| kto-sft(min) | -3.38 | -5.11 | -1.66 | <0.0001 | <0.0001 | exploratory (BH) |
+| dpo_sigmoid-sft(id) | 0.28 | -1.17 | 1.72 | 0.7112 | 0.7586 | exploratory (BH) |
+| dpo_sigmoid-sft(jv) | -2.13 | -3.46 | -0.81 | 0.0010 | 0.0040 | exploratory (BH) |
+| dpo_sigmoid-sft(su) | 1.8 | 0.38 | 3.26 | 0.0134 | 0.0429 | exploratory (BH) |
+| dpo_sigmoid-sft(min) | -5.32 | -6.99 | -3.61 | <0.0001 | <0.0001 | exploratory (BH) |
+| en-cost:kto(id) | 0.81 | -1.56 | 3.11 | 0.5068 | 0.5792 | exploratory (BH) |
+| en-cost:kto(jv) | 0.3 | -2.03 | 2.65 | 0.8100 | 0.8100 | exploratory (BH) |
+| en-cost:kto(su) | 1.02 | -1.35 | 3.41 | 0.4074 | 0.5014 | exploratory (BH) |
+| en-cost:kto(min) | -2.04 | -4.35 | 0.36 | 0.0914 | 0.1828 | exploratory (BH) |
+| en-cost:dpo_sigmoid(id) | 1.53 | -0.82 | 3.94 | 0.2120 | 0.3084 | exploratory (BH) |
+| en-cost:dpo_sigmoid(jv) | 1.58 | -0.72 | 3.95 | 0.1720 | 0.3002 | exploratory (BH) |
+| en-cost:dpo_sigmoid(su) | 2.03 | -0.29 | 4.39 | 0.0856 | 0.1828 | exploratory (BH) |
+| en-cost:dpo_sigmoid(min) | 1.19 | -1.21 | 3.59 | 0.3224 | 0.4299 | exploratory (BH) |
 
 ## Contrast block
 
@@ -65,15 +70,15 @@ tier-0 reference cells pooled with s01b_language_medium twins for replicates [0,
 
 | gap | primary_estimate | p_holm | qualifies | contrast_sign |
 |---|---|---|---|---|
-| en-id | 11.49 | 0.0 | True | 8.85 |
-| en-jv | 51.0 | 0.0 | True | 41.84 |
-| en-su | 52.77 | 0.0 | True | 43.35 |
-| en-min | 43.54 | 0.0 | True | 36.17 |
-| id-jv | 39.52 | 0.0 | True | 32.99 |
-| id-su | 41.28 | 0.0 | True | 34.5 |
-| id-min | 32.05 | 0.0 | True | 27.32 |
-| jv-su | 1.76 | 0.0172 | True | 1.51 |
-| jv-min | -7.47 | 0.0 | True | -5.67 |
-| su-min | -9.23 | 0.0 | True | -7.17 |
+| en-id | 11.49 | <0.0001 | True | 8.85 |
+| en-jv | 51.0 | <0.0001 | True | 41.84 |
+| en-su | 52.77 | <0.0001 | True | 43.35 |
+| en-min | 43.54 | <0.0001 | True | 36.17 |
+| id-jv | 39.52 | <0.0001 | True | 32.99 |
+| id-su | 41.28 | <0.0001 | True | 34.5 |
+| id-min | 32.05 | <0.0001 | True | 27.32 |
+| jv-su | 1.76 | 0.0198 | True | 1.51 |
+| jv-min | -7.47 | <0.0001 | True | -5.67 |
+| su-min | -9.23 | <0.0001 | True | -7.17 |
 
-E7 verdict: exposure-consistent (n_qualifying=10, kendall_tau=1.0); sft_check: 0 cells (coincide with native en/id)
+E7 verdict: exposure-consistent (n_qualifying=10); language-level Kendall tau over the 5 cleared languages: 1.0 (10.4 bar 0.733 reads as at most 1 discordant of 10 pairs at this tier); sft_check: 0 cells (coincide with native en/id)

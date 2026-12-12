@@ -1,8 +1,10 @@
 """No-network tests for the tier-1 report driver (synthetic mini-matrix)."""
 
 import json
+from pathlib import Path
 
 import pytest
+from omegaconf import OmegaConf
 
 import pipeline.evals.tier1_report as tier1_report
 import pipeline.evals.tier_report as tier0_report
@@ -10,6 +12,7 @@ from pipeline.evals.tier1_report import (
     derive_contrast_role,
     derive_methods,
     e7_inputs,
+    fmt_p,
     load_regression_runs,
     main,
     method_contrasts,
@@ -50,9 +53,10 @@ def _methods():
 def test_derive_methods_pairs_native_with_regression():
     series = {
         "conditions": {
-            "native": {}, "native_contrast": {},
-            "native_kto": {}, "regression_kto": {},
-            "native_dpo_sigmoid": {},
+            "native": {"tier": 0}, "native_contrast": {"tier": 1},
+            "native_pro1": {"eval_variant": "pro1", "tier": 0},
+            "native_kto": {"tier": 1}, "regression_kto": {"tier": 1},
+            "native_dpo_sigmoid": {"tier": 1},
         },
     }
     assert derive_methods(series) == {
@@ -66,6 +70,23 @@ def test_derive_contrast_role_needs_exactly_one_other_base():
         {"base_models": {"primary": "a", "contrast": "b"}}, "primary") == "contrast"
     with pytest.raises(ValueError, match="exactly one contrast base"):
         derive_contrast_role({"base_models": {"primary": "a"}}, "primary")
+
+
+def test_load_regression_runs_rejects_multi_eval_languages(tmp_path, monkeypatch):
+    def _cell(eval_lang):
+        return {
+            "tier": 1, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": eval_lang, "condition": "regression_kto",
+            "replicate": 1, "eval_variant": None, "train_language": "min",
+        }
+
+    monkeypatch.setattr(tier1_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier1_report, "expand_matrix",
+        lambda series: [_cell("en"), _cell("id")])
+    with pytest.raises(ValueError, match="spans eval languages"):
+        load_regression_runs(
+            str(tmp_path), "s01c", 1, "gsm8k", "primary", "regression_kto")
 
 
 def test_load_regression_runs_separates_trains(tmp_path, monkeypatch):
@@ -97,18 +118,39 @@ def test_load_regression_runs_separates_trains(tmp_path, monkeypatch):
     assert ordered_runs(runs, "min") == [[1.0, 0.0], [1.0, 0.0]]
 
 
-def test_require_tier1_coverage_names_gaps():
+def test_require_tier1_coverage_names_gaps(monkeypatch):
     methods = _methods()
     cells = _cells()
     reg_runs = {"regression_kto": {
         (lang, rep): [] for lang in ("en", "min") for rep in (1, 2)}}
+    monkeypatch.setattr(tier1_report, "expand_matrix", lambda series: [])
     require_tier1_coverage(
-        cells, {}, {}, reg_runs, methods, ["en", "min"], [], [1, 2], "gsm8k")
+        cells, {}, {}, reg_runs, methods, ["en", "min"], [], [1, 2],
+        "gsm8k", {})
     del cells[("gsm8k", "min", "native_kto", 2, None)]
     with pytest.raises(ValueError, match="min/native_kto"):
         require_tier1_coverage(
             cells, {}, {}, reg_runs, methods, ["en", "min"], [],
-            [1, 2], "gsm8k")
+            [1, 2], "gsm8k", {})
+    cells[("gsm8k", "min", "native_kto", 2, None)] = _samples([1.0])
+    del reg_runs["regression_kto"][("min", 1)]
+    with pytest.raises(ValueError, match="min/regression_kto"):
+        require_tier1_coverage(
+            cells, {}, {}, reg_runs, methods, ["en", "min"], [],
+            [1, 2], "gsm8k", {})
+
+
+def test_require_tier1_coverage_checks_anchor_contrast(monkeypatch):
+    anchor = [
+        {"tier": 1, "benchmark": "gsm8k", "condition": "english_anchor_contrast",
+         "eval_language": "id", "replicate": rep}
+        for rep in (1, 2)
+    ]
+    monkeypatch.setattr(tier1_report, "expand_matrix", lambda series: anchor)
+    cells = {("gsm8k", "id", "english_anchor_contrast", 1, None): _samples([1.0])}
+    with pytest.raises(ValueError, match="id/english_anchor_contrast"):
+        require_tier1_coverage(
+            {}, cells, {}, {}, {}, [], [], [1, 2], "gsm8k", {})
 
 
 def test_method_contrasts_kto_minus_sft():
@@ -125,10 +167,17 @@ def test_regression_contrasts_cost_vs_base():
            ("min", 2): [0.0] * 138 + [1.0] * 62}
     base_en = [0.0] * 120 + [1.0] * 80
     contrasts = regression_contrasts(
-        {"regression_kto": reg}, base_en, _methods(), ["min"], 200, 47)
+        {"regression_kto": reg}, base_en, "en", _methods(), ["min"], 200, 47)
     assert len(contrasts) == 1
     assert contrasts[0]["estimate"] == pytest.approx(-9.5)
     assert contrasts[0]["kind"] == "english-cost"
+    assert contrasts[0]["label"] == "en-cost:kto(min)"
+
+
+def test_fmt_p_floors_tiny_values():
+    assert fmt_p(0.0) == "<0.0001"
+    assert fmt_p(0.00009) == "<0.0001"
+    assert fmt_p(0.0435) == "0.0435"
 
 
 def test_e7_inputs_builds_gaps_and_signs():
@@ -160,19 +209,28 @@ def test_main_rejects_unknown_methods_and_trains():
 
 
 def test_main_twin_report_end_to_end(tmp_path, monkeypatch):
-    from pathlib import Path
-
     from pipeline.evals.run_cells import cell_log_dir
+    from pipeline.evals.tier_report import resolve_log_series
 
-    series = {
+    series = OmegaConf.create({
         "series": "mini", "replicates": [1, 2],
         "base_models": {"primary": "a", "contrast": "b"},
-        "analysis": {"floor_cleared": ["en", "min"]},
-        "conditions": {
-            "native": {}, "base": {}, "native_contrast": {},
-            "base_contrast": {}, "native_kto": {}, "regression_kto": {},
+        "analysis": {"floor_cleared": ["en", "min"], "floor": {}},
+        "generation": {"temperature": 0.0},
+        "sft": {
+            "hyperparams": {}, "solutions": True,
+            "solutions_suffix": "-rft", "min_coverage": 0.3,
+            "seeds": [11, 22],
         },
-    }
+        "conditions": {
+            "native": {"tier": 0}, "base": {"tier": 0},
+            "english_anchor": {"train": "en"},
+            "sft_check": {"eval_languages": ["en"]},
+            "native_contrast": {"tier": 1}, "base_contrast": {"tier": 1},
+            "native_kto": {"tier": 1}, "regression_kto": {"tier": 1},
+            "english_anchor_kto": {"tier": 1},
+        },
+    })
 
     def _cell(tier, base, lang, cond, rep, train=None, eval_lang=None):
         return {
@@ -205,7 +263,10 @@ def test_main_twin_report_end_to_end(tmp_path, monkeypatch):
         _cell(0, "primary", lang, "base", 0) for lang in ("en", "min")
     ]
     for cell in matrix:
-        export = Path(cell_log_dir(str(tmp_path), "mini", cell)) / "export.json"
+        tree = (
+            resolve_log_series("mini", "twins", [0, 1, 2], cell["replicate"])
+            if cell["tier"] == 0 else "mini")
+        export = Path(cell_log_dir(str(tmp_path), tree, cell)) / "export.json"
         export.parent.mkdir(parents=True, exist_ok=True)
         acc = 0.6 if cell["eval_language"] == "en" else 0.4
         n1 = int(acc * 60)
@@ -216,15 +277,26 @@ def test_main_twin_report_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(tier1_report, "expand_matrix", lambda series: matrix)
     monkeypatch.setattr(tier0_report, "load_series", lambda name: series)
     monkeypatch.setattr(tier0_report, "expand_matrix", lambda series: matrix)
+    common = ["--log-root", str(tmp_path), "--series", "mini",
+              "--methods", "kto",
+              "--twin-series", "twins", "--twin-replicates", "0,1,2",
+              "--draws", "200", "--seed", "47"]
     out = tmp_path / "report"
-    result = main(["--log-root", str(tmp_path), "--series", "mini",
-                   "--methods", "kto", "--output-dir", str(out),
-                   "--draws", "200", "--seed", "47"])
+    result = main(common + ["--output-dir", str(out)])
     assert len(result["contrasts"]) == 4  # 2 method + 2 regression
-    assert all("p_bh" in row for row in result["contrasts"])
+    assert all("p_bh" in row and "p_raw" in row for row in result["contrasts"])
     assert result["verdict"]["verdict"] == "not testable at this precision"
     page = (out / "tier1.md").read_text()
     assert "E7 verdict" in page
+    assert "p_raw" in page
+    assert "unpurchased method arms" in page
     provenance = json.loads((out / "provenance.json").read_text())
     assert provenance["params"]["methods"] == ["kto"]
+    assert provenance["params"]["twin_replicates"] == [0, 1, 2]
     assert len(provenance["logs"]) == len(matrix)
+    assert any("/twins/" in entry["path"] for entry in provenance["logs"])
+    out_parked = tmp_path / "parked"
+    parked = main(common + ["--parked-trains", "en",
+                            "--output-dir", str(out_parked)])
+    assert [row["label"] for row in parked["contrasts"]] == [
+        "kto-sft(min)", "en-cost:kto(min)"]
