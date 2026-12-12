@@ -1,0 +1,511 @@
+"""Assemble the tier-1 report: method block plus contrast block (S01c).
+
+Exploratory per methodology 10.3 (one BH family, labelled exploratory):
+per-language KTO/DPO-sigmoid native cells against the pooled RFT-SFT
+reference, the English cost of each method checkpoint, the contrast
+cells, and the E7 sign/rank reading per 10.4. Tier-0 reference cells
+ride the twin pool; tier-1 cells are fresh. No hand numbers: methods,
+languages, floors, replicates and the contrast role derive from the
+series file; --methods/--parked-trains scope the buy explicitly and are
+recorded in provenance.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import statistics
+import sys
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from pipeline.evals.run_cells import cell_log_dir  # noqa: E402
+from pipeline.evals.tier_report import (  # noqa: E402
+    CellKey,
+    cell_runs,
+    check_twin_design,
+    load_tier_exports,
+)
+from src.analysis import baseline as base  # noqa: E402
+from src.analysis import inference as inf  # noqa: E402
+from src.analysis import report as rep  # noqa: E402
+from src.utils.registry import expand_matrix, load_series  # noqa: E402
+
+
+def derive_methods(series: Any) -> dict[str, dict[str, str]]:
+    """Method slug -> native/regression conditions from the series design.
+
+    A method is any native_* condition beyond the sft cells (native and
+    native_contrast); its regression partner is regression_<slug> when
+    the series defines it. New methods join by adding conditions.
+    """
+    conditions = series.get("conditions", {}) or {}
+    methods: dict[str, dict[str, str]] = {}
+    for name in conditions:
+        if not name.startswith("native_") or name == "native_contrast":
+            continue
+        slug = name[len("native_"):]
+        reg = f"regression_{slug}"
+        methods[slug] = {
+            "native": name,
+            "regression": reg if reg in conditions else "",
+        }
+    return methods
+
+
+def derive_contrast_role(series: Any, base_role: str) -> str:
+    """The non-primary base key (the two-base identification design)."""
+    others = [key for key in (series.get("base_models", {}) or {}) if key != base_role]
+    if len(others) != 1:
+        raise ValueError(f"need exactly one contrast base, got {others}")
+    return others[0]
+
+
+def cleared_languages(series: Any) -> list[str]:
+    """Phase-2 cleared languages from the analysis block."""
+    return list((series.get("analysis", {}) or {}).get("floor_cleared", []))
+
+
+def floor_pins(series: Any, benchmark: str) -> dict[str, float]:
+    """Per-language floor pins for one benchmark (may be empty)."""
+    floor = (series.get("analysis", {}) or {}).get("floor", {}) or {}
+    return dict(floor.get(benchmark, {}) or {})
+
+
+def load_regression_runs(
+    log_root: str,
+    series_name: str,
+    tier: int,
+    benchmark: str,
+    base_role: str,
+    condition: str,
+) -> tuple[dict[tuple[str, int], list[float]], list[str]]:
+    """Item values per (train language, replicate) for a regression condition.
+
+    The shared CellKey keeps one train per key, so per-train costs load
+    each train's own export directly instead of going through the pool.
+    """
+    series = load_series(series_name)
+    runs: dict[tuple[str, int], list[float]] = {}
+    missing: list[str] = []
+    for cell in expand_matrix(series):
+        if (
+            cell["tier"] != tier
+            or cell["benchmark"] != benchmark
+            or cell["base_role"] != base_role
+            or cell["condition"] != condition
+        ):
+            continue
+        log_dir = cell_log_dir(log_root, series["series"], cell)
+        export_path = Path(log_dir) / "export.json"
+        if not export_path.exists():
+            missing.append(log_dir)
+            continue
+        with open(export_path, encoding="utf-8") as handle:
+            samples = json.load(handle)["samples"]
+        scorer = base.primary_scorer(samples)
+        runs[(cell["train_language"], cell["replicate"])] = base.score_values(
+            samples, scorer)
+    return runs, missing
+
+
+def ordered_runs(
+    reg_runs: dict[tuple[str, int], list[float]], train: str
+) -> list[list[float]]:
+    """Per-replicate value lists for one train language, ordered by replicate."""
+    reps = sorted(rep for (lang, rep) in reg_runs if lang == train)
+    return [reg_runs[(train, rep)] for rep in reps]
+
+
+def require_tier1_coverage(
+    cells_primary: dict[CellKey, list[dict[str, Any]]],
+    cells_contrast: dict[CellKey, list[dict[str, Any]]],
+    cells_ref: dict[CellKey, list[dict[str, Any]]],
+    reg_runs: dict[str, dict[tuple[str, int], list[float]]],
+    methods: dict[str, dict[str, str]],
+    method_langs: list[str],
+    cleared: list[str],
+    replicates: list[int],
+    benchmark: str,
+) -> None:
+    """Fail loudly when a scoped tier-1 cell lacks any replicate."""
+
+    def have(cells: dict[CellKey, list[dict[str, Any]]], lang: str, cond: str) -> set[int]:
+        return {
+            rep
+            for (bench, lang2, cond2, rep, variant) in cells
+            if bench == benchmark and lang2 == lang and cond2 == cond
+            and variant is None
+        }
+
+    gaps: dict[str, list[int]] = {}
+    for conds in methods.values():
+        for lang in method_langs:
+            missing = set(replicates) - have(cells_primary, lang, conds["native"])
+            if missing:
+                gaps[f"{lang}/{conds['native']}"] = sorted(missing)
+            if conds["regression"]:
+                have_reg = {
+                    rep for (lang2, rep) in reg_runs.get(conds["regression"], {})
+                    if lang2 == lang
+                }
+                if set(replicates) - have_reg:
+                    gaps[f"{lang}/{conds['regression']}"] = sorted(
+                        set(replicates) - have_reg)
+    for lang in cleared:
+        for cells, cond in (
+            (cells_contrast, "native_contrast"),
+            (cells_ref, "native"),
+        ):
+            missing = set(replicates) - have(cells, lang, cond)
+            if missing:
+                gaps[f"{lang}/{cond}"] = sorted(missing)
+        if 0 not in have(cells_contrast, lang, "base_contrast"):
+            gaps[f"{lang}/base_contrast"] = [0]
+        if 0 not in have(cells_ref, lang, "base"):
+            gaps[f"{lang}/base"] = [0]
+    if gaps:
+        raise ValueError(f"tier-1 cells missing replicates (rerun the sweep): {gaps}")
+
+
+def method_contrasts(
+    cells_method: dict[CellKey, list[dict[str, Any]]],
+    cells_ref: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    methods: dict[str, dict[str, str]],
+    method_langs: list[str],
+    n_draws: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    """Method-minus-RFT-SFT native contrasts in points (exploratory)."""
+    out = []
+    for slug, conds in methods.items():
+        for lang in method_langs:
+            method, _ = cell_runs(cells_method, benchmark, lang, conds["native"])
+            ref, _ = cell_runs(cells_ref, benchmark, lang, "native")
+            boot = inf.two_level_bootstrap(method, ref, n_draws=n_draws, seed=seed)
+            out.append({
+                "label": f"{slug}-sft({lang})", "language": lang,
+                "method": slug, "kind": "method-vs-sft",
+                "estimate": boot["estimate"] * 100,
+                "lo95": boot["lo95"] * 100, "hi95": boot["hi95"] * 100,
+                "p": boot["p_two_sided"], "family": "exploratory (BH)",
+            })
+    return out
+
+
+def regression_contrasts(
+    reg_runs: dict[str, dict[tuple[str, int], list[float]]],
+    base_en: list[float],
+    methods: dict[str, dict[str, str]],
+    method_langs: list[str],
+    n_draws: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    """English cost of each method checkpoint vs the untuned base (points)."""
+    out = []
+    for slug, conds in methods.items():
+        if not conds["regression"]:
+            continue
+        for lang in method_langs:
+            runs = ordered_runs(reg_runs[conds["regression"]], lang)
+            boot = inf.two_level_bootstrap(
+                runs, [base_en], n_draws=n_draws, seed=seed)
+            out.append({
+                "label": f"en-cost:{slug}({lang})", "language": lang,
+                "method": slug, "kind": "english-cost",
+                "estimate": boot["estimate"] * 100,
+                "lo95": boot["lo95"] * 100, "hi95": boot["hi95"] * 100,
+                "p": boot["p_two_sided"], "family": "exploratory (BH)",
+            })
+    return out
+
+
+def e7_inputs(
+    cells_ref: dict[CellKey, list[dict[str, Any]]],
+    cells_contrast: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    cleared: list[str],
+    floors: dict[str, float],
+    n_draws: int,
+    seed: int,
+) -> tuple[list[dict[str, Any]], dict[str, float]]:
+    """Primary pairwise gaps plus contrast-base signs for the E7 rule.
+
+    Gaps qualify per 10.4 (Holm-adjusted p below 0.05 with an interval
+    excluding zero, both languages above floor on both bases); tau runs
+    over the qualifying gaps among the cleared languages.
+    """
+    pairs = list(itertools.combinations(cleared, 2))
+    boots = []
+    for lang_a, lang_b in pairs:
+        runs_a, _ = cell_runs(cells_ref, benchmark, lang_a, "native")
+        runs_b, _ = cell_runs(cells_ref, benchmark, lang_b, "native")
+        boots.append(inf.two_level_bootstrap(
+            runs_a, runs_b, n_draws=n_draws, seed=seed))
+    p_holm = inf.holm_adjusted([boot["p_two_sided"] for boot in boots])
+
+    def base_acc(cells: dict[CellKey, list[dict[str, Any]]], lang: str, cond: str) -> float:
+        runs, _ = cell_runs(cells, benchmark, lang, cond)
+        return statistics.fmean([value for run in runs for value in run])
+
+    gaps = []
+    for (lang_a, lang_b), boot, p_adj in zip(pairs, boots, p_holm, strict=True):
+        above_floor = all(
+            base_acc(cells_ref, lang, "base") > floors.get(lang, -1.0)
+            and base_acc(cells_contrast, lang, "base_contrast") > floors.get(lang, -1.0)
+            for lang in (lang_a, lang_b)
+        )
+        gaps.append({
+            "label": f"{lang_a}-{lang_b}",
+            "estimate": boot["estimate"],
+            "interval_excludes_zero": boot["lo95"] > 0 or boot["hi95"] < 0,
+            "above_floor_both": above_floor,
+            "p_holm": p_adj,
+            "qualifies": bool(
+                p_adj < 0.05 and (boot["lo95"] > 0 or boot["hi95"] < 0)
+                and above_floor),
+        })
+    signs = {}
+    for lang_a, lang_b in pairs:
+        runs_a, _ = cell_runs(cells_contrast, benchmark, lang_a, "native_contrast")
+        runs_b, _ = cell_runs(cells_contrast, benchmark, lang_b, "native_contrast")
+        mean = (
+            statistics.fmean([v for run in runs_a for v in run])
+            - statistics.fmean([v for run in runs_b for v in run]))
+        signs[f"{lang_a}-{lang_b}"] = mean
+    return gaps, signs
+
+
+def cell_table(
+    cells: dict[CellKey, list[dict[str, Any]]],
+    benchmark: str,
+    entries: list[tuple[str, str]],
+    n_draws: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    """Pooled accuracy rows for (eval language, condition) entries."""
+    rows = []
+    for lang, cond in entries:
+        try:
+            runs, _ = cell_runs(cells, benchmark, lang, cond)
+        except ValueError:
+            continue
+        flat = [value for run in runs for value in run]
+        summary = base.cell_summary(flat, n_draws, seed)
+        rows.append({
+            "language": lang, "condition": cond,
+            "replicates": len(runs), "n": int(summary["n"]),
+            "accuracy": round(summary["accuracy"], 4),
+            "lo95": round(summary["lo95"], 4), "hi95": round(summary["hi95"], 4),
+            "wilson_lo": round(summary["wilson_lo"], 4),
+            "wilson_hi": round(summary["wilson_hi"], 4),
+        })
+    return rows
+
+
+def parse_csv_list(raw: str) -> list[str]:
+    """Comma-separated CLI list (empty string means unscoped)."""
+    return [piece.strip() for piece in raw.split(",") if piece.strip()]
+
+
+def main(argv: list[str] | None = None) -> dict[str, Any]:
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+    parser = argparse.ArgumentParser(description="Assemble the tier-1 report.")
+    parser.add_argument("--log-root", default="logs")
+    parser.add_argument("--series", default="s01c_language_medium")
+    parser.add_argument("--benchmark", default="gsm8k")
+    parser.add_argument("--base-role", default="primary")
+    parser.add_argument("--methods", default="")
+    parser.add_argument("--parked-trains", default="")
+    parser.add_argument("--twin-series", default=None)
+    parser.add_argument("--twin-replicates", default="")
+    parser.add_argument("--output-dir", default="results/tier1")
+    parser.add_argument("--draws", type=int, default=10000)
+    parser.add_argument("--seed", type=int, default=47)
+    args = parser.parse_args(argv)
+
+    try:
+        twin_reps = (
+            [int(piece) for piece in args.twin_replicates.split(",") if piece.strip()]
+            if args.twin_replicates.strip()
+            else []
+        )
+    except ValueError:
+        raise ValueError(
+            "--twin-replicates must be comma-separated ints") from None
+    if bool(args.twin_series) != bool(twin_reps):
+        raise ValueError("--twin-series needs --twin-replicates and vice versa")
+    series = load_series(args.series)
+    allowed = set(series["replicates"]) | {0}
+    if unknown := [rep for rep in twin_reps if rep not in allowed]:
+        raise ValueError(
+            f"--twin-replicates {unknown} outside {sorted(allowed)}")
+    if args.twin_series:
+        check_twin_design(series, args.twin_series, twin_reps)
+    contrast_role = derive_contrast_role(series, args.base_role)
+    all_methods = derive_methods(series)
+    wanted = parse_csv_list(args.methods) or sorted(all_methods)
+    if unknown_methods := [slug for slug in wanted if slug not in all_methods]:
+        raise ValueError(f"--methods {unknown_methods} not in the series design")
+    methods = {slug: all_methods[slug] for slug in wanted}
+    parked = set(parse_csv_list(args.parked_trains))
+    cleared = cleared_languages(series)
+    if unknown_langs := [lang for lang in parked if lang not in cleared]:
+        raise ValueError(f"--parked-trains {unknown_langs} not cleared languages")
+    method_langs = [lang for lang in cleared if lang not in parked]
+
+    cells_method, sources_method, missing_method = load_tier_exports(
+        args.log_root, args.series, 1, args.benchmark, args.base_role)
+    cells_contrast, sources_contrast, missing_contrast = load_tier_exports(
+        args.log_root, args.series, 1, args.benchmark, contrast_role)
+    cells_ref, sources_ref, missing_ref = load_tier_exports(
+        args.log_root, args.series, 0, args.benchmark, args.base_role,
+        twin_series=args.twin_series, twin_replicates=twin_reps)
+    sources = sources_method + sources_contrast + sources_ref
+    missing = missing_method + missing_contrast + missing_ref
+    reg_runs: dict[str, dict[tuple[str, int], list[float]]] = {}
+    for conds in methods.values():
+        if not conds["regression"]:
+            continue
+        runs, reg_missing = load_regression_runs(
+            args.log_root, args.series, 1, args.benchmark,
+            args.base_role, conds["regression"])
+        reg_runs[conds["regression"]] = runs
+        missing.extend(reg_missing)
+    if missing:
+        print(f"warning: {len(missing)} tier cells missing export.json:")
+        for name in missing:
+            print(f"  {name}")
+    if not cells_method and not cells_contrast:
+        raise ValueError("no tier-1 cells found under the log root")
+    require_tier1_coverage(
+        cells_method, cells_contrast, cells_ref, reg_runs, methods,
+        method_langs, cleared, list(series["replicates"]), args.benchmark)
+
+    base_en_runs, _ = cell_runs(cells_ref, args.benchmark, "en", "base")
+    base_en = [value for run in base_en_runs for value in run]
+    contrasts = method_contrasts(
+        cells_method, cells_ref, args.benchmark, methods,
+        method_langs, args.draws, args.seed)
+    contrasts += regression_contrasts(
+        reg_runs, base_en, methods, method_langs, args.draws, args.seed)
+    p_bh = inf.bh_adjusted([row["p"] for row in contrasts])
+    for row, adjusted in zip(contrasts, p_bh, strict=True):
+        row["p_bh"] = round(adjusted, 4)
+        row["estimate"] = round(row["estimate"], 2)
+        row["lo95"] = round(row["lo95"], 2)
+        row["hi95"] = round(row["hi95"], 2)
+        del row["p"]
+    gaps, signs = e7_inputs(
+        cells_ref, cells_contrast, args.benchmark, cleared,
+        floor_pins(series, args.benchmark), args.draws, args.seed)
+    verdict = inf.e7_verdict(gaps, signs)
+    sft_check = [
+        cell for cell in expand_matrix(series)
+        if cell["tier"] == 1 and cell["condition"] == "sft_check"
+        and cell["benchmark"] == args.benchmark
+    ]
+
+    method_entries = [
+        (lang, conds["native"]) for conds in methods.values() for lang in method_langs
+    ]
+    ref_entries = [(lang, "native") for lang in method_langs]
+    contrast_entries = (
+        [(lang, "native_contrast") for lang in cleared]
+        + [(lang, "english_anchor_contrast") for lang in cleared]
+        + [(lang, "base_contrast") for lang in cleared]
+    )
+    out = Path(args.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    page = [
+        f"# Tier-1 report ({args.series} {args.benchmark}, "
+        f"{args.base_role}/{contrast_role} bases)",
+        "",
+        f"benchmark {args.benchmark}; methods {sorted(methods)}; "
+        f"method languages {method_langs} (parked trains {sorted(parked) or 'none'}); "
+        f"replicates {list(series['replicates'])}; draws {args.draws}; "
+        f"seed {args.seed}; exploratory family, one BH correction",
+        "",
+    ]
+    if args.twin_series:
+        page += [
+            f"tier-0 reference cells pooled with {args.twin_series} twins "
+            f"for replicates {twin_reps}; series membership per cell "
+            f"is in provenance.json",
+            "",
+        ]
+    page += ["## Method cells vs RFT-SFT reference", ""]
+    page.append(rep.render_markdown_table(
+        cell_table(cells_method, args.benchmark, method_entries,
+                   args.draws, args.seed)
+        + cell_table(cells_ref, args.benchmark, ref_entries,
+                     args.draws, args.seed),
+        ["language", "condition", "replicates", "n", "accuracy",
+         "lo95", "hi95", "wilson_lo", "wilson_hi"],
+    ))
+    page += ["", "## Exploratory contrasts (BH)", ""]
+    page.append(rep.render_markdown_table(
+        contrasts,
+        ["label", "estimate", "lo95", "hi95", "p_bh", "family"],
+    ))
+    page += ["", "## Contrast block", ""]
+    page.append(rep.render_markdown_table(
+        cell_table(cells_contrast, args.benchmark, contrast_entries,
+                   args.draws, args.seed),
+        ["language", "condition", "replicates", "n", "accuracy",
+         "lo95", "hi95", "wilson_lo", "wilson_hi"],
+    ))
+    gap_rows = [
+        {
+            "gap": gap["label"],
+            "primary_estimate": round(gap["estimate"] * 100, 2),
+            "p_holm": round(gap["p_holm"], 4),
+            "qualifies": gap["qualifies"],
+            "contrast_sign": round(signs[gap["label"]] * 100, 2),
+        }
+        for gap in gaps
+    ]
+    page += ["", "## E7 sign/rank reading (10.4)", ""]
+    page.append(rep.render_markdown_table(
+        gap_rows, ["gap", "primary_estimate", "p_holm", "qualifies", "contrast_sign"]))
+    page += [
+        "",
+        f"E7 verdict: {verdict['verdict']} "
+        f"(n_qualifying={verdict.get('n_qualifying')}, "
+        f"kendall_tau={round(verdict.get('kendall_tau', float('nan')), 3) if verdict.get('kendall_tau') is not None else 'n/a'}); "
+        f"sft_check: {len(sft_check)} cells (coincide with native en/id)",
+        "",
+    ]
+    (out / "tier1.md").write_text("\n".join(page), encoding="utf-8")
+    rep.forest_plot(
+        [row["label"] for row in contrasts],
+        [row["estimate"] for row in contrasts],
+        [row["lo95"] for row in contrasts],
+        [row["hi95"] for row in contrasts],
+        out / "contrasts.png",
+        title="Tier-1 exploratory contrasts with 95% intervals (accuracy points)",
+    )
+    provenance = base.provenance(sources)
+    provenance["params"] = {
+        "series": args.series, "benchmark": args.benchmark,
+        "base_role": args.base_role, "methods": sorted(methods),
+        "parked_trains": sorted(parked),
+        "draws": args.draws, "seed": args.seed,
+        "twin_series": args.twin_series, "twin_replicates": twin_reps,
+    }
+    (out / "provenance.json").write_text(
+        json.dumps(provenance, indent=2), encoding="utf-8")
+    print(f"wrote tier1.md, contrasts.png, provenance.json to {out}")
+    return {"contrasts": contrasts, "gaps": gap_rows, "verdict": verdict}
+
+
+if __name__ == "__main__":
+    main()
