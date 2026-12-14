@@ -25,8 +25,10 @@ timeout: 7200
 output_dir: logs
 endpoints_json: null      # {planner model: {api_model, base_url?, api_key?}}; required when serve=true
 base_url: null            # fallback base_url for entries that omit it (never a standalone path)
-lid_model_path: null      # GlotLID spec for output_language_fidelity: local path or repo:file
-                          # (e.g. cis-lmu/glotlid:model_v4_small.ftz); null keeps exports label-free
+lid_model_path: null      # GlotLID spec for output_language_fidelity: local path or repo:file@revision
+                          # (tier-0/1 labels used cis-lmu/glotlid:model_v4_small.ftz@e9592e0a,
+                          # byte-identical to data/glotlid/; unpinned repo specs warn);
+                          # null keeps exports label-free
 
 wandb:
   project: qc_native_preference_tuning

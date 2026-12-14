@@ -11,6 +11,7 @@ import re
 import statistics
 import subprocess
 import sys
+import warnings
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -134,12 +135,23 @@ def cell_argv(
     return argv
 
 
-def split_lid_spec(spec: str) -> tuple[str | None, str]:
-    """Split a lid spec into (repo, file-or-path): repo:file downloads, else local."""
-    if ":" in spec:
-        repo, file = spec.split(":", 1)
-        return repo, file
-    return None, spec
+def split_lid_spec(spec: str) -> tuple[str | None, str, str | None]:
+    """Split a lid spec into (repo, file-or-path, revision).
+
+    repo:file downloads from the Hub tracking main; repo:file@revision pins
+    the snapshot (the revision is the substring after the last @). Anything
+    without a colon is a local path with no revision.
+    """
+    if ":" not in spec:
+        return None, spec, None
+    repo, file = spec.split(":", 1)
+    if "@" in file:
+        file, revision = file.rsplit("@", 1)
+        revision = revision.strip()
+        if not revision:
+            raise ValueError(f"lid spec has an empty revision pin: {spec!r}")
+        return repo, file, revision
+    return repo, file, None
 
 
 def sanitize_snapshot_file(file: str) -> str:
@@ -154,7 +166,7 @@ def resolve_lid_path(
     spec: str, downloader: Callable[..., str] | None = None
 ) -> tuple[str, str | None]:
     """Model path plus the resolved snapshot commit (None for local paths)."""
-    repo, file_or_path = split_lid_spec(spec)
+    repo, file_or_path, revision = split_lid_spec(spec)
     if repo is None:
         return file_or_path, None
     if downloader is None:
@@ -162,7 +174,17 @@ def resolve_lid_path(
 
         downloader = snapshot_download
     cleaned = sanitize_snapshot_file(file_or_path)
-    snapshot = downloader(repo, allow_patterns=[cleaned])
+    kwargs: dict[str, Any] = {"allow_patterns": [cleaned]}
+    if revision is None:
+        warnings.warn(
+            f"lid spec {spec!r} has no @revision pin and tracks upstream main; "
+            "pin it (repo:file@revision) for reproducible labels",
+            UserWarning,
+            stacklevel=2,
+        )
+    else:
+        kwargs["revision"] = revision
+    snapshot = downloader(repo, **kwargs)
     return str(Path(snapshot) / cleaned), Path(snapshot).name
 
 
@@ -173,9 +195,10 @@ def load_lid_fn(
 ) -> tuple[Callable[[list[str]], list[tuple[str, float]]] | None, str | None]:
     """GlotLID label fn plus snapshot commit from a spec (None keeps exports label-free).
 
-    Specs are local paths or repo:file resolved via snapshot_download
-    (cache-hit when present, 35MB fetch when absent). Seams stay
-    injectable; the loader defaults to the gate's FastTextLid.
+    Specs are local paths or repo:file[@revision] resolved via
+    snapshot_download (cache-hit when present, 35MB fetch when absent).
+    Unpinned repo specs warn: they track upstream main across renames.
+    Seams stay injectable; the loader defaults to the gate's FastTextLid.
     """
     if not spec:
         return None, None
