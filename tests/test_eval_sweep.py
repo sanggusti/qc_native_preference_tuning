@@ -65,8 +65,8 @@ def test_filter_cells_each_dimension():
 
 def test_lid_spec_none_local_and_repo_forms():
     assert load_lid_fn(None) == (None, None)
-    assert split_lid_spec("/x/model.ftz") == (None, "/x/model.ftz")
-    assert split_lid_spec("repo/model:file.ftz") == ("repo/model", "file.ftz")
+    assert split_lid_spec("/x/model.ftz") == (None, "/x/model.ftz", None)
+    assert split_lid_spec("repo/model:file.ftz") == ("repo/model", "file.ftz", None)
 
     seen = {}
 
@@ -81,13 +81,55 @@ def test_lid_spec_none_local_and_repo_forms():
     assert seen["path"] == "/x/model.ftz"
     assert revision is None
     assert fn(["hi"]) == [("eng_Latn", 0.9)]
-    fn, revision = load_lid_fn(
-        "repo/model:file.ftz",
-        downloader=lambda repo, allow_patterns: "/snap/abc123",
-        loader=FakeLid,
-    )
+    with pytest.warns(UserWarning, match="no @revision pin"):
+        fn, revision = load_lid_fn(
+            "repo/model:file.ftz",
+            downloader=lambda repo, allow_patterns: "/snap/abc123",
+            loader=FakeLid,
+        )
     assert seen["path"] == "/snap/abc123/file.ftz"
     assert revision == "abc123"
+
+
+def test_lid_spec_revision_pin(recwarn):
+    assert split_lid_spec("repo/model:file.ftz@e9592e0a") == (
+        "repo/model", "file.ftz", "e9592e0a",
+    )
+    assert split_lid_spec("repo/model:f@v2.ftz@abc123") == (
+        "repo/model", "f@v2.ftz", "abc123",
+    )
+    assert split_lid_spec("repo/model:file.ftz@  abc123 ") == (
+        "repo/model", "file.ftz", "abc123",
+    )
+    assert split_lid_spec("/x/m@del.ftz") == (None, "/x/m@del.ftz", None)
+    with pytest.raises(ValueError, match="empty revision pin"):
+        split_lid_spec("repo/model:file.ftz@")
+
+    seen = {}
+
+    def downloader(repo, allow_patterns, revision):
+        seen.update(repo=repo, allow_patterns=allow_patterns, revision=revision)
+        return "/snap/e9592e0a"
+
+    paths = []
+
+    class FakeLid:
+        def __init__(self, path):
+            paths.append(path)
+
+        def label(self, texts):
+            return [("eng_Latn", 0.9) for _ in texts]
+
+    fn, revision = load_lid_fn(
+        "repo/model:file.ftz@e9592e0a", downloader=downloader, loader=FakeLid,
+    )
+    assert paths == ["/snap/e9592e0a/file.ftz"]
+    assert not [w for w in recwarn.list if "no @revision pin" in str(w.message)]
+    assert seen == {
+        "repo": "repo/model", "allow_patterns": ["file.ftz"], "revision": "e9592e0a",
+    }
+    assert revision == "e9592e0a"
+    assert fn(["hi"]) == [("eng_Latn", 0.9)]
 
 
 def test_lid_snapshot_escape_rejected():
