@@ -15,6 +15,7 @@ import argparse
 import json
 import statistics
 import sys
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -90,10 +91,14 @@ def load_tier_exports(
     base_role: str,
     twin_series: str | None = None,
     twin_replicates: list[int] | None = None,
-) -> tuple[dict[CellKey, list[dict[str, Any]]], list[str], list[str]]:
-    """Export samples per tier cell plus sources and the missing list.
+) -> tuple[dict[CellKey, list[dict[str, Any]]], list[str], list[str], list[CellKey]]:
+    """Export samples per tier cell plus sources, the missing and excluded lists.
 
     Twin replicates read the twin series log tree (resolve_log_series).
+    Shared keys (the regression family varies train language outside the
+    key) stay in provenance but are excluded from the analysis dict, so a
+    future consumer of a shared key fails loud instead of silently reading
+    one train language. Reported cells never share keys.
     """
     if bool(twin_series) != bool(twin_replicates):
         raise ValueError("twin_series needs twin_replicates and vice versa")
@@ -102,6 +107,7 @@ def load_tier_exports(
     cells: dict[CellKey, list[dict[str, Any]]] = {}
     sources: list[str] = []
     missing: list[str] = []
+    excluded: list[CellKey] = []
     for cell in expand_matrix(series):
         if (
             cell["tier"] != tier
@@ -120,17 +126,27 @@ def load_tier_exports(
         if not export_path.exists():
             missing.append(log_dir)
             continue
+        if log_series != series["series"]:
+            own_export = (
+                Path(cell_log_dir(log_root, series["series"], cell)) / "export.json"
+            )
+            if own_export.exists():
+                warnings.warn(
+                    f"twin-routed replicate {cell['replicate']} also has an "
+                    f"own-tree export; the twin wins: {own_export}",
+                    UserWarning,
+                    stacklevel=2,
+                )
         sources.append(str(export_path))
-        if key in cells:
-            # Shared keys (the regression family varies train language
-            # outside the key): every export stays in provenance, the
-            # analysis keeps the first in expand_matrix order, which is
-            # the first non-English train language in series order.
-            # Reported cells never share keys.
+        if key in cells or key in excluded:
+            # Shared key: drop any first-wins entry so consumers fail loud.
+            cells.pop(key, None)
+            if key not in excluded:
+                excluded.append(key)
             continue
         with open(export_path, encoding="utf-8") as handle:
             cells[key] = json.load(handle)["samples"]
-    return cells, sources, missing
+    return cells, sources, missing, excluded
 
 
 def family_languages(series: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -351,7 +367,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             f"--twin-replicates {unknown} outside {sorted(allowed)}")
     if args.twin_series:
         check_twin_design(series, args.twin_series, twin_reps)
-    cells, sources, missing = load_tier_exports(
+    cells, sources, missing, excluded = load_tier_exports(
         args.log_root, args.series, 0, args.benchmark, args.base_role,
         twin_series=args.twin_series, twin_replicates=twin_reps,
     )
@@ -457,6 +473,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "base_role": args.base_role, "bound": bound,
         "draws": args.draws, "seed": args.seed,
         "twin_series": args.twin_series, "twin_replicates": twin_reps,
+        "excluded_shared_keys": [list(key) for key in excluded],
     }
     (out / "provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8")
