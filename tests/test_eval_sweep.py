@@ -95,6 +95,12 @@ def test_lid_spec_revision_pin(recwarn):
     assert split_lid_spec("repo/model:file.ftz@e9592e0a") == (
         "repo/model", "file.ftz", "e9592e0a",
     )
+    assert split_lid_spec("repo/model:f@v2.ftz@abc123") == (
+        "repo/model", "f@v2.ftz", "abc123",
+    )
+    assert split_lid_spec("repo/model:file.ftz@  abc123 ") == (
+        "repo/model", "file.ftz", "abc123",
+    )
     assert split_lid_spec("/x/m@del.ftz") == (None, "/x/m@del.ftz", None)
     with pytest.raises(ValueError, match="empty revision pin"):
         split_lid_spec("repo/model:file.ftz@")

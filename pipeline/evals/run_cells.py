@@ -139,8 +139,9 @@ def split_lid_spec(spec: str) -> tuple[str | None, str, str | None]:
     """Split a lid spec into (repo, file-or-path, revision).
 
     repo:file downloads from the Hub tracking main; repo:file@revision pins
-    the snapshot (the revision is the substring after the last @). Anything
-    without a colon is a local path with no revision.
+    the snapshot (the revision is the substring after the last @, so repo
+    file paths containing @ are unsupported). Anything without a colon is
+    a local path with no revision.
     """
     if ":" not in spec:
         return None, spec, None
@@ -180,7 +181,7 @@ def resolve_lid_path(
             f"lid spec {spec!r} has no @revision pin and tracks upstream main; "
             "pin it (repo:file@revision) for reproducible labels",
             UserWarning,
-            stacklevel=2,
+            stacklevel=3,
         )
     else:
         kwargs["revision"] = revision
