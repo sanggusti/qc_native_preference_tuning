@@ -125,7 +125,7 @@ def test_resolve_log_series_routes_twins():
     assert resolve_log_series("new", None, [], 2) == "new"
 
 
-def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
+def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch, recwarn):
     def _export(path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
@@ -148,11 +148,13 @@ def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
     monkeypatch.setattr(
         tier_report, "expand_matrix",
         lambda series: [_cell(1), _cell(4), _cell(0, "base")])
-    cells, sources, missing = load_tier_exports(
+    cells, sources, missing, excluded = load_tier_exports(
         str(tmp_path), "new", 0, "gsm8k", "primary",
         twin_series="old", twin_replicates=[0, 1],
     )
     assert not missing
+    assert excluded == []
+    assert not [w for w in recwarn.list if "own-tree export" in str(w.message)]
     assert sorted(cells) == [
         ("gsm8k", "en", "base", 0, None),
         ("gsm8k", "en", "native", 1, None),
@@ -161,6 +163,35 @@ def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
     assert str(twin_dir / "export.json") in sources
     assert str(own_dir / "export.json") in sources
     assert str(base_dir / "export.json") in sources
+
+
+def test_load_tier_exports_warns_on_twin_shadowing(tmp_path, monkeypatch):
+    def _export(path, values):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": _samples(values)}))
+
+    twin_dir = tmp_path / "old" / "gsm8k" / "en" / "native" / "primary-r1"
+    _export(twin_dir / "export.json", [1.0, 0.0])
+    own_dir = tmp_path / "new" / "gsm8k" / "en" / "native" / "primary-r1"
+    _export(own_dir / "export.json", [0.0, 0.0])
+
+    def _cell():
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": "native",
+            "replicate": 1, "eval_variant": None,
+        }
+
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(tier_report, "expand_matrix", lambda series: [_cell()])
+    with pytest.warns(UserWarning, match="own-tree export; the twin wins"):
+        cells, _sources, missing, _excluded = load_tier_exports(
+            str(tmp_path), "new", 0, "gsm8k", "primary",
+            twin_series="old", twin_replicates=[1],
+        )
+    assert not missing
+    kept = cells[("gsm8k", "en", "native", 1, None)]
+    assert [row["scores"]["match"] for row in kept] == [1.0, 0.0]
 
 
 def test_load_tier_exports_rejects_unpaired_twin_args(tmp_path):
@@ -176,7 +207,7 @@ def test_load_tier_exports_rejects_unpaired_twin_args(tmp_path):
         )
 
 
-def test_load_tier_exports_keeps_shared_keys_in_provenance(tmp_path, monkeypatch):
+def test_load_tier_exports_excludes_shared_keys(tmp_path, monkeypatch):
     for train in ("id", "jv"):
         path = (
             tmp_path / "new" / "gsm8k" / "en" / f"regression-{train}"
@@ -196,11 +227,41 @@ def test_load_tier_exports_keeps_shared_keys_in_provenance(tmp_path, monkeypatch
     monkeypatch.setattr(
         tier_report, "expand_matrix",
         lambda series: [_cell("id"), _cell("jv")])
-    cells, sources, missing = load_tier_exports(
+    cells, sources, missing, excluded = load_tier_exports(
         str(tmp_path), "new", 0, "gsm8k", "primary")
     assert not missing
-    assert sorted(cells) == [("gsm8k", "en", "regression", 1, None)]
-    assert len(sources) == 2  # both trains in provenance, first kept
+    assert cells == {}  # shared keys leave the analysis dict: fail loud
+    assert excluded == [("gsm8k", "en", "regression", 1, None)]
+    assert len(sources) == 2  # both trains stay in provenance
+    with pytest.raises(ValueError, match="no cells for"):
+        cell_runs(cells, "gsm8k", "en", "regression")
+
+
+def test_load_tier_exports_excludes_lone_survivor(tmp_path, monkeypatch):
+    path = (
+        tmp_path / "new" / "gsm8k" / "en" / "regression-id"
+        / "primary-r1" / "export.json"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
+
+    def _cell(train):
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": "regression",
+            "replicate": 1, "eval_variant": None, "train_language": train,
+        }
+
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier_report, "expand_matrix",
+        lambda series: [_cell("id"), _cell("jv")])
+    cells, sources, missing, excluded = load_tier_exports(
+        str(tmp_path), "new", 0, "gsm8k", "primary")
+    assert cells == {}  # the lone survivor stays out: design-shared
+    assert excluded == [("gsm8k", "en", "regression", 1, None)]
+    assert len(sources) == 1
+    assert len(missing) == 1  # the jv export is still reported missing
 
 
 def test_main_rejects_unpaired_twin_flags():
@@ -267,6 +328,36 @@ def test_check_twin_design_refuses_foreign_tree(monkeypatch):
         check_twin_design(series, "twin", [1, 2])
 
 
+def test_check_twin_design_refuses_block_mismatches(monkeypatch):
+    series = _design([11, 22, 33, 44])
+
+    def _refuses(mutator, match):
+        twin = _design([11, 22, 33, 44])
+        mutator(twin)
+        monkeypatch.setattr(tier_report, "load_series", lambda name: twin)
+        with pytest.raises(ValueError, match=match):
+            check_twin_design(series, "twin", [1, 2, 3])
+
+    _refuses(
+        lambda twin: twin["conditions"].update({"pooled": {"train": "all"}}),
+        "series.conditions")
+    _refuses(
+        lambda twin: twin["generation"].update({"temperature": 0.7}),
+        "series.generation")
+    _refuses(
+        lambda twin: twin["sft"]["hyperparams"].update({"learning_rate": 0.001}),
+        "series.sft.hyperparams")
+    _refuses(
+        lambda twin: twin["sft"].update({"solutions": False}),
+        "series.sft.solutions")
+    _refuses(
+        lambda twin: twin["sft"].update({"solutions_suffix": "-solutions"}),
+        "series.sft.solutions_suffix")
+    _refuses(
+        lambda twin: twin["sft"].update({"min_coverage": 0.5}),
+        "series.sft.min_coverage")
+
+
 def test_main_pools_twin_tree_end_to_end(tmp_path):
     from pathlib import Path
 
@@ -305,3 +396,11 @@ def test_main_pools_twin_tree_end_to_end(tmp_path):
     assert provenance["params"]["twin_series"] == "s01b_language_medium"
     assert provenance["params"]["twin_replicates"] == [0, 1, 2, 3]
     assert len(provenance["logs"]) == 210
+    paths = [entry["path"] for entry in provenance["logs"]]
+    assert any("s01b_language_medium" in path for path in paths)
+    assert any("s01c_language_medium" in path for path in paths)
+    assert sorted(
+        tuple(key) for key in provenance["params"]["excluded_shared_keys"]
+    ) == [
+        ("gsm8k", "en", "regression", rep, None) for rep in range(1, 9)
+    ]

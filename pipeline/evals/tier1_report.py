@@ -430,15 +430,17 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         raise ValueError(f"--parked-trains {unknown_langs} not cleared languages")
     method_langs = [lang for lang in cleared if lang not in parked]
 
-    cells_method, sources_method, missing_method = load_tier_exports(
+    cells_method, sources_method, missing_method, excluded_method = load_tier_exports(
         args.log_root, args.series, 1, args.benchmark, args.base_role)
-    cells_contrast, sources_contrast, missing_contrast = load_tier_exports(
+    cells_contrast, sources_contrast, missing_contrast, excluded_contrast = load_tier_exports(
         args.log_root, args.series, 1, args.benchmark, contrast_role)
-    cells_ref, sources_ref, missing_ref = load_tier_exports(
+    cells_ref, sources_ref, missing_ref, excluded_ref = load_tier_exports(
         args.log_root, args.series, 0, args.benchmark, args.base_role,
         twin_series=args.twin_series, twin_replicates=twin_reps)
     sources = sources_method + sources_contrast + sources_ref
     missing = missing_method + missing_contrast + missing_ref
+    excluded = list(dict.fromkeys(
+        excluded_method + excluded_contrast + excluded_ref))
     reg_runs: dict[str, dict[tuple[str, int], list[float]]] = {}
     for conds in methods.values():
         if not conds["regression"]:
@@ -613,6 +615,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "parked_trains": sorted(parked),
         "draws": args.draws, "seed": args.seed,
         "twin_series": args.twin_series, "twin_replicates": twin_reps,
+        "excluded_shared_keys": [list(key) for key in excluded],
     }
     (out / "provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8")
