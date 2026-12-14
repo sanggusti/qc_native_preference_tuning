@@ -95,30 +95,34 @@ def load_tier_exports(
     """Export samples per tier cell plus sources, the missing and excluded lists.
 
     Twin replicates read the twin series log tree (resolve_log_series).
-    Shared keys (the regression family varies train language outside the
-    key) stay in provenance but are excluded from the analysis dict, so a
-    future consumer of a shared key fails loud instead of silently reading
-    one train language. Reported cells never share keys.
+    Design-shared keys (the regression family varies train language
+    outside the key) stay in provenance but are excluded from the
+    analysis dict, so a consumer of a shared key fails loud instead of
+    silently reading one train language, even when only one of the
+    colliding exports is present. Reported cells never share keys.
     """
     if bool(twin_series) != bool(twin_replicates):
         raise ValueError("twin_series needs twin_replicates and vice versa")
     series = load_series(series_name)
     twin_reps = twin_replicates or []
+    matching = [
+        cell for cell in expand_matrix(series)
+        if (cell["tier"] == tier and cell["benchmark"] == benchmark
+            and cell["base_role"] == base_role)
+    ]
+    seen: set[CellKey] = set()
+    colliding: set[CellKey] = set()
+    for cell in matching:
+        key = _cell_key(cell)
+        if key in seen:
+            colliding.add(key)
+        seen.add(key)
     cells: dict[CellKey, list[dict[str, Any]]] = {}
     sources: list[str] = []
     missing: list[str] = []
     excluded: list[CellKey] = []
-    for cell in expand_matrix(series):
-        if (
-            cell["tier"] != tier
-            or cell["benchmark"] != benchmark
-            or cell["base_role"] != base_role
-        ):
-            continue
-        key: CellKey = (
-            cell["benchmark"], cell["eval_language"], cell["condition"],
-            cell["replicate"], cell["eval_variant"],
-        )
+    for cell in matching:
+        key: CellKey = _cell_key(cell)
         log_series = resolve_log_series(
             series["series"], twin_series, twin_reps, cell["replicate"])
         log_dir = cell_log_dir(log_root, log_series, cell)
@@ -138,15 +142,22 @@ def load_tier_exports(
                     stacklevel=2,
                 )
         sources.append(str(export_path))
-        if key in cells or key in excluded:
-            # Shared key: drop any first-wins entry so consumers fail loud.
-            cells.pop(key, None)
+        if key in colliding:
+            # Design-shared key: never enters the analysis dict.
             if key not in excluded:
                 excluded.append(key)
             continue
         with open(export_path, encoding="utf-8") as handle:
             cells[key] = json.load(handle)["samples"]
     return cells, sources, missing, excluded
+
+
+def _cell_key(cell: dict[str, Any]) -> CellKey:
+    """Analysis key for one matrix cell (train language outside the key)."""
+    return (
+        cell["benchmark"], cell["eval_language"], cell["condition"],
+        cell["replicate"], cell["eval_variant"],
+    )
 
 
 def family_languages(series: dict[str, Any]) -> tuple[list[str], list[str]]:

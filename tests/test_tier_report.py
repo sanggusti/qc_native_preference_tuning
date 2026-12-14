@@ -125,7 +125,7 @@ def test_resolve_log_series_routes_twins():
     assert resolve_log_series("new", None, [], 2) == "new"
 
 
-def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
+def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch, recwarn):
     def _export(path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
@@ -154,6 +154,7 @@ def test_load_tier_exports_pools_twin_tree(tmp_path, monkeypatch):
     )
     assert not missing
     assert excluded == []
+    assert not [w for w in recwarn.list if "own-tree export" in str(w.message)]
     assert sorted(cells) == [
         ("gsm8k", "en", "base", 0, None),
         ("gsm8k", "en", "native", 1, None),
@@ -232,6 +233,35 @@ def test_load_tier_exports_excludes_shared_keys(tmp_path, monkeypatch):
     assert cells == {}  # shared keys leave the analysis dict: fail loud
     assert excluded == [("gsm8k", "en", "regression", 1, None)]
     assert len(sources) == 2  # both trains stay in provenance
+    with pytest.raises(ValueError, match="no cells for"):
+        cell_runs(cells, "gsm8k", "en", "regression")
+
+
+def test_load_tier_exports_excludes_lone_survivor(tmp_path, monkeypatch):
+    path = (
+        tmp_path / "new" / "gsm8k" / "en" / "regression-id"
+        / "primary-r1" / "export.json"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"samples": _samples([1.0, 0.0])}))
+
+    def _cell(train):
+        return {
+            "tier": 0, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": "en", "condition": "regression",
+            "replicate": 1, "eval_variant": None, "train_language": train,
+        }
+
+    monkeypatch.setattr(tier_report, "load_series", lambda name: {"series": name})
+    monkeypatch.setattr(
+        tier_report, "expand_matrix",
+        lambda series: [_cell("id"), _cell("jv")])
+    cells, sources, missing, excluded = load_tier_exports(
+        str(tmp_path), "new", 0, "gsm8k", "primary")
+    assert cells == {}  # the lone survivor stays out: design-shared
+    assert excluded == [("gsm8k", "en", "regression", 1, None)]
+    assert len(sources) == 1
+    assert len(missing) == 1  # the jv export is still reported missing
 
 
 def test_main_rejects_unpaired_twin_flags():
@@ -369,4 +399,8 @@ def test_main_pools_twin_tree_end_to_end(tmp_path):
     paths = [entry["path"] for entry in provenance["logs"]]
     assert any("s01b_language_medium" in path for path in paths)
     assert any("s01c_language_medium" in path for path in paths)
-    assert provenance["params"]["excluded_shared_keys"] != []
+    assert sorted(
+        tuple(key) for key in provenance["params"]["excluded_shared_keys"]
+    ) == [
+        ("gsm8k", "en", "regression", rep, None) for rep in range(1, 9)
+    ]

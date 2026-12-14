@@ -439,7 +439,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         twin_series=args.twin_series, twin_replicates=twin_reps)
     sources = sources_method + sources_contrast + sources_ref
     missing = missing_method + missing_contrast + missing_ref
-    excluded = excluded_method + excluded_contrast + excluded_ref
+    excluded = list(dict.fromkeys(
+        excluded_method + excluded_contrast + excluded_ref))
     reg_runs: dict[str, dict[tuple[str, int], list[float]]] = {}
     for conds in methods.values():
         if not conds["regression"]:
