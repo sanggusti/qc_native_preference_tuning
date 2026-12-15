@@ -329,10 +329,14 @@ analysis:                   # pre-registered constants of docs/methodology.md se
   floor:                            # Phase 2 base-model selection: untuned accuracy on 250-item subsets
     gsm8k: {id: 0.30, min: 0.15}    # a language below floor contributes nothing to any contrast
   ceiling: {en: 0.80}               # English cells need headroom below the ceiling
-  floor_cleared: [en, id, jv, su, min]   # Phase 2, issue #63 (amendment 2026-12-05):
-                                  # all measured on the pinned primary: id 0.669, jv 0.236,
-                                  # su 0.224, min 0.275 (all far above the 0.15 min bar);
-                                  # en by ceiling-pass (floor N/A at 0.797)
+  floor_cleared: [en, id, jv, su, min, ban, bjn]   # Phase 2, issue #63 (amendment 2026-12-05)
+                                  # + tier-2 amendment 2026-12-14: ban 0.183, bjn 0.345
+                                  # measured on the pinned primary, above the 0.15 min bar
+                                  # (ace 0.090, bug 0.137 stay out); ban's data sits below
+                                  # the coverage pins, so its matrix cells stay parked
+                                  # pending the deviation pilot. Tier-0 five measured as
+                                  # before (id 0.669, jv 0.236, su 0.224, min 0.275;
+                                  # en by ceiling-pass, floor N/A at 0.797)
 
 covariates:                 # measured per language (and per item where noted), reported with every result
   - tokenizer_fertility       # tokens per source word, per base tokenizer, per item

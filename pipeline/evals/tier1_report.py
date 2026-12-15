@@ -29,6 +29,7 @@ from pipeline.evals.tier_report import (  # noqa: E402
     CellKey,
     cell_runs,
     check_twin_design,
+    cleared_at_tier,
     load_tier_exports,
 )
 from src.analysis import baseline as base  # noqa: E402
@@ -69,9 +70,9 @@ def derive_contrast_role(series: Any, base_role: str) -> str:
     return others[0]
 
 
-def cleared_languages(series: Any) -> list[str]:
-    """Phase-2 cleared languages from the analysis block."""
-    return list((series.get("analysis", {}) or {}).get("floor_cleared", []))
+def cleared_languages(series: Any, tier: int = 1) -> list[str]:
+    """Phase-2 cleared languages bought at or below one tier."""
+    return cleared_at_tier(series, tier)
 
 
 def floor_pins(series: Any, benchmark: str) -> dict[str, float]:
