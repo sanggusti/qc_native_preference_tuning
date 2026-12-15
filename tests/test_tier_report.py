@@ -74,13 +74,16 @@ def test_family_languages_derive_from_series():
     assert delta_id == ["jv"]
 
 
-def test_merge_tier_cells_rejects_overlap():
+def test_merge_tier_cells_excludes_overlap():
     key = ("gsm8k", "en", "regression", 1, None)
     lower = {key: [{"scores": {"match": 1.0}}]}
-    with pytest.raises(ValueError, match="exist at both tiers"):
-        merge_tier_cells(lower, dict(lower))
+    merged, dupes = merge_tier_cells(lower, dict(lower))
+    assert merged == {}
+    assert dupes == [key]
     upper = {("gsm8k", "bjn", "native", 1, None): []}
-    assert merge_tier_cells(lower, upper) == {**lower, **upper}
+    merged, dupes = merge_tier_cells(lower, upper)
+    assert merged == {**lower, **upper}
+    assert dupes == []
 
 
 def _tier2_series():
@@ -101,18 +104,20 @@ def _tier2_series():
 
 def _tier2_matrix():
     cells = []
-    for lang, tier in (("id", 0), ("bjn", 2)):
-        for condition in ("native", "english_anchor"):
+    for replicate in (1, 2):
+        for lang, tier in (("en", 0), ("id", 0), ("bjn", 2)):
+            for condition in ("native", "english_anchor"):
+                cells.append({
+                    "tier": tier, "benchmark": "gsm8k", "base_role": "primary",
+                    "eval_language": lang, "condition": condition,
+                    "replicate": replicate, "eval_variant": None,
+                })
+        for lang, tier in (("id", 0), ("bjn", 2)):
             cells.append({
                 "tier": tier, "benchmark": "gsm8k", "base_role": "primary",
-                "eval_language": lang, "condition": condition,
-                "replicate": 1, "eval_variant": None,
+                "eval_language": lang, "condition": "indonesian_anchor",
+                "replicate": replicate, "eval_variant": None,
             })
-    cells.append({
-        "tier": 2, "benchmark": "gsm8k", "base_role": "primary",
-        "eval_language": "bjn", "condition": "indonesian_anchor",
-        "replicate": 1, "eval_variant": None,
-    })
     return cells
 
 
@@ -125,7 +130,7 @@ def _write_tier2_exports(root, series_name, matrix):
         path.write_text(json.dumps({"samples": _samples([1.0, 0.0, 1.0])}))
 
 
-def _run_tier2_main(tmp_path, monkeypatch, argv):
+def _run_tier2_main(tmp_path, monkeypatch, argv, skip_langs=()):
     series = _tier2_series()
     matrix = _tier2_matrix()
     out = tmp_path / "out"
@@ -133,12 +138,26 @@ def _run_tier2_main(tmp_path, monkeypatch, argv):
     monkeypatch.setattr(tier_report, "expand_matrix", lambda series: matrix)
     monkeypatch.setattr(
         tier_report, "load_equivalence_bound", lambda name: (3.0, 5.0))
-    _write_tier2_exports(tmp_path, "mini", matrix)
+    kept = [cell for cell in matrix if cell["eval_language"] not in skip_langs]
+    _write_tier2_exports(tmp_path, "mini", kept)
     result = main([
         "--log-root", str(tmp_path), "--series", "mini",
         "--output-dir", str(out), "--draws", "100", *argv,
     ])
     return result, out
+
+
+def test_main_tier0_default_path_unchanged(tmp_path, monkeypatch):
+    result, out = _run_tier2_main(tmp_path, monkeypatch, [])
+    assert result["panel"] is not None
+    assert [(row["language"], row["contrast"]) for row in result["family"]] == [
+        ("id", "Delta_en"),
+    ]
+    text = (out / "tier0.md").read_text()
+    assert "Replicate rule" in text
+    provenance = json.loads((out / "provenance.json").read_text())
+    assert provenance["params"]["tier"] == 0
+    assert provenance["params"]["parked_trains"] == []
 
 
 def test_main_tier2_reports_full_family(tmp_path, monkeypatch):
@@ -163,10 +182,24 @@ def test_main_tier2_parked_trains_drop_family_languages(tmp_path, monkeypatch):
     ]
 
 
+def test_main_tier2_parked_missing_exports_warn_but_pass(
+        tmp_path, monkeypatch, capsys):
+    result, _out = _run_tier2_main(
+        tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "bjn"],
+        skip_langs=("bjn",))
+    assert [(row["language"], row["contrast"]) for row in result["family"]] == [
+        ("id", "Delta_en"),
+    ]
+    assert "missing export.json" in capsys.readouterr().out
+
+
 def test_main_tier2_rejects_unknown_parked_and_tier1(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="outside cleared"):
         _run_tier2_main(
             tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "xx"])
+    with pytest.raises(ValueError, match="park native trains only"):
+        _run_tier2_main(
+            tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "id"])
     with pytest.raises(ValueError, match="--tier takes 0 or 2"):
         _run_tier2_main(tmp_path, monkeypatch, ["--tier", "1"])
 

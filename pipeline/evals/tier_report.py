@@ -368,14 +368,18 @@ def replicate_panel(
 def merge_tier_cells(
     lower: dict[CellKey, list[dict[str, Any]]],
     upper: dict[CellKey, list[dict[str, Any]]],
-) -> dict[CellKey, list[dict[str, Any]]]:
-    """Union two tier loads; the same key at two tiers is ambiguous."""
-    overlap = set(lower) & set(upper)
-    if overlap:
-        sample = sorted(overlap)[:3]
-        raise ValueError(
-            f"{len(overlap)} cell keys exist at both tiers, e.g. {sample}")
-    return {**lower, **upper}
+) -> tuple[dict[CellKey, list[dict[str, Any]]], list[CellKey]]:
+    """Union two tier loads; cross-tier duplicate keys join excluded.
+
+    Mirrors the loader: a key shared across tiers (only the regression
+    family can do this) stays out of the analysis dict so consumers fail
+    loud instead of reading one tier silently.
+    """
+    dupes = sorted(set(lower) & set(upper))
+    merged = {**lower, **upper}
+    for key in dupes:
+        del merged[key]
+    return merged, dupes
 
 
 def main(argv: list[str] | None = None) -> dict[str, Any]:
@@ -420,6 +424,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     cleared = cleared_at_tier(series, args.tier)
     if unknown := [lang for lang in parked if lang not in cleared]:
         raise ValueError(f"--parked-trains {unknown} outside cleared {cleared}")
+    anchor_train = str(series["conditions"]["english_anchor"]["train"])
+    pivot_train = str(series["conditions"]["indonesian_anchor"]["train"])
+    if broken := [lang for lang in parked if lang in (anchor_train, pivot_train)]:
+        raise ValueError(
+            f"--parked-trains {broken} would break the anchor/pivot arms; "
+            "park native trains only")
     cells0, sources0, missing0, excluded0 = load_tier_exports(
         args.log_root, args.series, 0, args.benchmark, args.base_role,
         twin_series=args.twin_series, twin_replicates=twin_reps,
@@ -427,9 +437,9 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     if args.tier == 2:
         cells2, sources2, missing2, excluded2 = load_tier_exports(
             args.log_root, args.series, 2, args.benchmark, args.base_role)
-        cells = merge_tier_cells(cells0, cells2)
+        cells, dupes = merge_tier_cells(cells0, cells2)
         sources, missing = sources0 + sources2, missing0 + missing2
-        excluded = excluded0 + excluded2
+        excluded = list(dict.fromkeys(excluded0 + excluded2 + dupes))
     else:
         cells, sources, missing, excluded = cells0, sources0, missing0, excluded0
     if args.twin_series and missing0:
@@ -459,7 +469,6 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         row["lo95"] = round(row["lo95"], 2)
         row["hi95"] = round(row["hi95"], 2)
         row["p_holm"] = round(row["p_holm"], 4)
-    anchor_train = str(series["conditions"]["english_anchor"]["train"])
     panel = (
         replicate_panel(
             cells, args.benchmark,
