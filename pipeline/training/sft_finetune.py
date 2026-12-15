@@ -319,6 +319,13 @@ if modal is not None:
         "huggingface_hub",
         "wandb",
         "pyyaml",
+    ).env(
+        # Reclaims fragmentation margin for long-batch draws at the pinned
+        # batch size (OOM log: 2.14 GiB reserved-but-unallocated).
+        # Allocator behavior only, no math change (2026-12-14: bjn sft
+        # r2/r3 OOM deterministically at pin; r1 passed). Placed after pip
+        # so the pip layers keep their cache.
+        {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
     )
 
     @app.function(
