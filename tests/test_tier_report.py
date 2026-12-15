@@ -1,6 +1,7 @@
 """No-network tests for the tier-0 report driver (synthetic mini-matrix)."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +13,7 @@ from pipeline.evals.tier_report import (
     family_languages,
     load_tier_exports,
     main,
+    merge_tier_cells,
     pooled_accuracy,
     primary_contrasts,
     replicate_panel,
@@ -70,6 +72,103 @@ def test_family_languages_derive_from_series():
     delta_en, delta_id = family_languages(_series())
     assert delta_en == ["id", "jv"]
     assert delta_id == ["jv"]
+
+
+def test_merge_tier_cells_rejects_overlap():
+    key = ("gsm8k", "en", "regression", 1, None)
+    lower = {key: [{"scores": {"match": 1.0}}]}
+    with pytest.raises(ValueError, match="exist at both tiers"):
+        merge_tier_cells(lower, dict(lower))
+    upper = {("gsm8k", "bjn", "native", 1, None): []}
+    assert merge_tier_cells(lower, upper) == {**lower, **upper}
+
+
+def _tier2_series():
+    return {
+        "series": "mini",
+        "replicates": [1],
+        "conditions": {
+            "english_anchor": {"train": "en"},
+            "indonesian_anchor": {
+                "train": "id", "eval": {"tiers": [0, 2]},
+                "exclude_eval_languages": ["en", "id"],
+            },
+        },
+        "tiers": {"languages": {"bjn": 2}},
+        "analysis": {"floor_cleared": ["en", "id", "bjn"]},
+    }
+
+
+def _tier2_matrix():
+    cells = []
+    for lang, tier in (("id", 0), ("bjn", 2)):
+        for condition in ("native", "english_anchor"):
+            cells.append({
+                "tier": tier, "benchmark": "gsm8k", "base_role": "primary",
+                "eval_language": lang, "condition": condition,
+                "replicate": 1, "eval_variant": None,
+            })
+    cells.append({
+        "tier": 2, "benchmark": "gsm8k", "base_role": "primary",
+        "eval_language": "bjn", "condition": "indonesian_anchor",
+        "replicate": 1, "eval_variant": None,
+    })
+    return cells
+
+
+def _write_tier2_exports(root, series_name, matrix):
+    from pipeline.evals.run_cells import cell_log_dir
+
+    for cell in matrix:
+        path = Path(cell_log_dir(str(root), series_name, cell)) / "export.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"samples": _samples([1.0, 0.0, 1.0])}))
+
+
+def _run_tier2_main(tmp_path, monkeypatch, argv):
+    series = _tier2_series()
+    matrix = _tier2_matrix()
+    out = tmp_path / "out"
+    monkeypatch.setattr(tier_report, "load_series", lambda name: series)
+    monkeypatch.setattr(tier_report, "expand_matrix", lambda series: matrix)
+    monkeypatch.setattr(
+        tier_report, "load_equivalence_bound", lambda name: (3.0, 5.0))
+    _write_tier2_exports(tmp_path, "mini", matrix)
+    result = main([
+        "--log-root", str(tmp_path), "--series", "mini",
+        "--output-dir", str(out), "--draws", "100", *argv,
+    ])
+    return result, out
+
+
+def test_main_tier2_reports_full_family(tmp_path, monkeypatch):
+    result, out = _run_tier2_main(tmp_path, monkeypatch, ["--tier", "2"])
+    assert result["panel"] is None
+    assert [(row["language"], row["contrast"]) for row in result["family"]] == [
+        ("id", "Delta_en"), ("bjn", "Delta_en"), ("bjn", "Delta_id"),
+    ]
+    text = (out / "tier2.md").read_text()
+    assert "applied once" in text
+    assert "Replicate rule" not in text
+    provenance = json.loads((out / "provenance.json").read_text())
+    assert provenance["params"]["tier"] == 2
+    assert provenance["params"]["parked_trains"] == []
+
+
+def test_main_tier2_parked_trains_drop_family_languages(tmp_path, monkeypatch):
+    result, _out = _run_tier2_main(
+        tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "bjn"])
+    assert [(row["language"], row["contrast"]) for row in result["family"]] == [
+        ("id", "Delta_en"),
+    ]
+
+
+def test_main_tier2_rejects_unknown_parked_and_tier1(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="outside cleared"):
+        _run_tier2_main(
+            tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "xx"])
+    with pytest.raises(ValueError, match="--tier takes 0 or 2"):
+        _run_tier2_main(tmp_path, monkeypatch, ["--tier", "1"])
 
 
 def test_family_languages_filter_unbought_tiers():
