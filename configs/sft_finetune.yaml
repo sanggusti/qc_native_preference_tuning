@@ -16,7 +16,7 @@ base: primary          # base role in series base_models
 replicate: 1
 hub_model_id: null     # required; carries the -sft backend slug
 condition: null        # for wandb tags only
-max_tier: 1            # sft_check lives at tier 1; the bought tier must cover it
+max_tier: 2            # tier-2 bought 2026-12-14 (Phase 6 go: s_r 1.109 in range; bjn admitted+above floor)
 max_rows: null         # cap train rows for smoke runs (50)
 epochs: null           # override pinned n_epochs for smoke runs (1)
 learning_rate: null    # deviation-only LR override (needs deviation_note); null = pinned
