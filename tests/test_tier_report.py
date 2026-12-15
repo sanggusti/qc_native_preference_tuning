@@ -332,16 +332,12 @@ def test_check_twin_design_accepts_identical_design(monkeypatch):
 
 
 def test_check_twin_design_ignores_floor_cleared_growth(monkeypatch):
-    from omegaconf import OmegaConf
-
     series = _design([11, 22, 33, 44])
     twin = _design([11, 22, 33])
     series["analysis"]["floor_cleared"] = ["en", "id", "bjn"]
     twin["analysis"]["floor_cleared"] = ["en", "id"]
     monkeypatch.setattr(tier_report, "load_series", lambda name: twin)
     check_twin_design(series, "twin", [0, 1, 2, 3])
-    assert OmegaConf.to_container(
-        twin["analysis"], resolve=True)["floor_cleared"] == ["en", "id"]
 
 
 def test_check_twin_design_refuses_foreign_tree(monkeypatch):

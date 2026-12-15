@@ -9,6 +9,7 @@ from omegaconf import OmegaConf
 import pipeline.evals.tier1_report as tier1_report
 import pipeline.evals.tier_report as tier0_report
 from pipeline.evals.tier1_report import (
+    cleared_languages,
     derive_contrast_role,
     derive_methods,
     e7_inputs,
@@ -28,6 +29,15 @@ def _samples(values, start=0):
          "completion_words": 10, "cap_hit_approx": False}
         for i, v in enumerate(values, start)
     ]
+
+
+def test_cleared_languages_defaults_to_tier1():
+    series = {
+        "analysis": {"floor_cleared": ["en", "id", "bjn"]},
+        "tiers": {"languages": {"bjn": 2}},
+    }
+    assert cleared_languages(series) == ["en", "id"]
+    assert cleared_languages(series, 2) == ["en", "id", "bjn"]
 
 
 def _cells():
