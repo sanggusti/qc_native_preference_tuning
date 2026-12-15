@@ -304,12 +304,7 @@ def get_with_spend(call: Any, record_fn: Any) -> Any:
 
 if modal is not None:
     app = modal.App(name="qc-native-preference")
-    # expandable_segments reclaims fragmentation margin (2.1GB observed) for
-    # long-batch draws at the pinned batch size; allocator behavior only,
-    # no math change (2026-12-14: bjn r2/r3 OOM deterministically at pin).
-    sft_image = modal.Image.debian_slim(python_version="3.12").env(
-        {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
-    ).uv_pip_install(
+    sft_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
         "torch==2.9.1",
         # 5.16.1 is verified qwen3_5-capable (issue #190); 4.56.2 cannot load
         # the checkpoint and it ships no remote code.
@@ -324,6 +319,13 @@ if modal is not None:
         "huggingface_hub",
         "wandb",
         "pyyaml",
+    ).env(
+        # Reclaims fragmentation margin for long-batch draws at the pinned
+        # batch size (OOM log: 2.14 GiB reserved-but-unallocated).
+        # Allocator behavior only, no math change (2026-12-14: bjn sft
+        # r2/r3 OOM deterministically at pin; r1 passed). Placed after pip
+        # so the pip layers keep their cache.
+        {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
     )
 
     @app.function(
