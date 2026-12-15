@@ -67,6 +67,12 @@ def check_twin_design(series: Any, twin_name: str, twin_reps: list[int]) -> None
     for block in ("analysis", "conditions", "generation"):
         mine = OmegaConf.to_container(series[block], resolve=True)
         theirs = OmegaConf.to_container(twin[block], resolve=True)
+        if block == "analysis":
+            # floor_cleared is a measurement record that grows as tiers buy
+            # (tier-2 languages clear after the twin ran); only the math
+            # (bound, target, floor/ceiling rules) must match.
+            mine = {k: v for k, v in mine.items() if k != "floor_cleared"}
+            theirs = {k: v for k, v in theirs.items() if k != "floor_cleared"}
         if mine != theirs:
             raise ValueError(f"twin {twin_name} differs in series.{block}")
     for key in ("hyperparams", "solutions", "solutions_suffix", "min_coverage"):
@@ -160,14 +166,29 @@ def _cell_key(cell: dict[str, Any]) -> CellKey:
     )
 
 
-def family_languages(series: dict[str, Any]) -> tuple[list[str], list[str]]:
+def language_tier(series: dict[str, Any], language: str) -> int:
+    """Bought tier of one language (0 unless the series tiers block says more)."""
+    tiers = (series.get("tiers", {}) or {}).get("languages", {}) or {}
+    return int(tiers.get(language, 0))
+
+
+def cleared_at_tier(series: dict[str, Any], tier: int) -> list[str]:
+    """Floor-cleared languages bought at or below one tier (series order)."""
+    cleared = list((series.get("analysis", {}) or {}).get("floor_cleared", []))
+    return [lang for lang in cleared if language_tier(series, lang) <= tier]
+
+
+def family_languages(
+    series: dict[str, Any], tier: int = 0
+) -> tuple[list[str], list[str]]:
     """Delta_en languages and Delta_id languages from the series design.
 
-    Delta_en covers the cleared languages except the anchor's own train
-    language; Delta_id covers the cleared languages the pivot condition
-    evaluates (its tier set minus exclude_eval_languages).
+    The family covers the cleared languages bought at or below the report
+    tier (a tier-T report never demands cells from unbought languages).
+    Delta_en covers those except the anchor's own train language; Delta_id
+    covers the ones the pivot condition evaluates (minus its excludes).
     """
-    cleared = list((series.get("analysis", {}) or {}).get("floor_cleared", []))
+    cleared = cleared_at_tier(series, tier)
     conditions = series.get("conditions", {}) or {}
     anchor_train = str((conditions.get("english_anchor", {}) or {}).get("train", "en"))
     pivot = conditions.get("indonesian_anchor", {}) or {}
@@ -393,7 +414,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             print(f"  {name}")
     if not cells:
         raise ValueError("no tier cells found under the log root")
-    delta_en, delta_id = family_languages(series)
+    delta_en, delta_id = family_languages(series, 0)
     require_family_coverage(
         cells, args.benchmark, delta_en, delta_id, list(series["replicates"])
     )

@@ -72,6 +72,24 @@ def test_family_languages_derive_from_series():
     assert delta_id == ["jv"]
 
 
+def test_family_languages_filter_unbought_tiers():
+    from pipeline.evals.tier_report import cleared_at_tier
+
+    series = {
+        **_series(),
+        "tiers": {"languages": {"bjn": 2}},
+    }
+    series["analysis"] = {
+        "floor_cleared": ["en", "id", "jv", "bjn"],
+    }
+    assert cleared_at_tier(series, 0) == ["en", "id", "jv"]
+    assert cleared_at_tier(series, 1) == ["en", "id", "jv"]
+    assert cleared_at_tier(series, 2) == ["en", "id", "jv", "bjn"]
+    delta_en, delta_id = family_languages(series, 2)
+    assert delta_en == ["id", "jv", "bjn"]
+    assert delta_id == ["jv", "bjn"]
+
+
 def test_require_family_coverage_fails_loudly():
     require_family_coverage(_cells(), "gsm8k", ["id", "jv"], ["jv"], [1, 2, 3])
     cells = _cells()
@@ -311,6 +329,15 @@ def test_check_twin_design_accepts_identical_design(monkeypatch):
     monkeypatch.setattr(
         tier_report, "load_series", lambda name: _design([11, 22, 33]))
     check_twin_design(_design([11, 22, 33, 44]), "twin", [0, 1, 2, 3])
+
+
+def test_check_twin_design_ignores_floor_cleared_growth(monkeypatch):
+    series = _design([11, 22, 33, 44])
+    twin = _design([11, 22, 33])
+    series["analysis"]["floor_cleared"] = ["en", "id", "bjn"]
+    twin["analysis"]["floor_cleared"] = ["en", "id"]
+    monkeypatch.setattr(tier_report, "load_series", lambda name: twin)
+    check_twin_design(series, "twin", [0, 1, 2, 3])
 
 
 def test_check_twin_design_refuses_foreign_tree(monkeypatch):
