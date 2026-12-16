@@ -1,4 +1,4 @@
-"""No-network tests for the tier-0 report driver (synthetic mini-matrix)."""
+"""No-network tests for the tier-0/tier-2 report driver (synthetic mini-matrix)."""
 
 import json
 from pathlib import Path
@@ -99,6 +99,7 @@ def _tier2_series():
         },
         "tiers": {"languages": {"bjn": 2}},
         "analysis": {"floor_cleared": ["en", "id", "bjn"]},
+        "pool_exclude": ["bjn"],
     }
 
 
@@ -169,17 +170,24 @@ def test_main_tier2_reports_full_family(tmp_path, monkeypatch):
     text = (out / "tier2.md").read_text()
     assert "applied once" in text
     assert "Replicate rule" not in text
+    assert "provisional languages in the family" in text
+    assert "['bjn']" in text
     provenance = json.loads((out / "provenance.json").read_text())
     assert provenance["params"]["tier"] == 2
     assert provenance["params"]["parked_trains"] == []
+    assert provenance["params"]["provisional_in_family"] == ["bjn"]
 
 
-def test_main_tier2_parked_trains_drop_family_languages(tmp_path, monkeypatch):
-    result, _out = _run_tier2_main(
+def test_main_tier2_parked_trains_drop_family_languages(
+        tmp_path, monkeypatch, capsys):
+    result, out = _run_tier2_main(
         tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "bjn"])
     assert [(row["language"], row["contrast"]) for row in result["family"]] == [
         ("id", "Delta_en"),
     ]
+    assert "have exports on disk" in capsys.readouterr().out
+    text = (out / "tier2.md").read_text()
+    assert "provisional languages in the family" not in text
 
 
 def test_main_tier2_parked_missing_exports_warn_but_pass(
@@ -202,6 +210,18 @@ def test_main_tier2_rejects_unknown_parked_and_tier1(tmp_path, monkeypatch):
             tmp_path, monkeypatch, ["--tier", "2", "--parked-trains", "id"])
     with pytest.raises(ValueError, match="--tier takes 0 or 2"):
         _run_tier2_main(tmp_path, monkeypatch, ["--tier", "1"])
+
+
+def test_main_tier0_rejects_parked_trains(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="tier-0 family is preregistered"):
+        _run_tier2_main(tmp_path, monkeypatch, ["--parked-trains", "bjn"])
+
+
+def test_main_tier2_missing_unparked_family_cells_raise(
+        tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="family cells missing replicates"):
+        _run_tier2_main(tmp_path, monkeypatch, ["--tier", "2"],
+                        skip_langs=("bjn",))
 
 
 def test_family_languages_filter_unbought_tiers():

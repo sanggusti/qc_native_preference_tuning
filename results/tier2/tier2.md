@@ -6,6 +6,8 @@ pooled with s01b_language_medium twins for replicates [0, 1, 2, 3] (r0 base cell
 
 parked trains excluded from the family: ['ban']
 
+provisional languages in the family (flagged per the 2026-12-02 amendment; count toward family size): ['bjn']
+
 | language | condition | replicates | n | accuracy | lo95 | hi95 | wilson_lo | wilson_hi |
 |---|---|---|---|---|---|---|---|---|
 | en | native | 8 | 10552 | 0.8019 | 0.7944 | 0.8095 | 0.7942 | 0.8094 |

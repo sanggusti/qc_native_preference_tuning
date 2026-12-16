@@ -1,5 +1,5 @@
 {
-  "commit": "68a4605fa1e4dea4738c2bb6f7e810ed0756b220",
+  "commit": "f6889111b93b6be76b407633e374bfc0fb6e294e",
   "logs": [
     {
       "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/export.json",
@@ -1203,6 +1203,9 @@
       "ban"
     ],
     "bound": 3.0,
+    "provisional_in_family": [
+      "bjn"
+    ],
     "draws": 10000,
     "seed": 47,
     "twin_series": "s01b_language_medium",

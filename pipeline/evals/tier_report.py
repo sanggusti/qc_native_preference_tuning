@@ -1,12 +1,13 @@
-"""Assemble the tier-0 matrix report from sweep exports (S01b).
+"""Assemble the tier-0 or tier-2 matrix report from sweep exports.
 
-Reads one export.json per tier-0 cell, computes the pre-registered
+Reads one export.json per tier cell, computes the pre-registered
 primary family (Delta_en for the non-English cleared languages,
 Delta_id for the pivot languages) with two-level bootstrap intervals,
 Holm adjustment and difference plus TOST equivalence verdicts, the
-pooled run variance with the 10.5 replicate rule, and writes tables, a
-forest plot and provenance. No hand numbers. Family composition,
-bound and languages come from the series file, never literals.
+pooled run variance with the 10.5 replicate rule at tier 0 only, and
+writes tables, a forest plot and provenance. No hand numbers. Family
+composition, bound and languages come from the series file, never
+literals.
 """
 
 from __future__ import annotations
@@ -375,7 +376,7 @@ def merge_tier_cells(
     family can do this) stays out of the analysis dict so consumers fail
     loud instead of reading one tier silently.
     """
-    dupes = sorted(set(lower) & set(upper))
+    dupes = sorted(set(lower) & set(upper), key=repr)
     merged = {**lower, **upper}
     for key in dupes:
         del merged[key]
@@ -421,6 +422,9 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     if args.twin_series:
         check_twin_design(series, args.twin_series, twin_reps)
     parked = [piece.strip() for piece in args.parked_trains.split(",") if piece.strip()]
+    if args.tier == 0 and parked:
+        raise ValueError(
+            "--parked-trains needs --tier 2; the tier-0 family is preregistered")
     cleared = cleared_at_tier(series, args.tier)
     if unknown := [lang for lang in parked if lang not in cleared]:
         raise ValueError(f"--parked-trains {unknown} outside cleared {cleared}")
@@ -456,6 +460,14 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     delta_en, delta_id = family_languages(series, args.tier)
     delta_en = [lang for lang in delta_en if lang not in parked]
     delta_id = [lang for lang in delta_id if lang not in parked]
+    if present := sorted({key[1] for key in cells if key[1] in parked}):
+        print(f"warning: parked trains {present} have exports on disk; "
+              "their verdicts are dropped from the family")
+    # Provisional languages (pool_exclude per the series comment) count
+    # toward family size and are flagged, per the 2026-12-02 amendment.
+    pool_exclude = list(series.get("pool_exclude", []) or [])
+    provisional = [lang for lang in dict.fromkeys([*delta_en, *delta_id])
+                   if lang in pool_exclude]
     require_family_coverage(
         cells, args.benchmark, delta_en, delta_id, list(series["replicates"])
     )
@@ -516,6 +528,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             f"parked trains excluded from the family: {parked}",
             "",
         ]
+    if provisional:
+        page += [
+            f"provisional languages in the family (flagged per the "
+            f"2026-12-02 amendment; count toward family size): {provisional}",
+            "",
+        ]
     page.append(rep.render_markdown_table(
         cell_rows,
         ["language", "condition", "replicates", "n", "accuracy",
@@ -561,6 +579,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "series": args.series, "benchmark": args.benchmark,
         "base_role": args.base_role, "tier": args.tier,
         "parked_trains": parked, "bound": bound,
+        "provisional_in_family": provisional,
         "draws": args.draws, "seed": args.seed,
         "twin_series": args.twin_series, "twin_replicates": twin_reps,
         "excluded_shared_keys": [list(key) for key in excluded],
