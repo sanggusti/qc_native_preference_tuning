@@ -1,12 +1,13 @@
-"""Assemble the tier-0 matrix report from sweep exports (S01b).
+"""Assemble the tier-0 or tier-2 matrix report from sweep exports.
 
-Reads one export.json per tier-0 cell, computes the pre-registered
+Reads one export.json per tier cell, computes the pre-registered
 primary family (Delta_en for the non-English cleared languages,
 Delta_id for the pivot languages) with two-level bootstrap intervals,
 Holm adjustment and difference plus TOST equivalence verdicts, the
-pooled run variance with the 10.5 replicate rule, and writes tables, a
-forest plot and provenance. No hand numbers. Family composition,
-bound and languages come from the series file, never literals.
+pooled run variance with the 10.5 replicate rule at tier 0 only, and
+writes tables, a forest plot and provenance. No hand numbers. Family
+composition, bound and languages come from the series file, never
+literals.
 """
 
 from __future__ import annotations
@@ -365,21 +366,42 @@ def replicate_panel(
     }
 
 
+def merge_tier_cells(
+    lower: dict[CellKey, list[dict[str, Any]]],
+    upper: dict[CellKey, list[dict[str, Any]]],
+) -> tuple[dict[CellKey, list[dict[str, Any]]], list[CellKey]]:
+    """Union two tier loads; cross-tier duplicate keys join excluded.
+
+    Mirrors the loader: a key shared across tiers (only the regression
+    family can do this) stays out of the analysis dict so consumers fail
+    loud instead of reading one tier silently.
+    """
+    dupes = sorted(set(lower) & set(upper), key=repr)
+    merged = {**lower, **upper}
+    for key in dupes:
+        del merged[key]
+    return merged, dupes
+
+
 def main(argv: list[str] | None = None) -> dict[str, Any]:
     from dotenv import load_dotenv
 
     load_dotenv(PROJECT_ROOT / ".env", override=False)
-    parser = argparse.ArgumentParser(description="Assemble the tier-0 matrix report.")
+    parser = argparse.ArgumentParser(description="Assemble a tier matrix report.")
     parser.add_argument("--log-root", default="logs")
     parser.add_argument("--series", default="s01b_language_medium")
     parser.add_argument("--benchmark", default="gsm8k")
     parser.add_argument("--base-role", default="primary")
+    parser.add_argument("--tier", type=int, default=0)
+    parser.add_argument("--parked-trains", default="")
     parser.add_argument("--output-dir", default="results/tier0")
     parser.add_argument("--twin-series", default=None)
     parser.add_argument("--twin-replicates", default="")
     parser.add_argument("--draws", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=47)
     args = parser.parse_args(argv)
+    if args.tier not in (0, 2):
+        raise ValueError("--tier takes 0 or 2 (tier 1 has its own driver)")
 
     try:
         twin_reps = (
@@ -399,22 +421,53 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             f"--twin-replicates {unknown} outside {sorted(allowed)}")
     if args.twin_series:
         check_twin_design(series, args.twin_series, twin_reps)
-    cells, sources, missing, excluded = load_tier_exports(
+    parked = [piece.strip() for piece in args.parked_trains.split(",") if piece.strip()]
+    if args.tier == 0 and parked:
+        raise ValueError(
+            "--parked-trains needs --tier 2; the tier-0 family is preregistered")
+    cleared = cleared_at_tier(series, args.tier)
+    if unknown := [lang for lang in parked if lang not in cleared]:
+        raise ValueError(f"--parked-trains {unknown} outside cleared {cleared}")
+    anchor_train = str(series["conditions"]["english_anchor"]["train"])
+    pivot_train = str(series["conditions"]["indonesian_anchor"]["train"])
+    if broken := [lang for lang in parked if lang in (anchor_train, pivot_train)]:
+        raise ValueError(
+            f"--parked-trains {broken} would break the anchor/pivot arms; "
+            "park native trains only")
+    cells0, sources0, missing0, excluded0 = load_tier_exports(
         args.log_root, args.series, 0, args.benchmark, args.base_role,
         twin_series=args.twin_series, twin_replicates=twin_reps,
     )
-    if args.twin_series and missing:
-        preview = ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else "")
+    if args.tier == 2:
+        cells2, sources2, missing2, excluded2 = load_tier_exports(
+            args.log_root, args.series, 2, args.benchmark, args.base_role)
+        cells, dupes = merge_tier_cells(cells0, cells2)
+        sources, missing = sources0 + sources2, missing0 + missing2
+        excluded = list(dict.fromkeys(excluded0 + excluded2 + dupes))
+    else:
+        cells, sources, missing, excluded = cells0, sources0, missing0, excluded0
+    if args.twin_series and missing0:
+        preview = ", ".join(missing0[:5]) + (" ..." if len(missing0) > 5 else "")
         raise ValueError(
             f"twin mode needs every tier cell present "
-            f"({len(missing)} missing): {preview}")
+            f"({len(missing0)} missing): {preview}")
     if missing:
         print(f"warning: {len(missing)} tier cells missing export.json:")
         for name in missing:
             print(f"  {name}")
     if not cells:
         raise ValueError("no tier cells found under the log root")
-    delta_en, delta_id = family_languages(series, 0)
+    delta_en, delta_id = family_languages(series, args.tier)
+    delta_en = [lang for lang in delta_en if lang not in parked]
+    delta_id = [lang for lang in delta_id if lang not in parked]
+    if present := sorted({key[1] for key in cells if key[1] in parked}):
+        print(f"warning: parked trains {present} have exports on disk; "
+              "their verdicts are dropped from the family")
+    # Provisional languages (pool_exclude per the series comment) count
+    # toward family size and are flagged, per the 2026-12-02 amendment.
+    pool_exclude = list(series.get("pool_exclude", []) or [])
+    provisional = [lang for lang in dict.fromkeys([*delta_en, *delta_id])
+                   if lang in pool_exclude]
     require_family_coverage(
         cells, args.benchmark, delta_en, delta_id, list(series["replicates"])
     )
@@ -428,10 +481,13 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         row["lo95"] = round(row["lo95"], 2)
         row["hi95"] = round(row["hi95"], 2)
         row["p_holm"] = round(row["p_holm"], 4)
-    anchor_train = str(series["conditions"]["english_anchor"]["train"])
-    panel = replicate_panel(
-        cells, args.benchmark,
-        [anchor_train, *delta_en], delta_en, delta_id,
+    panel = (
+        replicate_panel(
+            cells, args.benchmark,
+            [anchor_train, *delta_en], delta_en, delta_id,
+        )
+        if args.tier == 0
+        else None  # the k rule applied once, at tier 0
     )
     cell_rows = []
     for language in [anchor_train, *delta_en]:
@@ -453,7 +509,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     page = [
-        f"# Tier-0 matrix report ({args.series} {args.benchmark}, {args.base_role} base)",
+        f"# Tier-{args.tier} matrix report ({args.series} {args.benchmark}, {args.base_role} base)",
         "",
         f"benchmark {args.benchmark}; base {args.base_role}; backend sft; "
         f"replicates {list(series['replicates'])}; TOST bound {bound}; "
@@ -467,6 +523,17 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             f"{r0_note}; series membership per cell is in provenance.json",
             "",
         ]
+    if parked:
+        page += [
+            f"parked trains excluded from the family: {parked}",
+            "",
+        ]
+    if provisional:
+        page += [
+            f"provisional languages in the family (flagged per the "
+            f"2026-12-02 amendment; count toward family size): {provisional}",
+            "",
+        ]
     page.append(rep.render_markdown_table(
         cell_rows,
         ["language", "condition", "replicates", "n", "accuracy",
@@ -478,38 +545,48 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         ["benchmark", "language", "contrast", "estimate", "lo95", "hi95",
          "p_holm", "difference", "equivalence"],
     ))
-    page += ["", "## Replicate rule (pooled native cells)", ""]
-    page.append(rep.render_markdown_table(
-        [{
-            "s_r": panel["s_r"], "df": panel["df"],
-            "s_r_lo": panel["s_r_lo"], "s_r_hi": panel["s_r_hi"],
-            "q": panel["q"], "n": panel["n"], "k": panel["k"],
-            "paused": panel["paused"],
-        }],
-        ["s_r", "df", "s_r_lo", "s_r_hi", "q", "n", "k", "paused"],
-    ))
-    page += ["", panel["reason"], ""]
-    (out / "tier0.md").write_text("\n".join(page), encoding="utf-8")
+    if panel is not None:
+        page += ["", "## Replicate rule (pooled native cells)", ""]
+        page.append(rep.render_markdown_table(
+            [{
+                "s_r": panel["s_r"], "df": panel["df"],
+                "s_r_lo": panel["s_r_lo"], "s_r_hi": panel["s_r_hi"],
+                "q": panel["q"], "n": panel["n"], "k": panel["k"],
+                "paused": panel["paused"],
+            }],
+            ["s_r", "df", "s_r_lo", "s_r_hi", "q", "n", "k", "paused"],
+        ))
+        page += ["", panel["reason"], ""]
+    else:
+        page += [
+            "",
+            "k = 8 stands from the tier-0 replicate rule, which applied once.",
+            "",
+        ]
+    report_name = f"tier{args.tier}.md"
+    (out / report_name).write_text("\n".join(page), encoding="utf-8")
     rep.forest_plot(
         [f"{row['contrast']}({row['language']})" for row in family],
         [row["estimate"] for row in family],
         [row["lo95"] for row in family],
         [row["hi95"] for row in family],
         out / "contrasts.png",
-        title="Tier-0 primary contrasts with 95% intervals (accuracy points)",
+        title=f"Tier-{args.tier} primary contrasts with 95% intervals (accuracy points)",
         equivalence_bound=bound,
     )
     provenance = base.provenance(sources)
     provenance["params"] = {
         "series": args.series, "benchmark": args.benchmark,
-        "base_role": args.base_role, "bound": bound,
+        "base_role": args.base_role, "tier": args.tier,
+        "parked_trains": parked, "bound": bound,
+        "provisional_in_family": provisional,
         "draws": args.draws, "seed": args.seed,
         "twin_series": args.twin_series, "twin_replicates": twin_reps,
         "excluded_shared_keys": [list(key) for key in excluded],
     }
     (out / "provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8")
-    print(f"wrote tier0.md, contrasts.png, provenance.json to {out}")
+    print(f"wrote {report_name}, contrasts.png, provenance.json to {out}")
     return {"cells": cell_rows, "family": family, "panel": panel}
 
 
