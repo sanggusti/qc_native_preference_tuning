@@ -2,11 +2,11 @@
 
 ## Project overview
 
-Research codebase on the **language of finetuning data** for Indonesian and its regional languages: holding base model, task content and pipeline fixed, when a model is evaluated in a target language (Indonesian `id`, Javanese `jv`, Sundanese `su`, Minangkabau `min`, Acehnese `ace`, English `en` as reference, more to be added), is it better finetuned on data translated into that language, kept in English, translated into Indonesian as a pivot, or pooled across the languages? The cross-language ordering of accuracy is reported alongside with its covariates (exposure, translation quality, tokenizer fertility); a claim that one language is a "smarter" medium is not estimable with this design and is not made. Experiments cross benchmarks (gsm8k first; the second benchmark is decided in Phase 2, other standard Inspect tasks later) x languages x finetuning conditions, with the same items translated per language. The proposal is `docs/research.md`, the pre-registered design is `docs/methodology.md`, the mechanics are `docs/reproducibility.md`, and the literature review is in `docs/research/`.
+Research codebase on the **language of finetuning data** for Indonesian and its regional languages: holding base model, task content and pipeline fixed, when a model is evaluated in a target language (Indonesian `id`, Javanese `jv`, Sundanese `su`, Minangkabau `min`, Acehnese `ace`, English `en` as reference, more to be added), is it better finetuned on data translated into that language, kept in English, translated into Indonesian as a pivot, or pooled across the languages? The cross-language ordering of accuracy is reported alongside with its covariates (exposure, translation quality, tokenizer fertility); a claim that one language is a "smarter" medium is not estimable with this design and is not made. Experiments cross benchmarks (gsm8k first; medpool decided 2026-11-27 as the second benchmark, other standard Inspect tasks later) x languages x finetuning conditions, with the same items translated per language. Execution series is S01c (S01 design record, S01m/S01a evidence, S01b k=3, S01c k=8); see the series lineage in `README.md` and `docs/experiments.md`. The proposal is `docs/research.md`, the pre-registered design is `docs/methodology.md`, the mechanics are `docs/reproducibility.md`, and the literature review is in `docs/research/`.
 
 This is a research repo, not a product. The workflow is tool-driven:
 
-**Adaption** (dataset enhancement + managed finetuning) -> **HuggingFace Hub** (publish datasets/models) -> **Inspect AI** (evals) -> **wandb** (experiment tracking), with compute on **Modal** (GPU: inference, NLLB, and the transparent LoRA backend that checks the managed one). (Lightning AI is down; never route work to Lightning/litai.)
+**Adaption** (dataset enhancement + translation) -> **HuggingFace Hub** (publish datasets/models) -> **Inspect AI** (evals) -> **wandb** (experiment tracking), with compute on **Modal** (GPU: the `sft` LoRA backend that runs every finetune since the 2026-12-05 amendment, plus inference and NLLB). The managed AutoScientist loop stays in the S01 design record and returns for S02. (Lightning AI is down; never route work to Lightning/litai.)
 
 ## Setup and commands
 
@@ -25,14 +25,15 @@ Use the platform built for the job. Do not hand-roll what a platform already doe
 | Need | Tool | Entry point |
 | --- | --- | --- |
 | Dataset enhancement, translation, preference pairs | Adaption Adaptive Data (`client.datasets`) | `pipeline/datagenerator/` |
-| Finetuning (managed SFT loop, the default backend) | Adaption AutoScientist (`client.autoscientist`) | `pipeline/training/autoscientist_finetune.py` |
-| Finetuning (transparent backend `sft`: plain LoRA with fixed seeds, the platform-independence check) | Modal with peft and trl | `pipeline/training/sft_finetune.py` |
+| Finetuning (backend `sft`, the default: plain LoRA with fixed seeds on RFT traces) | Modal with peft and trl | `pipeline/training/sft_finetune.py` |
+| Finetuning (managed SFT loop, S01 design record and S02 only) | Adaption AutoScientist (`client.autoscientist`) | `pipeline/training/autoscientist_finetune.py` |
+| Preference tuning (KTO, DPO-sigmoid, DPO-discopop on RFT pairs) | Modal with trl | `pipeline/training/preference_finetune.py` |
 | Evaluations | Inspect AI tasks | `src/evals/tasks/` |
 | Experiment tracking, run metadata, lineage | wandb + Weave (`src/utils/tracking.py`) | wraps every stage |
 | Publishing datasets and models | HF Hub (`push_to_hub`) | after datagen / finetune |
 | GPU compute (inference, custom training, batch jobs) | Modal | `pipeline/modal_runner/` |
 
-Reuse existing functions before writing new ones. Reference implementations: `pipeline/datagenerator/translate_benchmark.py` (registry-driven Adaption translate -> gate columns -> HF push; `evals_translate/mgsm_convert.py` is the legacy preference-pair reference, not used in S01), `src/evals/tasks/translated_benchmark.py` (parameterized Inspect task for every benchmark and language), `pipeline/modal_runner/sample_modal_inference.py` (Modal app + secrets; pin `python_version="3.12"` on images).
+Reuse existing functions before writing new ones. Reference implementations: `pipeline/datagenerator/translate_benchmark.py` (registry-driven Adaption translate -> gate columns -> HF push; `pipeline/datagenerator/evals_translate/mgsm_convert.py` is the legacy preference-pair reference, not used in S01), `src/evals/tasks/translated_benchmark.py` (parameterized Inspect task for every benchmark and language), `pipeline/modal_runner/sample_modal_inference.py` (Modal app + secrets; pin `python_version="3.12"` on images).
 
 ## Experiment configuration
 
@@ -47,10 +48,10 @@ Reuse existing functions before writing new ones. Reference implementations: `pi
 ### Naming conventions
 
 - HF datasets: `sanggusti/{benchmark}-{language}` with splits `train` and `test` (e.g. `sanggusti/gsm8k-jv`); derived eval splits add a suffix (`-rt`, `-nllb`, `-pro1`); the pooled training set is `sanggusti/{benchmark}-all`.
-- HF models: `sanggusti/{benchmark}-{train_language}-{series}-{base}{backend_slug}-r{replicate}` (e.g. `sanggusti/gsm8k-jv-s01_language_medium-gemma3-4b-r1`; the transparent backend adds `-sft`, e.g. `sanggusti/gsm8k-id-s01_language_medium-gemma3-4b-sft-r1`).
+- HF models: `sanggusti/{benchmark}-{train_language}-{series}-{base}{backend_slug}-r{replicate}` (e.g. `sanggusti/gsm8k-jv-s01c_language_medium-qwen35-2b-sft-r1`; backend slugs: sft `-sft`, kto `-kto`, dpo_sigmoid `-dpo`, dpo_discopop `-discopop`).
 - wandb: project `qc_native_preference_tuning`, run name `{stage}-{benchmark}-{language}-{condition}-{base}-r{replicate}` (stages: `datagen`, `finetune`, `eval`), tags for benchmark, language, condition, base role and series. Log the resolved Hydra config as the wandb run config.
 - Names are produced only by `src/utils/registry.py:expand_matrix` from the series `naming` templates; no stage composes a name by hand.
-- Controlled-experiment constants: same base models (ids from `client.autoscientist.list_models()`; `training_models.list()` is deprecated), same `max_iterations`, `target_win_rate`, augmentation rows, `data_format`, pinned `hyperparams`, the `sft` block (seeds, GPU, timeout; hyperparameters copied from the pinned AutoScientist recommendation), translation settings, decoding settings and the `analysis` block (primary family, equivalence bound, target detectable difference, floor and ceiling rules) across every condition of a series. Changing a constant means a new series file, not an edit to an existing one; a decision the design defers to a phase (the second benchmark, the base size) is recorded as an amendment in `docs/experiments.md`.
+- Controlled-experiment constants: same base models (pinned primary `Qwen/Qwen3.5-2B`, contrast `meta-llama/Llama-3.2-3B-Instruct` since the 2026-12-05 floor decision; any HF id allowed on the sft backend), same RFT data pins, the `sft` block (seeds, GPU, timeout; hyperparameters from the pinned literature recipe: lr 2e-4, r 16, alpha 32, cosine, 3 epochs), translation settings, decoding settings and the `analysis` block (primary family, equivalence bound, target detectable difference, floor and ceiling rules) across every condition of a series. (`max_iterations`, `target_win_rate`, `data_format` and the AutoScientist `hyperparams` pin belong to the S01 design record and S02, not to executed series.) Changing a constant means a new series file, not an edit to an existing one; a decision the design defers to a phase is recorded as an amendment in `docs/experiments.md`.
 
 ## Testing
 
@@ -66,10 +67,10 @@ Adaption runs, AutoScientist training, Modal GPU jobs, and eval sweeps cost mone
 
 - Config: which YAML under `configs/` defines this run (path).
 - Dataset verified: columns/schema confirmed (HF hub inspection or `datasets.get_status` row count).
-- Model verified: base model id exists in `client.autoscientist.list_models()` (or Inspect `--model` resolves).
+- Model verified: base model id matches the series pin (any HF id on sft; S01-design runs check `client.autoscientist.list_models()`), and Inspect `--model` resolves.
 - Persistence: `push_to_hub` target set; job storage is ephemeral.
 - Tracking: wandb run will be created with the conventions above.
-- Cost/timeout: value and justification (e.g. AutoScientist `max_iterations=3` on a 3B model; Modal `timeout=` set).
+- Cost/timeout: value and justification (e.g. sft ~$0.45, preference ~$1.00, eval ~$0.20 per cell; Modal `timeout=` set).
 - Smoke first: run with `max_rows`/`--limit` small before the full run.
 - Tier and floor: the cell's tier is at or below the tier whose go/no-go rule has passed (`uv run python -m pipeline.plan tier=N` lists it), and for a finetune or a full-split translation the language cleared the Phase 2 floor rule (`analysis.floor`) on the pinned base, with the numbers in `docs/experiments.md`.
 
@@ -77,7 +78,7 @@ Adaption runs, AutoScientist training, Modal GPU jobs, and eval sweeps cost mone
 
 Loaded from `.env` at repo root (via `python-dotenv`; `tests/conftest.py` loads it for tests, and every pipeline `main()` loads it with `override=False`). Status verified 2026-12-02:
 
-- `ADAPTION_API_KEY` -> Adaption (dataset enhancement, AutoScientist finetuning). Set and working: `autoscientist.list_models()` and `datasets.list` succeed. Note the series base ids (`google/gemma-3-4b-it`, `meta-llama/Llama-3.2-3B-Instruct`) are not on the live catalogue; the catalogue is copied into `docs/experiments.md` Phase 0.
+- `ADAPTION_API_KEY` -> Adaption (dataset enhancement, translation). Set and working: `autoscientist.list_models()` and `datasets.list` succeed. Note the provisional S01 base ids (`google/gemma-3-4b-it`, `meta-llama/Llama-3.2-3B-Instruct`) are not on the live catalogue; the catalogue is copied into `docs/experiments.md` Phase 0. Executed series pin `Qwen/Qwen3.5-2B` / `meta-llama/Llama-3.2-3B-Instruct` (any HF id allowed on sft).
 - `HF_TOKEN` -> HuggingFace Hub (datasets, models, repos). Set and working as user `sanggusti`; reads of `sanggusti/gsm8k-jv` succeed.
 - `WANDB_API_KEY` -> wandb tracking. Set and working as entity `gustiwinata` (project `qc_native_preference_tuning`).
 - `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` -> judge/baseline models for Inspect evals. Missing from `.env`; add before any judged eval or OpenAI/Anthropic baseline run.

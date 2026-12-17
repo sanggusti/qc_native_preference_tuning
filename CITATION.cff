@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "Native Preference Tuning: which language should be the medium of finetuning for Indonesian and its regional languages?"
+message: "If you use the datasets, models or design, please cite this repository."
+type: software
+authors:
+  - family-names: Winata
+    given-names: Gusti Triandi
+license: MIT
+year: 2026
+url: "https://github.com/sanggusti/qc_native_preference_tuning"
+repository-code: "https://github.com/sanggusti/qc_native_preference_tuning"
+abstract: "Holding base model, task content and pipeline fixed, which language of finetuning data gives the best accuracy when evaluated in Indonesian or its regional languages: the target language, English, Indonesian as a pivot, or a pool. Item-paired, pipeline-controlled comparison with exposure, translation quality and fertility measured per language and per item."
+keywords:
+  - multilingual
+  - low-resource
+  - indonesian
+  - finetuning
+  - preference-tuning
+  - evaluation

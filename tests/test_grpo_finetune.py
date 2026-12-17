@@ -38,8 +38,15 @@ def test_reward_agrees_with_pairs_labels():
     full agreement means the vendored verifier equals the eval predicate.
     """
     checked = 0
-    for path in sorted(grpo.PROJECT_ROOT.glob("data/rft/*-rft-pairs.jsonl")):
-        for line in path.read_text().splitlines():
+    paths = sorted(grpo.PROJECT_ROOT.glob("data/rft/*-rft-pairs.jsonl"))
+    if not paths:
+        pytest.skip("no local RFT pairs sidecars (git-ignored sampling output)")
+    for path in paths:
+        # Split on \n only: splitlines() also splits U+2028/U+2029, which
+        # occur inside model text (bjn pairs row gsm8k-train-00271).
+        for line in path.read_text().split("\n"):
+            if not line.strip():
+                continue
             row = json.loads(line)
             target = row["target"]
             assert grpo.reward_match(row["chosen"], target), (path.name, row["id"], "chosen")
