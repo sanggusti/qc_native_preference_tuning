@@ -182,7 +182,8 @@ def push_jsonl(path: Path, repo_id: str) -> str:
     """Push a JSONL file to the Hub as a dataset and return the URL."""
     from datasets import Dataset
 
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # Split on \n only: splitlines() also splits U+2028/U+2029 inside model text.
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
     Dataset.from_list(rows).push_to_hub(repo_id)
     return f"https://huggingface.co/datasets/{repo_id}"
 
