@@ -1,5 +1,7 @@
 """No-network tests for the Hub card generator (renderers + merge)."""
 
+from pathlib import Path
+
 import pipeline.cards.cards as cards
 
 
@@ -31,15 +33,27 @@ def _model_info(**over):
 
 def test_render_model_card_has_metadata_eval_and_lineage():
     text = cards.render_model_card(_model_info())
-    assert text.startswith(cards.MARKER_BEGIN)
+    assert text.startswith("---\n")
     assert "license: mit" in text
     assert "base_model: Qwen/Qwen3.5-2B" in text
     assert "datasets: [sanggusti/gsm8k-bjn-rft]" in text
+    assert cards.MARKER_BEGIN in text
     assert "0.4244 [0.415, 0.434]" in text
     assert "sanggusti/gsm8k-bjn@def45678" in text
     assert "seed 11" in text
     assert "provisional" in text
     assert text.rstrip().endswith(cards.MARKER_END)
+
+
+def test_render_model_card_frontmatter_parses():
+    import yaml
+
+    text = cards.render_model_card(_model_info())
+    front, _body = cards.split_frontmatter(text)
+    assert front is not None
+    meta = yaml.safe_load(front.strip("-\n"))
+    assert meta["base_model"] == "Qwen/Qwen3.5-2B"
+    assert meta["license"] == "mit"
 
 
 def test_render_model_card_unevaluated_states_it():
@@ -73,6 +87,26 @@ def test_merge_card_replaces_stub_appends_substantive_regenerates():
     assert merged.count(cards.MARKER_BEGIN) == 1
     again = cards.merge_card(merged, gen)
     assert again == merged  # idempotent
+
+
+def test_merge_card_migrates_marker_first_layout():
+    old = (f"{cards.MARKER_BEGIN}\n---\nlicense: mit\n---\nold body\n"
+           f"{cards.MARKER_END}")
+    gen = (f"---\nlicense: mit\n---\n\n{cards.MARKER_BEGIN}\nnew body\n"
+           f"{cards.MARKER_END}")
+    merged = cards.merge_card(old, gen)
+    assert merged.startswith("---\n")
+    assert "new body" in merged
+    assert "old body" not in merged
+    assert cards.split_frontmatter(merged)[0] is not None
+
+
+def test_merge_card_keeps_existing_frontmatter_when_generated_has_none():
+    gen = f"{cards.MARKER_BEGIN}\nmetrics\n{cards.MARKER_END}"
+    merged = cards.merge_card(
+        f"---\nlicense: other\n---\n{'z' * 400}", gen)
+    assert merged.startswith("---\nlicense: other\n---")
+    assert "metrics" in merged
 
 
 def test_parse_model_id_matrix_and_dev():
@@ -116,6 +150,48 @@ def test_other_project_exclusions():
     assert cards.in_scope_repo(
         "sanggusti/gsm8k-bjn-s01c_language_medium-qwen35-2b-sft-r1",
         cards.OTHER_PROJECT_MODEL_RES)
+
+
+def test_export_stats_picks_registry_scorer_for_medpool(tmp_path):
+    import json
+
+    export = {
+        "accuracy": {"choice": 0.5}, "n": 2,
+        "samples": [{"scores": {"choice": "C"}}, {"scores": {"choice": "I"}}],
+    }
+    (tmp_path / "export.json").write_text(json.dumps(export))
+    stats = cards.export_stats(str(tmp_path), "medpool")
+    assert stats is not None
+    assert stats["scorer"] == "choice"
+    assert stats["accuracy"] == 0.5
+
+
+def test_base_reference_matches_base_and_stays_home_without_it(tmp_path):
+    import json
+
+    from pipeline.evals.run_cells import cell_log_dir
+
+    cell = {"benchmark": "gsm8k", "eval_language": "en", "condition": "base",
+            "eval_variant": None, "train_language": None,
+            "base_role": "primary", "replicate": 0}
+    log_dir = Path(cell_log_dir(str(tmp_path), "s01c_language_medium", cell))
+    log_dir.mkdir(parents=True)
+    (log_dir / "export.json").write_text(json.dumps({
+        "accuracy": {"numeric_match_locale": 0.8}, "n": 10,
+        "samples": [{"scores": {"numeric_match_locale": "C"}}] * 8
+        + [{"scores": {"numeric_match_locale": "I"}}] * 2,
+    }))
+    hit = cards.base_reference(
+        "s01c_language_medium", "gsm8k", "en", "primary", None,
+        "Qwen/Qwen3.5-2B", root=str(tmp_path))
+    assert hit is not None and hit["accuracy"] == 0.8
+    home_only = cards.base_reference(
+        "s01c_language_medium", "gsm8k", "en", "primary", None,
+        None, root=str(tmp_path))
+    assert home_only is not None and home_only["accuracy"] == 0.8
+    assert cards.base_reference(
+        "s01c_language_medium", "gsm8k", "en", "primary", None,
+        "google/gemma-3-4b-it", root=str(tmp_path)) is None
 
 
 def test_dataset_derivation_key_suffixes():

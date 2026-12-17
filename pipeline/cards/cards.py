@@ -124,9 +124,19 @@ def merge_card(existing: str | None, generated: str) -> str:
             re.escape(MARKER_BEGIN) + r".*?" + re.escape(MARKER_END),
             re.DOTALL,
         )
-        return pattern.sub(
+        merged = pattern.sub(
             generated[generated.index(MARKER_BEGIN):], existing, count=1)
+        new_front, _new_body = split_frontmatter(generated)
+        if new_front:
+            _old_front, merged_body = split_frontmatter(merged)
+            merged = f"{new_front}\n{merged_body}"
+        return merged
     front, body = split_frontmatter(existing)
+    new_front, new_body = split_frontmatter(generated)
+    if new_front and front:
+        return f"{front}\n{body.rstrip()}\n\n{new_body}"
+    if new_front:
+        return f"{new_front}\n{body.rstrip()}\n\n{new_body}"
     joined = body.rstrip() + "\n\n" + generated
     return f"{front}\n{joined}" if front else joined
 
@@ -192,7 +202,6 @@ def render_model_card(info: dict[str, Any]) -> str:
     if info.get("method"):
         tags += [str(info["method"]).replace("dpo_discopop", "discopop")]
     lines = [
-        MARKER_BEGIN,
         "---",
         "license: mit",
         f"language: [{info.get('train_language')}]" if info.get("train_language") else "language: [en]",
@@ -203,6 +212,7 @@ def render_model_card(info: dict[str, Any]) -> str:
         f"datasets: [{info['train_dataset']}]" if info.get("train_dataset") else None,
         "---",
         "",
+        MARKER_BEGIN,
         f"# {' '.join(title_bits)}",
         "",
         f"Finetuned checkpoint from the native-preference-tuning study "
@@ -214,13 +224,17 @@ def render_model_card(info: dict[str, Any]) -> str:
         "",
         "## Training data",
         "",
-        "| Dataset | Revision | Rows | Coverage |",
-        "|---|---|---|---|",
     ]
-    for row in info.get("training_rows", []):
-        lines.append(
-            f"| `{row['dataset']}` | `{row.get('revision', 'unpinned')}` "
-            f"| {row.get('rows', '?')} | {row.get('coverage', '?')} |")
+    training_rows = info.get("training_rows", [])
+    if training_rows:
+        lines += ["| Dataset | Revision | Rows | Coverage |", "|---|---|---|---"]
+        for row in training_rows:
+            lines.append(
+                f"| `{row['dataset']}` | `{row.get('revision', 'unpinned')}` "
+                f"| {row.get('rows') if row.get('rows') is not None else '?'} "
+                f"| {row.get('coverage', '?')} |")
+    else:
+        lines.append("Training data not recorded in the repo for this run.")
     lines += ["", "## Hyperparameters", ""]
     hyper = info.get("hyperparams", {})
     if hyper:
@@ -231,13 +245,21 @@ def render_model_card(info: dict[str, Any]) -> str:
     lines += ["", "## Evaluation", ""]
     evals = info.get("eval_rows", [])
     if evals:
+        decoding = (
+            f"temperature {info['temperature']}, max tokens "
+            f"{info['max_tokens']}"
+            if info.get("temperature") is not None
+            and info.get("max_tokens") is not None
+            else "decoding not recorded")
+        reference = (
+            "Base reference is the pinned base evaluated on the same split; "
+            "delta is checkpoint minus base in accuracy points."
+            if any(row.get("base") for row in evals)
+            else "No base reference available (dev evals outside the matrix).")
         lines += [
             f"Scorer `{info.get('scorer', 'numeric_match_locale')}` "
-            f"(primary), decoding temperature "
-            f"{info.get('temperature', 0.0)}, max tokens "
-            f"{info.get('max_tokens', 2048)}. Intervals are Wilson 95%. "
-            f"Base reference is the pinned base evaluated on the same split; "
-            f"delta is checkpoint minus base in accuracy points.",
+            f"(primary), decoding {decoding}. Intervals are Wilson 95%. "
+            f"{reference}",
             "",
             "| Eval | Condition | Accuracy | n | Base | Delta | Eval data |",
             "|---|---|---|---|---|---|---|",
@@ -317,7 +339,8 @@ def render_dataset_card(info: dict[str, Any]) -> str:
     if splits:
         lines += ["## Splits", "", "| Split | Rows |", "|---|---|"]
         for split in splits:
-            lines.append(f"| {split['name']} | {split['rows']} |")
+            rows = split["rows"] if split["rows"] is not None else "?"
+            lines.append(f"| {split['name']} | {rows} |")
     elif info.get("files"):
         lines += ["## Files (no tabular splits)", ""]
         lines += [f"- `{name}`" for name in info["files"][:30]]
@@ -381,8 +404,20 @@ def load_matrix_cells() -> dict[str, list[dict[str, Any]]]:
     return by_model
 
 
-def export_stats(log_dir: str, scorer: str) -> dict[str, Any] | None:
-    """Accuracy, Wilson CI and n from one cell export.json."""
+def primary_scorers(benchmark: str) -> list[str]:
+    """Candidate primary scorers: locale first, then registry (medpool: choice)."""
+    from src.utils.registry import load_entry
+
+    try:
+        registry = str(load_entry("benchmark", benchmark).scorer)
+    except Exception:  # noqa: BLE001 - unregistered benchmark
+        registry = ""
+    ordered = ["numeric_match_locale", registry, "choice", "match"]
+    return list(dict.fromkeys(key for key in ordered if key))
+
+
+def export_stats(log_dir: str, benchmark: str) -> dict[str, Any] | None:
+    """Accuracy, Wilson CI, n and scorer from one cell export.json."""
     import json
 
     from src.analysis.inference import wilson_interval
@@ -392,6 +427,14 @@ def export_stats(log_dir: str, scorer: str) -> dict[str, Any] | None:
     if not path.exists():
         return None
     data = json.loads(path.read_text())
+    present = set()
+    for sample in data.get("samples", []):
+        present.update(sample.get("scores", {}))
+    present.update(data.get("accuracy", {}))
+    scorer = next((key for key in primary_scorers(benchmark)
+                   if key in present), None)
+    if scorer is None:
+        return None
     scores = data.get("samples", [])
     if scores:
         vals = [to_correct(s["scores"][scorer]) for s in scores
@@ -403,7 +446,7 @@ def export_stats(log_dir: str, scorer: str) -> dict[str, Any] | None:
     if n == 0:
         return None
     lo, hi = wilson_interval(k, n)
-    return {"accuracy": k / n, "ci": (lo, hi), "n": n}
+    return {"accuracy": k / n, "ci": (lo, hi), "n": n, "scorer": scorer}
 
 
 BASE_FALLBACK_SERIES = ["s01b_language_medium", "s01m_language_medium",
@@ -411,12 +454,14 @@ BASE_FALLBACK_SERIES = ["s01b_language_medium", "s01m_language_medium",
 
 
 def base_reference(series: str, benchmark: str, lang: str, role: str,
-                   variant: str | None,
-                   base_model: str | None) -> dict[str, Any] | None:
+                   variant: str | None, base_model: str | None,
+                   root: str = "logs") -> dict[str, Any] | None:
     """Base-cell stats on the same split (None when the cell never ran).
 
     Falls back across same-base series (s01 is gemma-era and excluded);
     paths reuse the sweep log-dir builder, never hand-joined strings.
+    Unknown base stays on the home series (fail closed, no cross-base
+    fallback).
     """
     from pipeline.evals.run_cells import cell_log_dir
     from src.utils.registry import load_series
@@ -425,7 +470,9 @@ def base_reference(series: str, benchmark: str, lang: str, role: str,
     cell = {"benchmark": benchmark, "eval_language": lang, "condition": cond,
             "eval_variant": variant, "train_language": None,
             "base_role": role, "replicate": 0}
-    for name in [series, *[s for s in BASE_FALLBACK_SERIES if s != series]]:
+    names = [series] if base_model is None else [
+        series, *[s for s in BASE_FALLBACK_SERIES if s != series]]
+    for name in names:
         try:
             candidate = load_series(name)
         except Exception:  # noqa: BLE001 - unregistered series file
@@ -434,8 +481,7 @@ def base_reference(series: str, benchmark: str, lang: str, role: str,
                 role) != base_model):
             continue
         stats = export_stats(
-            cell_log_dir("logs", str(candidate["series"]), cell),
-            "numeric_match_locale")
+            cell_log_dir(root, str(candidate["series"]), cell), benchmark)
         if stats is not None:
             return stats
     return None
@@ -479,11 +525,11 @@ def collect_model_info(model_id: str, ctx: dict[str, Any]) -> dict[str, Any]:
     adapter = ctx["adapter_configs"].get(model_id, {})
     base_model = adapter.get("base_model_name_or_path") or base_model
     seed = None
-    if series is not None and replicate:
+    if series is not None and cells and replicate:
         seeds = list(series.get("sft", {}).get("seeds", []) or [])
         seed = seeds[replicate - 1] if 0 < replicate <= len(seeds) else None
     train_dataset = None
-    if benchmark and train_lang and method and method not in ("grpo",):
+    if cells and benchmark and train_lang and method and method not in ("grpo",):
         suffix = "-rft-pairs" if method not in ("sft",) else "-rft"
         train_dataset = f"sanggusti/{benchmark}-{train_lang}{suffix}"
     training_rows: list[dict[str, Any]] = []
@@ -496,15 +542,16 @@ def collect_model_info(model_id: str, ctx: dict[str, Any]) -> dict[str, Any]:
             "rows": rows if rows is not None else "?",
             "coverage": f"{rows / 1000:.3f}" if rows else "?",
         })
-    hyper = hyperparams_for(series, method) if series is not None else {}
+    hyper = hyperparams_for(series, method) if series is not None and cells else {}
     if adapter.get("r") is not None:
         hyper["lora_r"] = adapter["r"]
     for key in ("lora_alpha", "lora_dropout", "target_modules"):
         if adapter.get(key) is not None:
             hyper.setdefault(key, adapter[key])
     scorer = "numeric_match_locale"
-    temperature, max_tokens = 0.0, 2048
-    if series is not None:
+    temperature: float | None = None
+    max_tokens: int | None = None
+    if series is not None and cells:
         gen = series.get("generation", {})
         temperature = float(gen.get("temperature", 0.0))
         max_tokens = int(gen.get("max_tokens", 2048))
@@ -515,9 +562,10 @@ def collect_model_info(model_id: str, ctx: dict[str, Any]) -> dict[str, Any]:
             from pipeline.evals.run_cells import cell_log_dir
 
             log_dir = cell_log_dir("logs", cell["series"], cell)
-            stats = export_stats(log_dir, scorer)
+            stats = export_stats(log_dir, benchmark)
             if stats is None:
                 continue
+            scorer = stats["scorer"]
             eval_lang = str(cell["eval_language"])
             variant = cell.get("eval_variant")
             base = base_reference(
@@ -543,7 +591,7 @@ def collect_model_info(model_id: str, ctx: dict[str, Any]) -> dict[str, Any]:
     flags: list[str] = []
     if parsed["dev"]:
         flags.append("Dev checkpoint (pilot/smoke run); hyperparameters beyond "
-                     "the run name are not recorded in the repo.")
+                     "the adapter config are not recorded in the repo.")
     if series is not None and train_lang:
         cleared = list(series.get("analysis", {}).get("floor_cleared", []) or [])
         provisional = list(series.get("pool_exclude", []) or [])
@@ -620,12 +668,14 @@ def dev_eval_scan(matrix_dirs: set[str]) -> dict[str, list[dict[str, Any]]]:
         n = len(log.samples or [])
         if n <= 20:
             continue  # smoke run, not a full eval
-        acc = None
-        for score in log.results.scores if log.results else []:
-            if score.name == "numeric_match_locale" and score.metrics:
-                acc = float(score.metrics["accuracy"].value)
-        if acc is None:
+        scores = log.results.scores if log.results else []
+        by_name = {score.name: score for score in scores if score.metrics}
+        pick = next((name for name in
+                     primary_scorers(str(args.get("benchmark")))
+                     if name in by_name), None)
+        if pick is None:
             continue
+        acc = float(by_name[pick].metrics["accuracy"].value)
         k = round(acc * n)
         lo, hi = wilson_interval(k, n)
         key = (args.get("benchmark"), args.get("language"), args.get("variant"))
@@ -763,12 +813,8 @@ def push_readme(api, repo_id: str, repo_type: str, text: str) -> str:
     """Upload a README, returning ok, skipped or failed:<error>."""
     import tempfile
 
-    from huggingface_hub.errors import EntryNotFoundError
-
     try:
         existing = fetch_text(api, repo_id, "README.md", repo_type)
-    except EntryNotFoundError:
-        existing = None
     except Exception as exc:  # noqa: BLE001 - network failure, reported
         return f"failed:readme-fetch:{exc}"
     if existing is not None and MARKER_BEGIN in existing:
@@ -833,7 +879,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--out-dir", default="cards")
     parser.add_argument("--push", action="store_true")
     parser.add_argument("--collect", action="store_true",
-                        help="sync the Hub collection (implies --push scope)")
+                        help="sync the Hub collection after generation "
+                        "(needs --push for fresh READMEs first)")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--models-only", action="store_true")
     parser.add_argument("--datasets-only", action="store_true")
@@ -866,6 +913,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     }
     model_ids: list[str] = []
     dataset_ids: list[str] = []
+    report_errors: list[str] = []
     if not args.datasets_only:
         if api is None:
             from huggingface_hub import HfApi as AnonApi
@@ -914,9 +962,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
                 json.loads(text) if text else {})
         ctx["dev_evals"] = dev_eval_scan(matrix_dirs)
         for repo_id in model_ids:
-            info = collect_model_info(repo_id, ctx)
-            (out / "models" / (repo_id.replace("/", "__") + ".md")).write_text(
-                render_model_card(info))
+            try:
+                info = collect_model_info(repo_id, ctx)
+                (out / "models" / (repo_id.replace("/", "__") + ".md")).write_text(
+                    render_model_card(info))
+            except Exception as exc:  # noqa: BLE001 - one bad repo skips
+                report_errors.append(f"{repo_id}: {exc}")
     if not args.models_only:
         if api is None:
             from huggingface_hub import HfApi as AnonApi
@@ -941,12 +992,15 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             if not ctx["dataset_meta"][repo_id]["splits"]:
                 backfill_dataset_counts(list_api, repo_id, ctx)
         for repo_id in dataset_ids:
-            info = collect_dataset_info(repo_id, ctx)
-            (out / "datasets" / (repo_id.replace("/", "__") + ".md")).write_text(
-                render_dataset_card(info))
+            try:
+                info = collect_dataset_info(repo_id, ctx)
+                (out / "datasets" / (repo_id.replace("/", "__") + ".md")).write_text(
+                    render_dataset_card(info))
+            except Exception as exc:  # noqa: BLE001 - one bad repo skips
+                report_errors.append(f"{repo_id}: {exc}")
     report: dict[str, Any] = {
         "models": model_ids, "datasets": dataset_ids,
-        "out_dir": str(out), "push": {},
+        "out_dir": str(out), "push": {}, "collect_errors": report_errors,
     }
     if args.push and api is not None:
         for repo_id in model_ids:
