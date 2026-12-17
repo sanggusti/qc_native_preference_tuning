@@ -181,15 +181,24 @@ One row per phase and per paid unit. Planned numbers come from the planner and t
 
 ## 5. Artifacts
 
-Datasets `sanggusti/{benchmark}-{language}` (splits train, test), derived splits `-rt`, `-nllb`, `-pro1`, pooled sets `-all`; models `sanggusti/{benchmark}-{train_language}-{series}-{base}-r{replicate}`; wandb project `qc_native_preference_tuning`. Fill in URLs as they are produced.
+Datasets `sanggusti/{benchmark}-{language}` (splits train, test), derived splits `-rt`, `-nllb`, `-pro1`, pooled sets `-all`; models `sanggusti/{benchmark}-{train_language}-{series}-{base}-r{replicate}`; wandb project `qc_native_preference_tuning`.
 
 | Artifact | URL | Gate or run summary |
 |---|---|---|
-| | | |
+| HF collection (313 datasets and models, cards generated 2026-12-16) | https://huggingface.co/collections/sanggusti/indonesian-low-resource-native-preference-tuning-6b22a1ea54927132396b5094 | 313/313 READMEs pushed (287 stubs replaced, 26 merged, 0 failed); 26 repos out of scope (ledger 2026-12-16) |
+| gsm8k translations (9 langs, train 1000 + test 1319) | https://huggingface.co/datasets/sanggusti/gsm8k-jv (one repo per language) | partial gate 4/9 rules; bjn/bug provisional; pins in `data/dataset_revisions.json` |
+| Derived splits `-rt` / `-pro1` (8-9 langs) | `sanggusti/gsm8k-{lang}-rt`, `sanggusti/gsm8k-{lang}-pro1` | rt: NLLB-200 3.3B back-translations with rt_chrf; pro1 v2: 233-239 solved per lang, DiD in `results/pro1/` |
+| RFT traces and pairs (`-rft`, `-rft-pairs`) | `sanggusti/gsm8k-{en,id,jv,su,min,ban,bjn}-rft[-pairs]` | en 914, id 807, jv 395, su 390, min 427, bjn 529 clear; ban 315/269 below pin; en pairs 198 below floor |
+| medpool translations (9 langs, 1000+250) | `sanggusti/medpool-{lang}` | partial gate, finetunes/evals pending tier 3 |
+| S01b/S01c sft models (tier-0/1/2, k=8) | `sanggusti/gsm8k-{lang}-s01{c,b}_language_medium-qwen35-2b-sft-r{1..8}` | 15 + 25 + 40 + 8 tier pushes; losses replicate-stable; see ledger |
+| S01c preference models (KTO, sigmoid, discopop) | `sanggusti/gsm8k-{id,jv,su,min}-s01c_language_medium-qwen35-2b-{kto,dpo,discopop}-r{1..8}` | 32 + 32 + 32 pushes; en-train blocked below floor; reports in `results/tier1*/` |
+| Contrast models (Llama-3.2-3B, 40) | `sanggusti/gsm8k-{lang}-s01c_language_medium-llama32-3b-sft-r{1..8}` | E7 exposure check, tau 1.0 |
+| Dev pilots (S01m/S01a/RFT/pref/GRPO/ban) | `sanggusti/dev-*` | falsified formats, dose ladder, LR ranking, GRPO parked, ban pilot |
+| wandb project | entity `gustiwinata`, project `qc_native_preference_tuning` | per-cell runs `{stage}-{benchmark}-{language}-{condition}-{base}-r{replicate}`; per-model train loss unavailable |
 
 ## 6. Roadmap of stage modules
 
-Tracked as follow-up issues; the planner prints these entry points. All modules are implemented with tests (204 pass, 2026-12-02); what remains is running them in phase order.
+Tracked as follow-up issues; the planner prints these entry points. All modules are implemented with tests; the per-module "not yet run" notes below are stale as of the tier-2 buy-B (2026-12-16), when translation, RFT mining, finetunes, sweeps and tier reports had all run (see the ledger and section 5). What remains is tier-3 medpool finetunes and evals, the pooled-model decision, and S02 to S04.
 
 | Module | Needed by | Status |
 |---|---|---|

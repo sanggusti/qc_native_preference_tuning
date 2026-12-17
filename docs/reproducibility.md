@@ -65,7 +65,7 @@ uv run python -m pipeline.plan series=s02_adaptive      # another series file
 
 `pipeline/plan.py` loads the series through `src/utils/registry.py`, validates every referenced language, benchmark, base role, condition, tier target and backend, expands the cells, de-duplicates cells that coincide (the English anchor evaluated in English is the native English cell), and prints counts per tier, per backend, per condition, and the command for every dataset, finetune and evaluation. Nothing in the planner submits work. The printed plan is pasted into `docs/experiments.md` before the first paid run of a series.
 
-For series S01 the planner reports 45 datasets (16 translated train and test repositories, 2 English source repositories, 16 round-trip splits, 9 digit re-instantiated splits, 2 pooled training sets), 93 finetunes (87 on the managed backend, 6 on the transparent one) and 405 evaluation runs. Tier 0, gsm8k on en, id, jv, su and min, is 14 datasets, 15 finetunes and 85 evaluations.
+For series S01 the planner reports 45 datasets (16 translated train and test repositories, 2 English source repositories, 16 round-trip splits, 9 digit re-instantiated splits, 2 pooled training sets), 93 finetunes (87 on the managed backend, 6 on the transparent one) and 405 evaluation runs. Tier 0, gsm8k on en, id, jv, su and min, is 14 datasets, 15 finetunes and 85 evaluations. S01 is the design record; execution moved to S01b (tier-0 k=3, 85/85 cells) and S01c (tier-0 k=8, 210/210 pooled; tier-1 scoped buy; tier-2 buy-B), all finetunes on the sft backend. Current per-series counts live in `docs/experiments.md` sections 2 to 2e.
 
 ## 4. Naming
 
@@ -154,7 +154,7 @@ Adding a benchmark:
 
 ## 8. What exists and what remains
 
-All stage modules are implemented with tests (204 tests pass, 2026-12-02):
+All stage modules are implemented with tests (476 collected, 2026-12-08; run `uv run pytest` for the current count):
 
 - Registries for languages, benchmarks and series; the loader and matrix expansion in `src/utils/registry.py`; the planner `pipeline/plan.py` (`tests/test_registry.py`); the tier/floor/name gate in `pipeline/preflight.py` (`tests/test_preflight.py`).
 - The evaluation task `src/evals/tasks/translated_benchmark.py` with fixture tests (`tests/test_translated_benchmark.py`).
@@ -177,7 +177,7 @@ All stage modules are implemented with tests (204 tests pass, 2026-12-02):
 | `pipeline/evals/serve_modal.py`, `pipeline/evals/run_cells.py` | one vLLM server per checkpoint, Inspect through the OpenAI-compatible provider, smoke wrapper; sweep runner over planner cells | `tests/test_eval_sweep.py` |
 | `src/analysis/` | log reader, paired bootstrap, mixed models, contrast tables with corrections, figures, the identification statement | `tests/test_analysis.py`, `tests/test_equivalence.py` |
 
-What remains is execution, not code: the modules above have run for translation and gating (see `docs/datasets.md`), while finetunes, full eval sweeps and the analysis report await their phases in `docs/experiments.md`.
+Execution status: translation, gating, RFT mining, finetunes, full eval sweeps and tier reports have run through the tier-2 buy-B (see `docs/experiments.md` sections 3 and 5 and `results/`). What remains is tier-3 medpool finetunes and evals, the pooled-model construction decision, and series S02 to S04.
 
 ## 9. Environment and tracking
 
