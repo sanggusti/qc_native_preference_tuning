@@ -43,8 +43,11 @@ family; source: [results/tier1/tier1.md](results/tier1/tier1.md),
 | DPO-sigmoid | +0.28 n.s. | -2.13 (SFT wins) | +1.80 (p_bh 0.04) | -5.32 (SFT wins) |
 | DPO-discopop | -2.14 | -5.70 | -2.48 | -8.37 (all lose, p_bh < 0.01) |
 
-No detected English cost on any method arm (all en-cost contrasts n.s.).
-E7 exposure check: 10/10 gaps qualify, language tau 1.0.
+Tier-2 methods on bjn (separate BH-4 family): KTO ties RFT-SFT (-0.37,
+p_bh 0.70) while SFT beats DPO-sigmoid by +4.77 (p_bh < 0.0001).
+
+No detected English cost on any method arm at either tier (all en-cost
+contrasts n.s.). E7 exposure check: 10/10 gaps qualify, language tau 1.0.
 
 Pipeline: Adaption (data enhancement and translation) to HuggingFace Hub
 (publish datasets and models) to Inspect AI (evals) to wandb (tracking), with
@@ -204,6 +207,9 @@ Per-tier reports with provenance (re-run commands in each header):
 - [results/tier2/tier2.md](results/tier2/tier2.md) (+
   [contrasts.png](results/tier2/contrasts.png)): Holm-9 with bjn; all seven
   tier-0 verdicts stand.
+- [results/tier2_methods/tier2_methods.md](results/tier2_methods/tier2_methods.md) (+
+  [contrasts.png](results/tier2_methods/contrasts.png)): bjn KTO ties SFT,
+  SFT beats DPO-sigmoid, no en cost (BH-4 exploratory family).
 - [results/baseline/baseline_table.md](results/baseline/baseline_table.md):
   nine-language base levels (gemma-3-4b probe) with exposure and fidelity
   figures; contrast-base levels in

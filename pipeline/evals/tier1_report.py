@@ -8,6 +8,13 @@ ride the twin pool; tier-1 cells are fresh. No hand numbers: methods,
 languages, floors, replicates and the contrast role derive from the
 series file; --methods/--parked-trains scope the buy explicitly and are
 recorded in provenance.
+
+--tier 2 scopes the same exploratory machinery to the languages bought
+at tier 2 (a separate BH family; the tier-1 families stay committed):
+method and regression cells load at tier 2, the RFT-SFT reference
+merges the twin-pooled tier-0 cells with the tier-2 native/base cells,
+and the contrast block plus E7 are skipped (no contrast cells exist
+for tier-2 languages; E7 already reported at tier 1).
 """
 
 from __future__ import annotations
@@ -31,6 +38,7 @@ from pipeline.evals.tier_report import (  # noqa: E402
     check_twin_design,
     cleared_at_tier,
     load_tier_exports,
+    merge_tier_cells,
 )
 from src.analysis import baseline as base  # noqa: E402
 from src.analysis import inference as inf  # noqa: E402
@@ -73,6 +81,25 @@ def derive_contrast_role(series: Any, base_role: str) -> str:
 def cleared_languages(series: Any, tier: int = 1) -> list[str]:
     """Phase-2 cleared languages bought at or below one tier."""
     return cleared_at_tier(series, tier)
+
+
+def method_languages(
+    series: Any, tier: int, parked: set[str]
+) -> list[str]:
+    """Method languages for one tier report (series order, parked dropped).
+
+    Tier 1 covers every cleared language at or below tier 1 (the method
+    buy lands on tier-0 languages); tier 2 covers only the languages
+    bought at tier 2, so the tier-1 BH families stay committed.
+    """
+    if tier == 2:
+        bought = [
+            lang for lang in cleared_at_tier(series, 2)
+            if lang not in cleared_at_tier(series, 1)
+        ]
+    else:
+        bought = cleared_at_tier(series, tier)
+    return [lang for lang in bought if lang not in parked]
 
 
 def floor_pins(series: Any, benchmark: str) -> dict[str, float]:
@@ -143,8 +170,13 @@ def require_tier1_coverage(
     replicates: list[int],
     benchmark: str,
     series: Any,
+    tier: int = 1,
 ) -> None:
-    """Fail loudly when a scoped tier-1 cell lacks any replicate."""
+    """Fail loudly when a scoped tier cell lacks any replicate.
+
+    Tier 2 checks the method, regression and RFT-SFT reference cells
+    only; the contrast block does not exist for tier-2 languages.
+    """
 
     def have(cells: dict[CellKey, list[dict[str, Any]]], lang: str, cond: str) -> set[int]:
         return {
@@ -168,33 +200,38 @@ def require_tier1_coverage(
                 if set(replicates) - have_reg:
                     gaps[f"{lang}/{conds['regression']}"] = sorted(
                         set(replicates) - have_reg)
-    for lang in cleared:
-        for cells, cond in (
-            (cells_contrast, "native_contrast"),
-            (cells_ref, "native"),
-        ):
-            missing = set(replicates) - have(cells, lang, cond)
-            if missing:
-                gaps[f"{lang}/{cond}"] = sorted(missing)
-        if 0 not in have(cells_contrast, lang, "base_contrast"):
-            gaps[f"{lang}/base_contrast"] = [0]
+    ref_langs = method_langs if tier == 2 else cleared
+    for lang in ref_langs:
+        missing = set(replicates) - have(cells_ref, lang, "native")
+        if missing:
+            gaps[f"{lang}/native"] = sorted(missing)
         if 0 not in have(cells_ref, lang, "base"):
             gaps[f"{lang}/base"] = [0]
-    anchor_expected: dict[str, set[int]] = {}
-    for cell in expand_matrix(series):
-        if (
-            cell["tier"] != 1 or cell["benchmark"] != benchmark
-            or cell["condition"] != "english_anchor_contrast"
-        ):
-            continue
-        anchor_expected.setdefault(cell["eval_language"], set()).add(
-            cell["replicate"])
-    for lang, expected in anchor_expected.items():
-        missing = set(expected) - have(cells_contrast, lang, "english_anchor_contrast")
-        if missing:
-            gaps[f"{lang}/english_anchor_contrast"] = sorted(missing)
+    if tier == 1:
+        for lang in cleared:
+            missing = set(replicates) - have(
+                cells_contrast, lang, "native_contrast")
+            if missing:
+                gaps[f"{lang}/native_contrast"] = sorted(missing)
+            if 0 not in have(cells_contrast, lang, "base_contrast"):
+                gaps[f"{lang}/base_contrast"] = [0]
+        anchor_expected: dict[str, set[int]] = {}
+        for cell in expand_matrix(series):
+            if (
+                cell["tier"] != 1 or cell["benchmark"] != benchmark
+                or cell["condition"] != "english_anchor_contrast"
+            ):
+                continue
+            anchor_expected.setdefault(cell["eval_language"], set()).add(
+                cell["replicate"])
+        for lang, expected in anchor_expected.items():
+            missing = set(expected) - have(
+                cells_contrast, lang, "english_anchor_contrast")
+            if missing:
+                gaps[f"{lang}/english_anchor_contrast"] = sorted(missing)
     if gaps:
-        raise ValueError(f"tier-1 cells missing replicates (rerun the sweep): {gaps}")
+        raise ValueError(
+            f"tier-{tier} cells missing replicates (rerun the sweep): {gaps}")
 
 
 def method_contrasts(
@@ -392,6 +429,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--series", default="s01c_language_medium")
     parser.add_argument("--benchmark", default="gsm8k")
     parser.add_argument("--base-role", default="primary")
+    parser.add_argument("--tier", type=int, default=1)
     parser.add_argument("--methods", default="")
     parser.add_argument("--parked-trains", default="")
     parser.add_argument("--twin-series", default=None)
@@ -400,6 +438,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--draws", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=47)
     args = parser.parse_args(argv)
+    if args.tier not in (1, 2):
+        raise ValueError("--tier takes 1 or 2 (0 has the matrix driver)")
 
     try:
         twin_reps = (
@@ -426,18 +466,31 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         raise ValueError(f"--methods {unknown_methods} not in the series design")
     methods = {slug: all_methods[slug] for slug in wanted}
     parked = set(parse_csv_list(args.parked_trains))
-    cleared = cleared_languages(series)
+    cleared = cleared_languages(series, args.tier)
     if unknown_langs := [lang for lang in parked if lang not in cleared]:
         raise ValueError(f"--parked-trains {unknown_langs} not cleared languages")
-    method_langs = [lang for lang in cleared if lang not in parked]
+    method_langs = method_languages(series, args.tier, parked)
 
     cells_method, sources_method, missing_method, excluded_method = load_tier_exports(
-        args.log_root, args.series, 1, args.benchmark, args.base_role)
-    cells_contrast, sources_contrast, missing_contrast, excluded_contrast = load_tier_exports(
-        args.log_root, args.series, 1, args.benchmark, contrast_role)
-    cells_ref, sources_ref, missing_ref, excluded_ref = load_tier_exports(
-        args.log_root, args.series, 0, args.benchmark, args.base_role,
-        twin_series=args.twin_series, twin_replicates=twin_reps)
+        args.log_root, args.series, args.tier, args.benchmark, args.base_role)
+    if args.tier == 2:
+        cells_contrast: dict[CellKey, list[dict[str, Any]]] = {}
+        sources_contrast, missing_contrast, excluded_contrast = [], [], []
+        cells0, sources0, missing0, excluded0 = load_tier_exports(
+            args.log_root, args.series, 0, args.benchmark, args.base_role,
+            twin_series=args.twin_series, twin_replicates=twin_reps)
+        cells2, sources2, missing2, excluded2 = load_tier_exports(
+            args.log_root, args.series, 2, args.benchmark, args.base_role)
+        cells_ref, dupes = merge_tier_cells(cells0, cells2)
+        sources_ref = sources0 + sources2
+        missing_ref = missing0 + missing2
+        excluded_ref = list(dict.fromkeys(excluded0 + excluded2 + dupes))
+    else:
+        cells_contrast, sources_contrast, missing_contrast, excluded_contrast = load_tier_exports(
+            args.log_root, args.series, 1, args.benchmark, contrast_role)
+        cells_ref, sources_ref, missing_ref, excluded_ref = load_tier_exports(
+            args.log_root, args.series, 0, args.benchmark, args.base_role,
+            twin_series=args.twin_series, twin_replicates=twin_reps)
     sources = sources_method + sources_contrast + sources_ref
     missing = missing_method + missing_contrast + missing_ref
     excluded = list(dict.fromkeys(
@@ -447,7 +500,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         if not conds["regression"]:
             continue
         runs, reg_missing = load_regression_runs(
-            args.log_root, args.series, 1, args.benchmark,
+            args.log_root, args.series, args.tier, args.benchmark,
             args.base_role, conds["regression"])
         reg_runs[conds["regression"]] = runs
         missing.extend(reg_missing)
@@ -463,7 +516,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     require_tier1_coverage(
         cells_method, cells_contrast, cells_ref, reg_runs, methods,
         method_langs, cleared, list(series["replicates"]), args.benchmark,
-        series)
+        series, tier=args.tier)
 
     anchor_train = str(
         (series.get("conditions", {}) or {}).get("english_anchor", {}).get(
@@ -484,26 +537,32 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         row["lo95"] = round(row["lo95"], 2)
         row["hi95"] = round(row["hi95"], 2)
         del row["p"]
-    gaps, signs = e7_inputs(
-        cells_ref, cells_contrast, args.benchmark, cleared,
-        floor_pins(series, args.benchmark), args.draws, args.seed)
-    verdict = inf.e7_verdict(
-        [gap for gap in gaps if gap["qualifies"]], signs)
-    lang_tau = inf.kendall_tau(
-        [language_mean(cells_ref, args.benchmark, lang, "native")
-         for lang in cleared],
-        [language_mean(cells_contrast, args.benchmark, lang, "native_contrast")
-         for lang in cleared])
-    sft_check = [
-        cell for cell in expand_matrix(series)
-        if cell["tier"] == 1 and cell["condition"] == "sft_check"
-        and cell["benchmark"] == args.benchmark
-    ]
+    if args.tier == 1:
+        gaps, signs = e7_inputs(
+            cells_ref, cells_contrast, args.benchmark, cleared,
+            floor_pins(series, args.benchmark), args.draws, args.seed)
+        verdict: dict[str, Any] | None = inf.e7_verdict(
+            [gap for gap in gaps if gap["qualifies"]], signs)
+        lang_tau = inf.kendall_tau(
+            [language_mean(cells_ref, args.benchmark, lang, "native")
+             for lang in cleared],
+            [language_mean(cells_contrast, args.benchmark, lang, "native_contrast")
+             for lang in cleared])
+        sft_check = [
+            cell for cell in expand_matrix(series)
+            if cell["tier"] == 1 and cell["condition"] == "sft_check"
+            and cell["benchmark"] == args.benchmark
+        ]
+    else:
+        gaps, signs, verdict = [], {}, None
 
     method_entries = [
         (lang, conds["native"]) for conds in methods.values() for lang in method_langs
     ]
-    ref_entries = [(lang, "native") for lang in cleared]
+    ref_entries = [
+        (lang, "native")
+        for lang in (method_langs if args.tier == 2 else cleared)
+    ]
     contrast_entries = (
         [(lang, "native_contrast") for lang in cleared]
         + [(lang, "english_anchor_contrast") for lang in cleared]
@@ -511,14 +570,23 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     )
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if args.tier == 2:
+        title = (f"# Tier-2 methods report ({args.series} {args.benchmark}, "
+                 f"{args.base_role} base)")
+        family_note = ("exploratory family, one BH correction; separate "
+                       "from the tier-1 BH families (their verdicts stay "
+                       "committed)")
+    else:
+        title = (f"# Tier-1 report ({args.series} {args.benchmark}, "
+                 f"{args.base_role}/{contrast_role} bases)")
+        family_note = "exploratory family, one BH correction"
     page = [
-        f"# Tier-1 report ({args.series} {args.benchmark}, "
-        f"{args.base_role}/{contrast_role} bases)",
+        title,
         "",
         f"benchmark {args.benchmark}; methods {sorted(methods)}; "
         f"method languages {method_langs} (parked trains {sorted(parked) or 'none'}); "
         f"replicates {list(series['replicates'])}; draws {args.draws}; "
-        f"seed {args.seed}; exploratory family, one BH correction",
+        f"seed {args.seed}; {family_note}",
         "",
     ]
     if args.twin_series:
@@ -529,13 +597,18 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             "",
         ]
     series_conds = series.get("conditions", {}) or {}
-    unbought_arms = sorted(
-        f"english_anchor_{slug}"
-        for slug in methods
-        if f"english_anchor_{slug}" in series_conds
-        and not any(
-            cond == f"english_anchor_{slug}" for (_, _, cond, _, _) in cells_method
+    unbought_arms = (
+        sorted(
+            f"english_anchor_{slug}"
+            for slug in methods
+            if f"english_anchor_{slug}" in series_conds
+            and not any(
+                cond == f"english_anchor_{slug}"
+                for (_, _, cond, _, _) in cells_method
+            )
         )
+        if args.tier == 1
+        else []
     )
     if unbought_arms:
         page += [
@@ -567,13 +640,6 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         ],
         ["label", "estimate", "lo95", "hi95", "p_raw", "p_bh", "family"],
     ))
-    page += ["", "## Contrast block", ""]
-    page.append(rep.render_markdown_table(
-        cell_table(cells_contrast, args.benchmark, contrast_entries,
-                   args.draws, args.seed),
-        ["language", "condition", "replicates", "n", "accuracy",
-         "lo95", "hi95", "wilson_lo", "wilson_hi"],
-    ))
     gap_rows = [
         {
             "gap": gap["label"],
@@ -584,30 +650,44 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         }
         for gap in gaps
     ]
-    page += ["", "## E7 sign/rank reading (10.4)", ""]
-    page.append(rep.render_markdown_table(
-        gap_rows, ["gap", "primary_estimate", "p_holm", "qualifies", "contrast_sign"]))
-    sft_langs = "/".join(
-        (series.get("conditions", {}) or {}).get("sft_check", {}).get(
-            "eval_languages", [anchor_train]))
-    page += [
-        "",
-        f"E7 verdict: {verdict['verdict']} "
-        f"(n_qualifying={verdict.get('n_qualifying')}); "
-        f"language-level Kendall tau over the {len(cleared)} cleared "
-        f"languages: {round(lang_tau, 3)} (10.4 bar 0.733 reads as "
-        f"at most 1 discordant of 10 pairs at this tier); "
-        f"sft_check: {len(sft_check)} cells (coincide with native {sft_langs})",
-        "",
-    ]
-    (out / "tier1.md").write_text("\n".join(page), encoding="utf-8")
+    if args.tier == 1:
+        page += ["", "## Contrast block", ""]
+        page.append(rep.render_markdown_table(
+            cell_table(cells_contrast, args.benchmark, contrast_entries,
+                       args.draws, args.seed),
+            ["language", "condition", "replicates", "n", "accuracy",
+             "lo95", "hi95", "wilson_lo", "wilson_hi"],
+        ))
+        page += ["", "## E7 sign/rank reading (10.4)", ""]
+        page.append(rep.render_markdown_table(
+            gap_rows,
+            ["gap", "primary_estimate", "p_holm", "qualifies", "contrast_sign"]))
+        sft_langs = "/".join(
+            (series.get("conditions", {}) or {}).get("sft_check", {}).get(
+                "eval_languages", [anchor_train]))
+        assert verdict is not None
+        page += [
+            "",
+            f"E7 verdict: {verdict['verdict']} "
+            f"(n_qualifying={verdict.get('n_qualifying')}); "
+            f"language-level Kendall tau over the {len(cleared)} cleared "
+            f"languages: {round(lang_tau, 3)} (10.4 bar 0.733 reads as "
+            f"at most 1 discordant of 10 pairs at this tier); "
+            f"sft_check: {len(sft_check)} cells (coincide with native {sft_langs})",
+            "",
+        ]
+    report_name = "tier1.md" if args.tier == 1 else "tier2_methods.md"
+    (out / report_name).write_text("\n".join(page), encoding="utf-8")
     rep.forest_plot(
         [row["label"] for row in contrasts],
         [row["estimate"] for row in contrasts],
         [row["lo95"] for row in contrasts],
         [row["hi95"] for row in contrasts],
         out / "contrasts.png",
-        title="Tier-1 exploratory contrasts with 95% intervals (accuracy points)",
+        title=(f"Tier-{args.tier} methods exploratory contrasts with 95% "
+               f"intervals (accuracy points)")
+        if args.tier == 2 else
+        "Tier-1 exploratory contrasts with 95% intervals (accuracy points)",
     )
     provenance = base.provenance(sources)
     provenance["params"] = {
@@ -618,9 +698,11 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         "twin_series": args.twin_series, "twin_replicates": twin_reps,
         "excluded_shared_keys": [list(key) for key in excluded],
     }
+    if args.tier != 1:
+        provenance["params"]["tier"] = args.tier
     (out / "provenance.json").write_text(
         json.dumps(provenance, indent=2), encoding="utf-8")
-    print(f"wrote tier1.md, contrasts.png, provenance.json to {out}")
+    print(f"wrote {report_name}, contrasts.png, provenance.json to {out}")
     return {"contrasts": contrasts, "gaps": gap_rows, "verdict": verdict}
 
 

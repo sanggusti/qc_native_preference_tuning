@@ -17,6 +17,7 @@ from pipeline.evals.tier1_report import (
     load_regression_runs,
     main,
     method_contrasts,
+    method_languages,
     ordered_runs,
     regression_contrasts,
     require_tier1_coverage,
@@ -58,6 +59,17 @@ def _cells():
 
 def _methods():
     return {"kto": {"native": "native_kto", "regression": "regression_kto"}}
+
+
+def test_method_languages_scope_per_tier():
+    series = {
+        "analysis": {"floor_cleared": ["en", "id", "ban", "bjn"]},
+        "tiers": {"languages": {"ban": 2, "bjn": 2}},
+    }
+    assert method_languages(series, 1, set()) == ["en", "id"]
+    assert method_languages(series, 1, {"en"}) == ["id"]
+    assert method_languages(series, 2, {"ban"}) == ["bjn"]
+    assert method_languages(series, 2, set()) == ["ban", "bjn"]
 
 
 def test_derive_methods_pairs_native_with_regression():
@@ -150,6 +162,29 @@ def test_require_tier1_coverage_names_gaps(monkeypatch):
             [1, 2], "gsm8k", {})
 
 
+def test_require_tier1_coverage_tier2_skips_contrast(monkeypatch):
+    methods = _methods()
+    cells = {
+        ("gsm8k", "bjn", "native_kto", rep, None): _samples([1.0])
+        for rep in (1, 2)
+    }
+    ref = {
+        ("gsm8k", "bjn", "native", rep, None): _samples([1.0])
+        for rep in (1, 2)
+    }
+    ref[("gsm8k", "bjn", "base", 0, None)] = _samples([1.0])
+    reg_runs = {"regression_kto": {("bjn", 1): [], ("bjn", 2): []}}
+    monkeypatch.setattr(tier1_report, "expand_matrix", lambda series: [])
+    require_tier1_coverage(
+        cells, {}, ref, reg_runs, methods, ["bjn"], [], [1, 2],
+        "gsm8k", {}, tier=2)
+    del ref[("gsm8k", "bjn", "native", 2, None)]
+    with pytest.raises(ValueError, match="bjn/native"):
+        require_tier1_coverage(
+            cells, {}, ref, reg_runs, methods, ["bjn"], [], [1, 2],
+            "gsm8k", {}, tier=2)
+
+
 def test_require_tier1_coverage_checks_anchor_contrast(monkeypatch):
     anchor = [
         {"tier": 1, "benchmark": "gsm8k", "condition": "english_anchor_contrast",
@@ -209,6 +244,11 @@ def test_e7_inputs_builds_gaps_and_signs():
     assert set(signs) == {"en-id", "en-min", "id-min"}
     assert all(gap["above_floor_both"] for gap in gaps)
     assert gaps[0]["estimate"] == pytest.approx(0.10)
+
+
+def test_main_rejects_bad_tier():
+    with pytest.raises(ValueError, match="takes 1 or 2"):
+        main(["--tier", "3"])
 
 
 def test_main_rejects_unknown_methods_and_trains():
@@ -310,3 +350,82 @@ def test_main_twin_report_end_to_end(tmp_path, monkeypatch):
                             "--output-dir", str(out_parked)])
     assert [row["label"] for row in parked["contrasts"]] == [
         "kto-sft(min)", "en-cost:kto(min)"]
+
+
+def test_main_tier2_methods_end_to_end(tmp_path, monkeypatch):
+    from pipeline.evals.run_cells import cell_log_dir
+
+    series = OmegaConf.create({
+        "series": "mini", "replicates": [1, 2],
+        "base_models": {"primary": "a", "contrast": "b"},
+        "analysis": {"floor_cleared": ["en", "ban", "bjn"], "floor": {}},
+        "tiers": {"languages": {"ban": 2, "bjn": 2}},
+        "generation": {"temperature": 0.0},
+        "sft": {
+            "hyperparams": {}, "solutions": True,
+            "solutions_suffix": "-rft", "min_coverage": 0.3,
+            "seeds": [11, 22],
+        },
+        "conditions": {
+            "native": {"tier": 0}, "base": {"tier": 0},
+            "english_anchor": {"train": "en"},
+            "native_kto": {"tier": 1}, "regression_kto": {"tier": 1},
+            "native_dpo_sigmoid": {"tier": 1},
+            "regression_dpo_sigmoid": {"tier": 1},
+        },
+    })
+
+    def _cell(tier, lang, cond, rep, train=None, eval_lang=None):
+        return {
+            "tier": tier, "benchmark": "gsm8k", "base_role": "primary",
+            "eval_language": eval_lang or lang, "condition": cond,
+            "replicate": rep, "eval_variant": None, "train_language": train,
+        }
+
+    matrix = (
+        [_cell(2, "bjn", "native_kto", r, train="bjn") for r in (1, 2)]
+        + [_cell(2, "bjn", "native_dpo_sigmoid", r, train="bjn")
+           for r in (1, 2)]
+        + [_cell(2, "en", "regression_kto", r, train="bjn", eval_lang="en")
+           for r in (1, 2)]
+        + [_cell(2, "en", "regression_dpo_sigmoid", r, train="bjn",
+                 eval_lang="en") for r in (1, 2)]
+        + [_cell(2, "bjn", "native", r, train="bjn") for r in (1, 2)]
+        + [_cell(2, "bjn", "base", 0)]
+        + [_cell(0, "en", "base", 0)]
+    )
+    for cell in matrix:
+        tree = "twins" if cell["tier"] == 0 else "mini"
+        export = Path(cell_log_dir(str(tmp_path), tree, cell)) / "export.json"
+        export.parent.mkdir(parents=True, exist_ok=True)
+        acc = 0.8 if cell["eval_language"] == "en" else 0.5
+        n1 = int(acc * 60)
+        export.write_text(json.dumps({"samples": _samples(
+            [1.0] * n1 + [0.0] * (60 - n1))}))
+
+    monkeypatch.setattr(tier1_report, "load_series", lambda name: series)
+    monkeypatch.setattr(tier1_report, "expand_matrix", lambda series: matrix)
+    monkeypatch.setattr(tier0_report, "load_series", lambda name: series)
+    monkeypatch.setattr(tier0_report, "expand_matrix", lambda series: matrix)
+    out = tmp_path / "tier2_methods"
+    result = main(["--log-root", str(tmp_path), "--series", "mini",
+                   "--tier", "2", "--methods", "kto,dpo_sigmoid",
+                   "--parked-trains", "ban",
+                   "--twin-series", "twins", "--twin-replicates", "0",
+                   "--output-dir", str(out),
+                   "--draws", "200", "--seed", "47"])
+    assert [row["label"] for row in result["contrasts"]] == [
+        "kto-sft(bjn)", "dpo_sigmoid-sft(bjn)",
+        "en-cost:kto(bjn)", "en-cost:dpo_sigmoid(bjn)"]
+    assert result["verdict"] is None
+    assert result["gaps"] == []
+    page = (out / "tier2_methods.md").read_text()
+    assert "separate from the tier-1 BH families" in page
+    assert "E7 verdict" not in page
+    assert "## Contrast block" not in page
+    assert (out / "contrasts.png").exists()
+    provenance = json.loads((out / "provenance.json").read_text())
+    assert provenance["params"]["tier"] == 2
+    assert provenance["params"]["parked_trains"] == ["ban"]
+    assert provenance["params"]["methods"] == ["dpo_sigmoid", "kto"]
+    assert any("/twins/" in entry["path"] for entry in provenance["logs"])
