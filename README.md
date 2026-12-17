@@ -13,7 +13,8 @@ Tier-0 at k=8 (S01c pooled with S01b twins, 210/210 cells, Qwen3.5-2B, GSM8K):
 English-anchored tuning is equivalent to native tuning on id, jv and su, while
 native RFT tuning wins decisively on min (+6.6 over English, +6.4 over the
 Indonesian pivot) and on bjn (+5.5 / +3.5, provisional flag). The one pivot win
-is su, where Indonesian-pivot tuning beats native by +2.6 (p_holm 0.03).
+is su, where Indonesian-pivot tuning beats native by +2.6 (p_holm 0.021;
+also significant under Holm-9 at 0.03).
 Tier-1 adds that KTO and DPO-sigmoid beat RFT-SFT only on su, and DPO-discopop
 loses to SFT on all four method languages.
 
@@ -21,18 +22,19 @@ loses to SFT on all four method languages.
 
 Primary family, GSM8K, primary base (Qwen/Qwen3.5-2B), backend sft, k=8,
 TOST bound 3.0. Source: [results/tier0_pooled/tier0.md](results/tier0_pooled/tier0.md)
-and [results/tier2/tier2.md](results/tier2/tier2.md) (bjn row, Holm-9).
+(Holm-7); bjn row from [results/tier2/tier2.md](results/tier2/tier2.md) (Holm-9).
+All seven tier-0 verdicts stand under Holm-9, including the su pivot win (0.03).
 
 | Eval lang | Native | Anchor (en) | Pivot (id) | Delta_en [95% CI] | Delta_id [95% CI] | Verdict |
 |---|---|---|---|---|---|---|
 | id | 0.687 | 0.696 | n/a | +0.85 [-0.60, +2.31] | n/a | equivalent |
 | jv | 0.292 | 0.288 | 0.298 | -0.37 [-1.79, +1.03] | +0.56 [-0.82, +1.90] | equivalent / equivalent |
-| su | 0.274 | 0.275 | 0.301 | +0.11 [-1.33, +1.58] | +2.63 [+0.80, +4.43] | equivalent / pivot wins (p_holm 0.03) |
+| su | 0.274 | 0.275 | 0.301 | +0.11 [-1.33, +1.58] | +2.63 [+0.80, +4.43] | equivalent / pivot wins (p_holm 0.021) |
 | min | 0.367 | 0.301 | 0.303 | -6.58 [-8.24, -4.92] | -6.35 [-8.24, -4.47] | native wins / native wins |
 | bjn (prov.) | 0.424 | 0.370 | 0.389 | -5.46 [-7.12, -3.79] | -3.53 [-5.17, -1.90] | native wins / native wins |
 
-Tier-1 methods vs RFT-SFT (exploratory, BH; source:
-[results/tier1/tier1.md](results/tier1/tier1.md),
+Tier-1 methods vs RFT-SFT (exploratory; p_bh from the BH-24 discopop-inclusive
+family; source: [results/tier1/tier1.md](results/tier1/tier1.md),
 [results/tier1_discopop/tier1.md](results/tier1_discopop/tier1.md)):
 
 | Method minus SFT | id | jv | su | min |
@@ -44,11 +46,12 @@ Tier-1 methods vs RFT-SFT (exploratory, BH; source:
 No detected English cost on any method arm (all en-cost contrasts n.s.).
 E7 exposure check: 10/10 gaps qualify, language tau 1.0.
 
-![Pipeline: Adaption to Hub to Inspect to wandb on Modal](docs/diagrams/pipeline_flow.png)
-
-*Figure: the as-built pipeline. Adaption translates and gates, Hub publishes
-datasets and models, Inspect evaluates, wandb tracks, Modal runs GPU work.
-Editable source: `docs/diagrams/pipeline_flow.drawio`.*
+Pipeline: Adaption (data enhancement and translation) to HuggingFace Hub
+(publish datasets and models) to Inspect AI (evals) to wandb (tracking), with
+GPU compute on Modal (sft finetuning, NLLB, inference). Note: the pipeline and
+matrix diagrams under `docs/diagrams/` still show the original S01 design
+(AutoScientist backend, k=3); S01c as-built redraws are in preparation, so no
+stale figure is embedded here.
 
 ## Research question
 
@@ -80,18 +83,18 @@ All finetunes from S01m on run on the transparent `sft` backend (plain LoRA on
 Modal, fixed seeds). Training data is RFT native traces (`-rft`) and RFT pairs
 (`-rft-pairs`) sampled from the pinned primary base, never translated style.
 Pinned bases: primary `Qwen/Qwen3.5-2B`, contrast
-`meta-llama/Llama-3.2-3B-Instruct` (Phase 2 floor rule, issue #63).
+`meta-llama/Llama-3.2-3B-Instruct` (Phase 2 floor rule, [issue #63](https://github.com/sanggusti/qc_native_preference_tuning/issues/63)).
 
 ## Design in brief
 
-![Experiment matrix for series S01](docs/diagrams/language_medium_design.png)
-
-*Figure: rows are finetuning conditions, columns are evaluation languages.
+Rows are finetuning conditions, columns are evaluation languages.
 Every cell uses the same source items translated per language, the same base
-model, the same pinned recipe and a language-agnostic scorer.*
+model, the same pinned SFT recipe on RFT traces and a language-agnostic scorer.
+(The S01 matrix figure in `docs/diagrams/` predates the S01c execution matrix
+with the method block and k=8; redraw in preparation.)
 
 Benchmarks: gsm8k (math, tier 0) first; medpool (medqa + medmcqa pool) is the
-second benchmark by maintainer decision 2026-11-27 (issue #62); arc, mmlu and
+second benchmark by maintainer decision 2026-11-27 ([issue #62](https://github.com/sanggusti/qc_native_preference_tuning/issues/62)); arc, mmlu and
 humaneval are registered for a later series (see
 [docs/benchmarks.md](docs/benchmarks.md)).
 Languages: en (reference), id, jv, su, min in tier 0; bjn cleared tier 2 with a
@@ -195,13 +198,18 @@ Per-tier reports with provenance (re-run commands in each header):
 - [results/tier1/tier1.md](results/tier1/tier1.md) (+
   [contrasts.png](results/tier1/contrasts.png)): KTO/sigmoid vs RFT-SFT and the
   E7 exposure check.
-- [results/tier1_discopop/tier1.md](results/tier1_discopop/tier1.md):
+- [results/tier1_discopop/tier1.md](results/tier1_discopop/tier1.md) (+
+  [contrasts.png](results/tier1_discopop/contrasts.png)):
   discopop loses on all four languages, no en-cost edge.
 - [results/tier2/tier2.md](results/tier2/tier2.md) (+
   [contrasts.png](results/tier2/contrasts.png)): Holm-9 with bjn; all seven
   tier-0 verdicts stand.
-- [results/baseline/](results/baseline/baseline_table.md): nine-language base
-  levels (gemma-3-4b probe) with exposure and fidelity figures.
+- [results/baseline/baseline_table.md](results/baseline/baseline_table.md):
+  nine-language base levels (gemma-3-4b probe) with exposure and fidelity
+  figures; contrast-base levels in
+  [results/baseline-contrast/](results/baseline-contrast/).
+- [results/tier0/tier0.md](results/tier0/tier0.md): the k=3 precursor report
+  with the pooled replicate rule (s_r 1.19) that set k=8.
 - [results/recipe/](results/recipe/recipe_table.md) (+
   [docs/recipe_report.md](docs/recipe_report.md)): the SFT-harms dose ladder
   (base 0.797 to 1ep 0.682 to 3ep 0.577).
@@ -223,8 +231,9 @@ experiment (`configs/language/`, `configs/benchmark/`, `configs/series/`), and
 `src/utils/registry.py:expand_matrix` derives every name from the series
 `naming` templates. No stage composes a name by hand.
 
-Controlled constants per series: same bases, `train_rows=1000`,
-`sampling_seed=47`, pinned `autoscientist` and `sft` blocks, translation
+Controlled constants per series: same bases, 1000 sampled train item ids
+(`sampling_seed=47`; kept RFT rows vary by coverage, 395 to 914 per language),
+pinned `autoscientist` and `sft` blocks, translation
 settings, decoding (`temperature 0.0`, `max_tokens 2048`) and the `analysis`
 block (equivalence bound 3.0, MDE 5.0, floor and ceiling rules). Dataset pins
 live in `data/dataset_revisions.json`; eval revisions ride `-T
@@ -240,11 +249,13 @@ cost/timeout, smoke first, tier and floor clearance.
   [Indonesian Low Resource Native Preference Tuning](https://huggingface.co/collections/sanggusti/indonesian-low-resource-native-preference-tuning-6b22a1ea54927132396b5094)
 - Datasets: `sanggusti/{benchmark}-{language}` plus `-rt`, `-pro1`, `-rft`,
   `-rft-pairs`, `-solutions` variants and `sanggusti/{benchmark}-all` pools
+  (e.g. [sanggusti/gsm8k-jv](https://huggingface.co/datasets/sanggusti/gsm8k-jv))
 - Models:
   `sanggusti/{benchmark}-{train_language}-{series}-{base}{backend_slug}-r{replicate}`
-  (e.g. `sanggusti/gsm8k-jv-s01c_language_medium-qwen35-2b-sft-r1`)
-- Tracking: wandb project `qc_native_preference_tuning` (entity
-  `gustiwinata`), run names
+  (e.g. [gsm8k-jv-s01c-qwen35-2b-sft-r1](https://huggingface.co/sanggusti/gsm8k-jv-s01c_language_medium-qwen35-2b-sft-r1),
+  [gsm8k-su-s01c-qwen35-2b-kto-r1](https://huggingface.co/sanggusti/gsm8k-su-s01c_language_medium-qwen35-2b-kto-r1))
+- Tracking: [wandb project `qc_native_preference_tuning`](https://wandb.ai/gustiwinata/qc_native_preference_tuning)
+  (entity `gustiwinata`; public visibility unverified), run names
   `{stage}-{benchmark}-{language}-{condition}-{base}-r{replicate}`
 - Spend: `data/modal_spend.json` ($224.18 of the $280 cap across 314 jobs);
   per-phase actuals in [docs/experiments.md](docs/experiments.md)

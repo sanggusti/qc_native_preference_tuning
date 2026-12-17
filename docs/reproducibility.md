@@ -65,7 +65,7 @@ uv run python -m pipeline.plan series=s02_adaptive      # another series file
 
 `pipeline/plan.py` loads the series through `src/utils/registry.py`, validates every referenced language, benchmark, base role, condition, tier target and backend, expands the cells, de-duplicates cells that coincide (the English anchor evaluated in English is the native English cell), and prints counts per tier, per backend, per condition, and the command for every dataset, finetune and evaluation. Nothing in the planner submits work. The printed plan is pasted into `docs/experiments.md` before the first paid run of a series.
 
-For series S01 the planner reports 45 datasets (16 translated train and test repositories, 2 English source repositories, 16 round-trip splits, 9 digit re-instantiated splits, 2 pooled training sets), 93 finetunes (87 on the managed backend, 6 on the transparent one) and 405 evaluation runs. Tier 0, gsm8k on en, id, jv, su and min, is 14 datasets, 15 finetunes and 85 evaluations. S01 is the design record; execution moved to S01b (tier-0 k=3, 85/85 cells) and S01c (tier-0 k=8, 210/210 pooled; tier-1 scoped buy; tier-2 buy-B), all finetunes on the sft backend. Current per-series counts live in `docs/experiments.md` sections 2 to 2e.
+For series S01 the planner reports 45 datasets (16 translated train and test repositories, 2 English source repositories, 16 round-trip splits, 9 digit re-instantiated splits, 2 pooled training sets), 93 finetunes (87 on the managed backend, 6 on the transparent one) and 423 evaluation runs. Tier 0, gsm8k on en, id, jv, su and min, is 14 datasets, 15 finetunes and 85 evaluations. S01 is the design record; execution moved to S01b (tier-0 k=3, 85/85 cells) and S01c (tier-0 k=8, 210/210 pooled; tier-1 scoped buy; tier-2 buy-B), all finetunes on the sft backend. Current per-series counts live in `docs/experiments.md` sections 2 to 2e.
 
 ## 4. Naming
 
@@ -89,31 +89,29 @@ The planner prints one command per unit of work. Every stage module below is imp
 ```bash
 # datagen: one Adaption translation run per benchmark x language
 uv run python -m pipeline.datagenerator.translate_benchmark benchmark=gsm8k language=jv \
-    series=s01_language_medium push_to_hub=sanggusti/gsm8k-jv
+    series=s01c_language_medium push_to_hub=sanggusti/gsm8k-jv
 
 # derived eval splits: round trip, NLLB-200, digit re-instantiation
 uv run python -m pipeline.datagenerator.derive_split benchmark=gsm8k language=jv variant=rt \
-    series=s01_language_medium push_to_hub=sanggusti/gsm8k-jv-rt
+    series=s01c_language_medium push_to_hub=sanggusti/gsm8k-jv-rt
 
-# finetune: one AutoScientist run per benchmark x base x train language x replicate
-uv run python -m pipeline.training.autoscientist_finetune series=s01_language_medium \
+# finetune: one sft run per benchmark x base x train language x replicate
+# (plain LoRA on Modal with a fixed seed per replicate; every finetune since
+# the 2026-12-05 sft-everywhere amendment; the autoscientist_finetune module
+# stays for the S01 design record and S02)
+uv run python -m pipeline.training.sft_finetune series=s01c_language_medium \
     benchmark=gsm8k base=primary language=jv replicate=1 \
-    hub_model_id=sanggusti/gsm8k-jv-s01_language_medium-gemma3-4b-r1
-
-# finetune, transparent backend: the sft_check cells, plain LoRA on Modal with a fixed seed
-uv run python -m pipeline.training.sft_finetune series=s01_language_medium \
-    benchmark=gsm8k base=primary language=id replicate=1 \
-    hub_model_id=sanggusti/gsm8k-id-s01_language_medium-gemma3-4b-sft-r1
+    hub_model_id=sanggusti/gsm8k-jv-s01c_language_medium-qwen35-2b-sft-r1
 
 # eval (runnable): one Inspect run per cell; base cells use the same hf/ provider as finetuned cells
-uv run inspect eval src/evals/tasks/translated_benchmark.py --model hf/sanggusti/gsm8k-jv-s01_language_medium-gemma3-4b-r1 \
+uv run inspect eval src/evals/tasks/translated_benchmark.py --model hf/sanggusti/gsm8k-jv-s01c_language_medium-qwen35-2b-sft-r1 \
     -T benchmark=gsm8k -T language=jv -T dataset_repo=sanggusti/gsm8k-jv \
     --temperature 0.0 --max-tokens 2048 \
-    --metadata condition=native --metadata train_language=jv --metadata backend=autoscientist \
-    --metadata base=primary --metadata replicate=1 --metadata series=s01_language_medium
+    --metadata condition=native --metadata train_language=jv --metadata backend=sft \
+    --metadata base=primary --metadata replicate=1 --metadata series=s01c_language_medium
 
 # derived split (round trip): the planner adds -T variant and the suffixed repo
-uv run inspect eval src/evals/tasks/translated_benchmark.py --model hf/sanggusti/gsm8k-en-s01_language_medium-gemma3-4b-r1 \
+uv run inspect eval src/evals/tasks/translated_benchmark.py --model hf/sanggusti/gsm8k-en-s01c_language_medium-qwen35-2b-sft-r1 \
     -T benchmark=gsm8k -T language=jv -T variant=rt -T dataset_repo=sanggusti/gsm8k-jv-rt ...
 
 # smoke first, always
@@ -154,11 +152,11 @@ Adding a benchmark:
 
 ## 8. What exists and what remains
 
-All stage modules are implemented with tests (476 collected, 2026-12-08; run `uv run pytest` for the current count):
+All stage modules are implemented with tests (475 collected 2026-12-17: 472 passed, 1 skipped, 2 pre-existing failures unrelated to docs; run `uv run pytest` for the current count):
 
 - Registries for languages, benchmarks and series; the loader and matrix expansion in `src/utils/registry.py`; the planner `pipeline/plan.py` (`tests/test_registry.py`); the tier/floor/name gate in `pipeline/preflight.py` (`tests/test_preflight.py`).
 - The evaluation task `src/evals/tasks/translated_benchmark.py` with fixture tests (`tests/test_translated_benchmark.py`).
-- The legacy MGSM converter fixed for Adaption SDK 0.10.0 (`mgsm_convert.py`) with stub-client tests (`tests/test_mgsm_convert.py`).
+- The legacy MGSM converter fixed for Adaption SDK 0.10.0 (`pipeline/datagenerator/evals_translate/mgsm_convert.py`) with stub-client tests (`tests/test_mgsm_convert.py`).
 - Diagrams under `docs/diagrams/` (draw.io sources, SVG and PNG renders, and the generator and renderer scripts).
 
 | Stage module | Purpose | Tests |

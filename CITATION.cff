@@ -5,7 +5,6 @@ type: software
 authors:
   - family-names: Winata
     given-names: Gusti Triandi
-    orcid: ""
 license: MIT
 year: 2026
 url: "https://github.com/sanggusti/qc_native_preference_tuning"
