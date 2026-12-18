@@ -1,0 +1,92 @@
+"""Paper-asset integrity: every table traces to sources, every figure exists."""
+
+from pathlib import Path
+
+PAPER = Path(__file__).resolve().parents[1] / "paper"
+
+TABLES = [
+    "T1_baseline_levels.md",
+    "T2_primary_family_tier0.md",
+    "T3_primary_family_tier2.md",
+    "T4_method_efficacy.md",
+    "T5_english_cost.md",
+    "T6_contamination_did.md",
+    "T7_recipe_dose_response.md",
+    "T8_regression_native_did_PENDING.md",
+    "T9_exposure_consistency.md",
+]
+
+TEX_TABLES = [
+    "T1_baseline_levels",
+    "T2_primary_family_tier0",
+    "T3_primary_family_tier2",
+    "T4_method_efficacy",
+    "T5_english_cost",
+    "T6_contamination_did",
+    "T7_recipe_dose_response",
+    "T9_exposure_consistency",
+]
+
+FIGURES = [
+    "F1_as_run_design",
+    "F2_primary_family_tier0",
+    "F3_primary_family_tier2",
+    "F4a_method_efficacy",
+    "F4b_english_cost",
+    "F5_exposure_gsm8k",
+    "F6_baseline_levels",
+    "F7_discordance_gsm8k",
+    "F8_contamination_did",
+    "F9_pro1_pipeline",
+    "F10_recipe_dose_response",
+    "F11_recipe_flips",
+]
+
+# Internal jargon that must never leak into a paper table (glossary applied).
+BANNED = ["Delta_en", "Delta_id", "english_anchor", "indonesian_anchor",
+          "native_kto", "native_dpo", "dpo_discopop", "dpo_sigmoid",
+          "pro1_solved", "buy-B", "s01b", "s01c"]
+
+
+def test_tables_have_sources_and_reader_labels():
+    for name in TABLES:
+        text = (PAPER / "tables" / name).read_text()
+        assert "SOURCES:" in text, name
+        if "PENDING" in name:
+            continue  # placeholder cites internal paths by design
+        body = text.split("SOURCES:")[0]  # SOURCES paths may name internals
+        for term in BANNED:
+            assert term not in body, f"{name} leaks {term}"
+
+
+def test_figures_exist_png_pdf_and_captions():
+    captions = (PAPER / "figures" / "CAPTIONS.md").read_text()
+    for stem in FIGURES:
+        assert (PAPER / "figures" / f"{stem}.png").stat().st_size > 0, stem
+        assert (PAPER / "figures" / f"{stem}.pdf").stat().st_size > 0, stem
+        assert stem in captions, stem
+
+
+def test_manifest_lists_every_artifact():
+    manifest = (PAPER / "MANIFEST.md").read_text()
+    for name in TABLES:
+        assert name in manifest, name
+    for stem in FIGURES:
+        assert stem in manifest, stem
+
+
+def test_latex_versions_exist_for_built_tables():
+    for stem in TEX_TABLES:
+        text = (PAPER / "tables" / f"{stem}.tex").read_text()
+        assert "\\begin{table}" in text, stem
+        assert "\\toprule" in text, stem
+    assert not (PAPER / "tables" / "T8_regression_native_did_PENDING.tex").exists()
+
+
+def test_t2_row_count_matches_source_family():
+    rows = [ln for ln in (PAPER / "tables" / "T2_primary_family_tier0.md")
+            .read_text().splitlines() if ln.startswith("| ")]
+    assert len(rows) == 8  # header + 7 contrasts (no id pivot row)
+    rows = [ln for ln in (PAPER / "tables" / "T3_primary_family_tier2.md")
+            .read_text().splitlines() if ln.startswith("| ")]
+    assert len(rows) == 10  # header + 9 contrasts (Holm-9)

@@ -1,7 +1,7 @@
 # Modal-only cost model (Adaption credits at zero)
 
 Status: estimates with calibration gates, not measured spend. Closes #102.
-Rates from `configs/modal_rates.yaml` (cap $200/mo, ledger enforced by
+Rates from `configs/modal_rates.yaml` (cap $280/mo, ledger enforced by
 `pipeline/modal_runner/budget.py`). Adaption path: translation is complete;
 managed finetunes are blocked at zero credits.
 
