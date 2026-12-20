@@ -9,6 +9,7 @@ from omegaconf import OmegaConf
 import pipeline.evals.tier1_report as tier1_report
 import pipeline.evals.tier_report as tier0_report
 from pipeline.evals.tier1_report import (
+    bh_adjusted_per_language,
     cleared_languages,
     derive_contrast_role,
     derive_methods,
@@ -22,6 +23,7 @@ from pipeline.evals.tier1_report import (
     regression_contrasts,
     require_tier1_coverage,
 )
+from src.analysis import inference as inf
 
 
 def _samples(values, start=0):
@@ -205,6 +207,18 @@ def test_method_contrasts_kto_minus_sft():
     assert contrasts[0]["label"] == "kto-sft(min)"
     assert contrasts[0]["estimate"] == pytest.approx(5.0)
     assert contrasts[0]["family"] == "exploratory (BH)"
+
+
+def test_method_contrasts_seed_order_proof():
+    """Permuting method_langs keeps each label's bootstrap draws identical."""
+    first = method_contrasts(_cells(), _cells(), "gsm8k", _methods(), ["min", "en"], 200, 47)
+    second = method_contrasts(_cells(), _cells(), "gsm8k", _methods(), ["en", "min"], 200, 47)
+    by_label = {c["label"]: c for c in second}
+    assert [c["label"] for c in first] == ["kto-sft(min)", "kto-sft(en)"]
+    for contrast in first:
+        twin = by_label[contrast["label"]]
+        assert (contrast["lo95"], contrast["hi95"], contrast["p"]) == (
+            twin["lo95"], twin["hi95"], twin["p"])
 
 
 def test_regression_contrasts_cost_vs_base():
@@ -429,3 +443,26 @@ def test_main_tier2_methods_end_to_end(tmp_path, monkeypatch):
     assert provenance["params"]["parked_trains"] == ["ban"]
     assert provenance["params"]["methods"] == ["dpo_sigmoid", "kto"]
     assert any("/twins/" in entry["path"] for entry in provenance["logs"])
+
+
+def test_bh_adjusted_per_language_keeps_families_separate():
+    rows = [
+        {"language": "bjn", "p": 0.01},
+        {"language": "ban", "p": 0.01},
+        {"language": "bjn", "p": 0.04},
+        {"language": "ban", "p": 0.50},
+    ]
+    got = bh_adjusted_per_language(rows, ["bjn", "ban"])
+    assert got[0:4:2] == inf.bh_adjusted([0.01, 0.04])
+    assert got[1:4:2] == inf.bh_adjusted([0.01, 0.50])
+    pooled = inf.bh_adjusted([0.01, 0.01, 0.04, 0.50])
+    assert got != pooled
+
+
+def test_bh_adjusted_per_language_rejects_uncovered_rows():
+    rows = [{"language": "bjn", "p": 0.01, "label": "kto-sft(bjn)"}]
+    with pytest.raises(AssertionError, match="ace-cost"):
+        bh_adjusted_per_language(
+            rows + [{"language": "ace", "p": 0.02, "label": "ace-cost"}],
+            ["bjn"],
+        )

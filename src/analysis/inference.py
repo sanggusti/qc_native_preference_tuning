@@ -12,6 +12,7 @@ Corrections use statsmodels.multitest; McNemar uses scipy.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 import statistics
@@ -69,6 +70,17 @@ def _interval_summary(draws: list[float], estimate: float, n_draws: int) -> dict
         "hi90": ordered[min(n_draws - 1, int(0.95 * n_draws))],
         "p_two_sided": min(1.0, 2 * min(frac_le_zero, frac_ge_zero)),
     }
+
+
+def contrast_seed(base: int, label: str) -> int:
+    """Stable per-contrast bootstrap seed (order-proof across regens).
+
+    Sequential seeds rejitter every committed CI/p-value when a language
+    is inserted; hashing the contrast label keeps old draws byte-identical
+    when a family grows. sha256, not hash(), so it is run-independent.
+    """
+    digest = hashlib.sha256(label.encode("utf-8")).hexdigest()
+    return (base + int(digest[:8], 16)) % 2**31
 
 
 def two_level_bootstrap(

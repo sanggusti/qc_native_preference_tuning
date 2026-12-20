@@ -10,11 +10,11 @@ Primary family, pooled main run (Qwen 3.5 2B, GSM8K, n = 10552/cell). Points are
 
 ## F3_primary_family_tier2
 
-Extension adding Banjarese (*) under one Holm-9 family. Banjarese rides a provisional translator, hence the flag; its rows join the Minangkabau pattern (native wins). The Sundanese pivot row stays significant: Indonesian-pivot tuning beats native tuning there. Marker fill follows F2. Shared-cell intervals come from this panel's own bootstrap run (see T3 note).
+Extension adding Banjarese (*) and Balinese under one Holm-11 family. Banjarese rides a provisional translator, hence the flag; both languages' rows join the Minangkabau pattern (native wins). The Sundanese pivot row stays significant: Indonesian-pivot tuning beats native tuning there. Marker fill follows F2. Shared-cell intervals come from this panel's own bootstrap run (see T3 note).
 
 ## F4_methods
 
-Preference methods vs the RFT-SFT reference (exploratory BH; Qwen 3.5 2B, GSM8K, n = 10552/cell). (a) Efficacy on the tuned language: on Sundanese, KTO and DPO (sigmoid) beat the reference; DiscoPop harms all four core languages. (b) English-side cost: all rows are BH-null, so no method shows a detectable change on English eval. Filled markers are BH-significant at 5%. Core rows sit under one 24-contrast family (12 efficacy + 12 English-cost); Banjarese (*) under a separate 4-contrast family.
+Preference methods vs the RFT-SFT reference (exploratory BH; Qwen 3.5 2B, GSM8K, n = 10552/cell). (a) Efficacy on the tuned language: on Sundanese, KTO and DPO (sigmoid) beat the reference; DiscoPop harms all four core languages, and both KTO and DPO (sigmoid) lose to the reference on Balinese. (b) English-side cost: all rows are BH-null, so no method shows a detectable change on English eval. Filled markers are BH-significant at 5%. Core rows sit under one 24-contrast family (12 efficacy + 12 English-cost); Banjarese (*) and Balinese each under their own 4-contrast family.
 
 ## F5_exposure_gsm8k
 
@@ -46,15 +46,15 @@ Paired flips for recipe pilots: share of items the base got right that tuning br
 
 ## F12_replicate_spread
 
-Per-replicate tuned accuracy for every primary-family cell (Qwen 3.5 2B, GSM8K; 8 replicates of n = 1319 per cell, jittered). Black diamonds are cell means. The spread is run luck the two-level bootstrap in F2/F3 averages over; band-exceeding gaps (Minangkabau, Banjarese, Sundanese pivot) clear it.
+Per-replicate tuned accuracy for every primary-family cell (Qwen 3.5 2B, GSM8K; 8 replicates of n = 1319 per cell, jittered). Black diamonds are cell means. The spread is run luck the two-level bootstrap in F2/F3 averages over; band-exceeding gaps (Minangkabau, Banjarese, Balinese, Sundanese pivot) clear it.
 
 ## F13_rft_coverage
 
-RFT mining yield per language: kept traces (SFT) and preference pairs of 1000 sampled train rows, against the series coverage pins (SFT 350 rows, preference 300 rows). Red-edged bars fall below their pin: English pairs, Balinese traces, Balinese pairs. Balinese stays parked on coverage; English-tuned rows are parked from the method block.
+RFT mining yield per language: kept traces (SFT) and preference pairs of 1000 sampled train rows, against the series coverage pins (SFT 350 rows, preference 300 rows). Red-edged bars fall below their pin: English pairs. English-tuned rows are parked from the method block.
 
 ## F14_tuned_levels
 
-Tuned accuracy levels per language and tuning language (Qwen 3.5 2B, GSM8K, n = 10552/cell, two-level bootstrap 95%; y starts at 0.2). The family gaps in F2/F3 are differences between these levels: Minangkabau and Banjarese natives stand clear above their anchors, Indonesian and Javanese levels overlap, and the Sundanese pivot stands above native. English has one marker (native tuning is English tuning).
+Tuned accuracy levels per language and tuning language (Qwen 3.5 2B, GSM8K, n = 10552/cell, two-level bootstrap 95%; y starts at 0.2). The family gaps in F2/F3 are differences between these levels: Minangkabau, Banjarese and Balinese natives stand clear above their anchors, Indonesian and Javanese levels overlap, and the Sundanese pivot stands above native. English has one marker (native tuning is English tuning).
 
 
 SOURCES: captions describe the paper/figures PNG/PDF pair of the same stem; each figure's data source is listed in paper/MANIFEST.md.

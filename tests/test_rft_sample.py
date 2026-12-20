@@ -196,3 +196,10 @@ def test_fixture_loads_and_verifies():
     rows = load_input_rows("tests/fixtures/gsm8k_rft_sample.jsonl", None)
     assert len(rows) == 3
     validate_rows(rows)
+
+
+def test_rft_version_round_suffix():
+    base = rft_version("M", [0.0, 0.7, 1.0])
+    assert rft_version("M", [0.0, 0.7, 1.0], sample_round=1) == base
+    assert rft_version("M", [0.0, 0.7, 1.0], sample_round=2) == base + "-r2"
+    assert rft_version("M", [0.0], pairs=True).startswith("rft-pairs/")

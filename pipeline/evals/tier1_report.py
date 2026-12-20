@@ -247,12 +247,14 @@ def method_contrasts(
     out = []
     for slug, conds in methods.items():
         for lang in method_langs:
+            label = f"{slug}-sft({lang})"
             method, _ = cell_runs(cells_method, benchmark, lang, conds["native"])
             ref, _ = cell_runs(cells_ref, benchmark, lang, "native")
-            boot = inf.two_level_bootstrap(method, ref, n_draws=n_draws, seed=seed)
-            seed += 1
+            boot = inf.two_level_bootstrap(
+                method, ref, n_draws=n_draws,
+                seed=inf.contrast_seed(seed, label))
             out.append({
-                "label": f"{slug}-sft({lang})", "language": lang,
+                "label": label, "language": lang,
                 "method": slug, "kind": "method-vs-sft",
                 "estimate": boot["estimate"] * 100,
                 "lo95": boot["lo95"] * 100, "hi95": boot["hi95"] * 100,
@@ -276,18 +278,43 @@ def regression_contrasts(
         if not conds["regression"]:
             continue
         for lang in method_langs:
+            label = f"{anchor_train}-cost:{slug}({lang})"
             runs = ordered_runs(reg_runs[conds["regression"]], lang)
             boot = inf.two_level_bootstrap(
-                runs, [base_anchor], n_draws=n_draws, seed=seed)
-            seed += 1
+                runs, [base_anchor], n_draws=n_draws,
+                seed=inf.contrast_seed(seed, label))
             out.append({
-                "label": f"{anchor_train}-cost:{slug}({lang})", "language": lang,
+                "label": label, "language": lang,
                 "method": slug, "kind": "english-cost",
                 "estimate": boot["estimate"] * 100,
                 "lo95": boot["lo95"] * 100, "hi95": boot["hi95"] * 100,
                 "p": boot["p_two_sided"], "family": "exploratory (BH)",
             })
     return out
+
+
+def bh_adjusted_per_language(
+    contrasts: list[dict[str, Any]], method_langs: list[str]
+) -> list[float]:
+    """BH adjustment with one family per bought language (tier-2 methods).
+
+    A newly unparked language must not recompute committed per-language
+    verdicts (bjn BH-4): each language's contrasts adjust within their
+    own family. Order of the returned p-values matches the input rows.
+    """
+    adjusted = [float("nan")] * len(contrasts)
+    for lang in method_langs:
+        idx = [i for i, row in enumerate(contrasts)
+               if row["language"] == lang]
+        for i, value in zip(
+            idx, inf.bh_adjusted([contrasts[i]["p"] for i in idx]),
+            strict=True,
+        ):
+            adjusted[i] = value
+    uncovered = [row["label"] for row, value in zip(contrasts, adjusted, strict=True)
+                 if value != value]
+    assert not uncovered, f"contrasts outside every BH family: {uncovered}"
+    return adjusted
 
 
 def e7_inputs(
@@ -529,7 +556,10 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     contrasts += regression_contrasts(
         reg_runs, base_en, anchor_train, methods, method_langs,
         args.draws, args.seed)
-    p_bh = inf.bh_adjusted([row["p"] for row in contrasts])
+    if args.tier == 2 and len(method_langs) > 1:
+        p_bh = bh_adjusted_per_language(contrasts, method_langs)
+    else:
+        p_bh = inf.bh_adjusted([row["p"] for row in contrasts])
     for row, adjusted in zip(contrasts, p_bh, strict=True):
         row["p_raw"] = row["p"]
         row["p_bh"] = adjusted
@@ -573,9 +603,9 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     if args.tier == 2:
         title = (f"# Tier-2 methods report ({args.series} {args.benchmark}, "
                  f"{args.base_role} base)")
-        family_note = ("exploratory family, one BH correction; separate "
-                       "from the tier-1 BH families (their verdicts stay "
-                       "committed)")
+        family_note = ("exploratory, one BH family per method language; "
+                       "separate from the tier-1 BH families (their verdicts "
+                       "stay committed)")
     else:
         title = (f"# Tier-1 report ({args.series} {args.benchmark}, "
                  f"{args.base_role}/{contrast_role} bases)")
@@ -628,11 +658,18 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     page += ["", "## Exploratory contrasts (BH)", ""]
     n_method = sum(1 for row in contrasts if row["kind"] == "method-vs-sft")
     n_cost = len(contrasts) - n_method
-    page += [
-        f"one BH family over {n_method} efficacy and {n_cost} "
-        f"anchor-cost contrasts; raw p-values retained for audit",
-        "",
-    ]
+    if args.tier == 2 and len(method_langs) > 1:
+        fam_line = (
+            f"one BH family per method language over {n_method} efficacy "
+            f"and {n_cost} anchor-cost contrasts in total; raw p-values "
+            f"retained for audit"
+        )
+    else:
+        fam_line = (
+            f"one BH family over {n_method} efficacy and {n_cost} "
+            f"anchor-cost contrasts; raw p-values retained for audit"
+        )
+    page += [fam_line, ""]
     page.append(rep.render_markdown_table(
         [
             {**row, "p_raw": fmt_p(row["p_raw"]), "p_bh": fmt_p(row["p_bh"])}

@@ -37,12 +37,22 @@ def _ledger_path(rates: dict[str, Any]) -> Path:
 
 
 def read_spend(rates: dict[str, Any]) -> dict[str, Any]:
-    """Read the spend ledger (empty ledger when the file is missing)."""
+    """Read the spend ledger (empty ledger when the file is missing).
+
+    Shared lock: a reader hitting a writer's truncate-then-dump window
+    would otherwise see empty or torn JSON.
+    """
+    import fcntl
+
     path = _ledger_path(rates)
     if not path.exists():
         return {"entries": []}
     with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        try:
+            return json.load(handle)
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def total_usd(ledger: dict[str, Any]) -> float:
@@ -72,8 +82,9 @@ def record_spend(
     rates: dict[str, Any], gpu: str, seconds: float, job: str, model: str = ""
 ) -> dict[str, Any]:
     """Append one measured job to the ledger; returns the entry plus totals."""
+    import fcntl
+
     usd = estimate_usd(rates, gpu, seconds)
-    ledger = read_spend(rates)
     entry = {
         "date": date.today().isoformat(),
         "job": job,
@@ -82,11 +93,26 @@ def record_spend(
         "seconds": seconds,
         "usd": round(usd, 4),
     }
-    ledger["entries"].append(entry)
     path = _ledger_path(rates)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(ledger, handle, indent=2)
+    # Exclusive lock: parallel finetune CLIs record concurrently, and an
+    # unlocked read-modify-write drops entries (last writer wins).
+    with open(path, "a+", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            handle.seek(0)
+            raw = handle.read()
+            ledger = json.loads(raw) if raw.strip() else {"entries": []}
+            ledger["entries"].append(entry)
+            handle.seek(0)
+            handle.truncate()
+            json.dump(ledger, handle, indent=2)
+            # Flush before unlock: buffered bytes reach the OS inside the
+            # critical section. Without this, close() flushes after LOCK_UN
+            # and a racing writer concatenates a second JSON doc (Extra data).
+            handle.flush()
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
     return {"entry": entry, "total_usd": total_usd(ledger), "cap_usd": float(rates["monthly_cap_usd"])}
 
 

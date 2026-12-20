@@ -7,6 +7,8 @@ from pipeline.datagenerator.review_import import (
     cohen_kappa,
     error_upper_bound,
     merge_annotations,
+    normalize_span,
+    normalize_spans,
     parse_annotation,
     pearson_r,
 )
@@ -125,3 +127,83 @@ def test_model_card_template_renders_all_required_fields():
     rendered = _render("docs/cards/model_card_template.md", values)
     for section in ("Base model", "Training data", "Series constants", "Evaluation", "Disclaimer"):
         assert section in rendered
+
+
+def test_normalize_span_bare_pair_and_malformed():
+    out = normalize_span([14, 25])
+    assert (out["start"], out["end"], out["resolved"]) == (14, 25, True)
+    assert out["severity"] == "major" and out["note"] == "judge-bare-span"
+    for bad in ([14], [25, 14], [-1, 3], ["a", "b"], None, "x", 42, {"start": 1}):
+        out = normalize_span(bad)
+        assert out["resolved"] is False and out["severity"] is None
+        assert out["note"].startswith("unresolved: ")
+
+
+def test_normalize_span_verbatim_24b_offset_shapes():
+    # Shapes copied verbatim from the 24B smoke (paper/JUDGE_SMOKE.md finding 2).
+    out = normalize_span({"start": 0, "end": 10, "error": "Missing possessive form"})
+    assert (out["start"], out["end"], out["resolved"]) == (0, 10, True)
+    assert out["category"] == "Missing possessive form"
+    out = normalize_span({"start": 0, "end": 10, "error": "Incorrect number: '61' instead of '16'",
+                           "type": "numeric"})
+    assert (out["resolved"], out["severity"]) == (True, "major")
+    out = normalize_span({"error": "minor_grammar", "start": 20, "end": 25,
+                           "details": "slightly unnatural"})
+    assert (out["resolved"], out["severity"]) == (True, "minor")
+    assert out["note"] == "slightly unnatural"
+    out = normalize_span({"text": "ke toko", "error": "Incorrect preposition.", "severity": 20})
+    assert out["resolved"] is False  # text-anchored, no translation given
+    assert "raw severity 20 unmapped" in out["note"]
+
+
+def test_normalize_span_offset_coercion_never_raises():
+    assert normalize_span(["3", 10])["start"] == 3
+    assert normalize_span((0, 7.0))["end"] == 7
+    assert normalize_span([0, 7.5])["resolved"] is False
+    assert normalize_span([True, 5])["resolved"] is False
+    # isdigit() admits U+00B2 but int() rejects it: must not raise.
+    assert normalize_span(["\u00b2", 5])["resolved"] is False
+    assert normalize_span([-1, 5])["resolved"] is False
+    out = normalize_span({"start": 1, "end": 2, "error": 7,
+                           "original": None, "correction": "fix"})
+    assert out["category"] == "7"
+    assert out["note"] == " -> fix"
+    out = normalize_span({"start": 1, "end": 2, "severity": "critical"})
+    assert out["severity"] == "critical"
+    out = normalize_span({"error": "x", "details": "awkward order"})
+    assert out["resolved"] is False
+    assert out["note"] == "unresolved: no offsets and no text anchor; awkward order"
+
+
+def test_normalize_span_text_anchor_recovery():
+    translation = "Pergi ke toko untuk membeli roti dan susu."
+    out = normalize_span({"error": "minor_grammar", "text": "untuk membeli",
+                           "note": "wordy"}, translation)
+    assert out["resolved"] is True and out["severity"] == "minor"
+    assert (out["start"], out["end"]) == (14, 27)
+    assert "recovered-offset" in out["note"]
+    dup = normalize_span({"error": "x", "text": "roti"}, "roti dan roti")
+    assert dup["resolved"] is False  # ambiguous anchor
+    whole = normalize_span({"error": "x", "translation": translation}, translation)
+    assert whole["resolved"] is False  # whole-text anchor localizes nothing
+    missing = normalize_span({"error": "x", "text": "absent"}, translation)
+    assert missing["resolved"] is False
+
+
+def test_normalize_span_flags_quoted_text_mismatch():
+    out = normalize_span({"error": "minor_grammar", "start": 120, "end": 127,
+                           "text": "ia memberikan"})
+    assert out["resolved"] is True
+    assert "quoted text length 13 != span width 7" in out["note"]
+
+
+def test_normalize_spans_feeds_parse_annotation():
+    raw = [[14, 25],
+           {"error": "minor_grammar", "start": 20, "end": 25},
+           {"error": "Incorrect phrasing", "source": "a", "translation": "b", "note": "c"}]
+    rows = normalize_spans(raw)
+    assert [r["resolved"] for r in rows] == [True, True, False]
+    parsed = parse_annotation({"source_id": "s-1", "esa_score": 70,
+                               "answer_preserved": True, "spans": rows})
+    assert parsed["major_or_critical"] == 1  # bare pair only; minor + unresolved excluded
+    assert normalize_spans([]) == [] and normalize_spans(None) == []

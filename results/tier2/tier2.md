@@ -4,8 +4,6 @@ benchmark gsm8k; base primary; backend sft; replicates [1, 2, 3, 4, 5, 6, 7, 8];
 
 pooled with s01b_language_medium twins for replicates [0, 1, 2, 3] (r0 base cells ride the twin tree); series membership per cell is in provenance.json
 
-parked trains excluded from the family: ['ban']
-
 provisional languages in the family (flagged per the 2026-12-02 amendment; count toward family size): ['bjn']
 
 | language | condition | replicates | n | accuracy | lo95 | hi95 | wilson_lo | wilson_hi |
@@ -22,6 +20,9 @@ provisional languages in the family (flagged per the 2026-12-02 amendment; count
 | min | native | 8 | 10552 | 0.3666 | 0.3574 | 0.3759 | 0.3574 | 0.3758 |
 | min | english_anchor | 8 | 10552 | 0.3008 | 0.2923 | 0.3095 | 0.2921 | 0.3096 |
 | min | indonesian_anchor | 8 | 10552 | 0.3031 | 0.2943 | 0.3119 | 0.2944 | 0.3119 |
+| ban | native | 8 | 10552 | 0.2644 | 0.2559 | 0.2729 | 0.2561 | 0.2729 |
+| ban | english_anchor | 8 | 10552 | 0.2059 | 0.1981 | 0.2136 | 0.1983 | 0.2138 |
+| ban | indonesian_anchor | 8 | 10552 | 0.2144 | 0.2067 | 0.2221 | 0.2066 | 0.2223 |
 | bjn | native | 8 | 10552 | 0.4244 | 0.415 | 0.4339 | 0.415 | 0.4338 |
 | bjn | english_anchor | 8 | 10552 | 0.3698 | 0.3605 | 0.379 | 0.3606 | 0.379 |
 | bjn | indonesian_anchor | 8 | 10552 | 0.389 | 0.38 | 0.3984 | 0.3798 | 0.3984 |
@@ -34,10 +35,12 @@ provisional languages in the family (flagged per the 2026-12-02 amendment; count
 | gsm8k | jv | Delta_en | -0.37 | -1.79 | 1.03 | 1.0 | not_different | equivalent |
 | gsm8k | su | Delta_en | 0.11 | -1.33 | 1.58 | 1.0 | not_different | equivalent |
 | gsm8k | min | Delta_en | -6.58 | -8.24 | -4.92 | 0.0 | different | different |
-| gsm8k | bjn | Delta_en | -5.46 | -7.12 | -3.79 | 0.0 | different | different |
-| gsm8k | jv | Delta_id | 0.56 | -0.82 | 1.94 | 1.0 | not_different | equivalent |
-| gsm8k | su | Delta_id | 2.63 | 0.78 | 4.4 | 0.03 | different | different |
-| gsm8k | min | Delta_id | -6.35 | -8.17 | -4.48 | 0.0 | different | different |
-| gsm8k | bjn | Delta_id | -3.53 | -5.17 | -1.9 | 0.0 | different | different |
+| gsm8k | ban | Delta_en | -5.85 | -7.18 | -4.51 | 0.0 | different | different |
+| gsm8k | bjn | Delta_en | -5.46 | -7.08 | -3.8 | 0.0 | different | different |
+| gsm8k | jv | Delta_id | 0.56 | -0.8 | 1.94 | 1.0 | not_different | equivalent |
+| gsm8k | su | Delta_id | 2.63 | 0.83 | 4.4 | 0.022 | different | different |
+| gsm8k | min | Delta_id | -6.35 | -8.16 | -4.51 | 0.0 | different | different |
+| gsm8k | ban | Delta_id | -5.0 | -6.36 | -3.66 | 0.0 | different | different |
+| gsm8k | bjn | Delta_id | -3.53 | -5.16 | -1.9 | 0.0 | different | different |
 
 k = 8 stands from the tier-0 replicate rule, which applied once.

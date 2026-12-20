@@ -326,10 +326,10 @@ def build_T2() -> Path:
           "Replicate rule (pooled native cells): s_r 1.109 [0.899, 1.447]; "
           "the recomputation covers at k = 4 "
           "(results/tier0_pooled/tier0.md:34-40); k = 8 stands, the rule "
-          "having applied once (results/tier2/tier2.md:43). Shared-cell "
+          "having applied once (results/tier2/tier2.md:46). Shared-cell "
           "intervals differ in the last digits from T3: each report ran "
           "its own 10,000-draw bootstrap (seed 47); only the Holm "
-          "p-values update under Holm-9 (Sundanese pivot 0.021 -> 0.03).\n"
+          "p-values update under Holm-11 (Sundanese pivot 0.021 -> 0.022).\n"
     )
     out = TABLES / "T2_primary_family_tier0.md"
     out.write_text(body)
@@ -338,7 +338,7 @@ def build_T2() -> Path:
 
 def build_T3() -> Path:
     src = PROJECT_ROOT / "results/tier2/tier2.md"
-    fam = _family_rows(src, 31, 41)
+    fam = _family_rows(src, 32, 44)
     rows = []
     for r in fam:
         prov = " (provisional translator)" if r["language"] == "bjn" else ""
@@ -352,17 +352,17 @@ def build_T3() -> Path:
             "Verdict": verdict_reader(r["difference"], r["equivalence"]),
         })
     body = (
-        "# T3. Primary family with the Banjarese extension (Holm-9)\n\n"
-        "Same design as T2 plus Banjarese (bjn), one Holm family over 9 "
-        "contrasts. Banjarese rides a provisional translator (chrF 45.4; "
-        "docs/baseline_report.md limitations), so its rows are flagged and "
-        "the tier-0 verdicts stay committed. Balinese stays parked on "
-        "coverage pins (results/tier2/tier2.md:7).\n\n"
+        "# T3. Primary family with the tier-2 extensions (Holm-11)\n\n"
+        "Same design as T2 plus Banjarese (bjn) and Balinese (ban), one "
+        "Holm family over 11 contrasts. Banjarese rides a provisional "
+        "translator (chrF 45.4; docs/baseline_report.md limitations), so "
+        "its rows are flagged and the tier-0 verdicts stay committed; "
+        "Balinese joins as a full member (LID 0.93).\n\n"
         + render_markdown_table(rows, ["Eval language",
                                        "Comparison (pts; negative favors native)",
                                        "Estimate", "95% CI", "Holm p", "Verdict"])
-        + "\n\nSOURCES: results/tier2/tier2.md:33-41 (family), "
-          "results/tier2/tier2.md:7-9 (parked/provisional flags). "
+        + "\n\nSOURCES: results/tier2/tier2.md:34-44 (family), "
+          "results/tier2/tier2.md:7 (provisional flag). "
           "Shared-cell intervals differ in the last digits from T2: each "
           "report ran its own 10,000-draw bootstrap (seed 47); see the T2 "
           "note.\n"
@@ -410,9 +410,9 @@ def build_T4_T5() -> tuple[Path, Path]:
     src1 = PROJECT_ROOT / "results/tier1_discopop/tier1.md"
     src2 = PROJECT_ROOT / "results/tier2_methods/tier2_methods.md"
     eff = (_exploratory_rows(src1, 35, 37, 48)
-           + _exploratory_rows(src2, 19, 21, 22))
+           + _exploratory_rows(src2, 22, 24, 27))
     cost = (_exploratory_rows(src1, 35, 49, 60)
-            + _exploratory_rows(src2, 19, 23, 24))
+            + _exploratory_rows(src2, 22, 28, 31))
     eff_rows = []
     for r in eff:
         method, code = _split_label(r["label"])
@@ -420,6 +420,8 @@ def build_T4_T5() -> tuple[Path, Path]:
         language = lang(code)
         if code == "bjn":
             language += " (provisional translator; separate BH family)"
+        elif code == "ban":
+            language += " (separate BH family)"
         eff_rows.append({
             "Eval language": language,
             "Comparison (pts; positive favors the method)":
@@ -431,10 +433,11 @@ def build_T4_T5() -> tuple[Path, Path]:
         })
     t4 = (
         "# T4. Preference-method efficacy vs the RFT-SFT reference\n\n"
-        "Exploratory BH family: one 24-contrast family (12 efficacy + "
+        "Exploratory BH families: one 24-contrast family (12 efficacy + "
         "12 English-cost) over Indonesian, Javanese, Sundanese and "
-        "Minangkabau, plus a separate 4-contrast BH family (2 + 2) for "
-        "Banjarese. Positive favors the preference method over the "
+        "Minangkabau, plus separate 4-contrast BH families (2 + 2) for "
+        "Banjarese and Balinese. Positive favors the preference method "
+        "over the "
         "RFT-SFT reference in the same language. Intervals are "
         "per-contrast 95% (unadjusted for multiplicity); significance is "
         "by BH-adjusted p only.\n\n"
@@ -444,8 +447,8 @@ def build_T4_T5() -> tuple[Path, Path]:
                                            "Significant (BH 5%)"])
         + "\n\nSOURCES: results/tier1_discopop/tier1.md:37-48 (one BH family "
           "over 12 efficacy + 12 English-cost contrasts), "
-          "results/tier2_methods/tier2_methods.md:21-22 (separate Banjarese "
-          "BH family).\n"
+          "results/tier2_methods/tier2_methods.md:24-27 (separate "
+          "Balinese and Banjarese BH families, efficacy rows).\n"
     )
     cost_rows = []
     for r in cost:
@@ -454,6 +457,8 @@ def build_T4_T5() -> tuple[Path, Path]:
         language = lang(code)
         if code == "bjn":
             language += " (provisional translator; separate BH family)"
+        elif code == "ban":
+            language += " (separate BH family)"
         cost_rows.append({
             "Tuned language": language,
             "Comparison (pts; English eval)": ENCOST_READER[method],
@@ -467,14 +472,14 @@ def build_T4_T5() -> tuple[Path, Path]:
         "Same BH families as T4: accuracy change on English eval when the "
         "checkpoint is preference-tuned in the listed language. Intervals "
         "are per-contrast 95% (unadjusted for multiplicity); significance "
-        "is by BH-adjusted p only. All 14 contrasts are BH-null: no method "
+        "is by BH-adjusted p only. All 16 contrasts are BH-null: no method "
         "shows a detectable English cost.\n\n"
         + render_markdown_table(cost_rows, ["Tuned language",
                                             "Comparison (pts; English eval)",
                                             "Estimate", "95% CI", "BH p",
                                             "Significant (BH 5%)"])
         + "\n\nSOURCES: results/tier1_discopop/tier1.md:49-60, "
-          "results/tier2_methods/tier2_methods.md:23-24.\n"
+          "results/tier2_methods/tier2_methods.md:28-31.\n"
     )
     out4 = TABLES / "T4_method_efficacy.md"
     out5 = TABLES / "T5_english_cost.md"
@@ -699,7 +704,7 @@ def build_T9() -> Path:
 
 # -------------------------------------------------------------- figures
 
-LANG_ORDER = {"id": 0, "jv": 1, "su": 2, "min": 3, "bjn": 4}
+LANG_ORDER = {"id": 0, "jv": 1, "su": 2, "min": 3, "bjn": 4, "ban": 5}
 
 
 def _contrast_data(src: Path, start: int, end: int):
@@ -731,7 +736,7 @@ def build_F1() -> list[Path]:
     n_rep = len(re.findall(r"replicates \[([\d, ]+)\]", tier2_lines)[0]
                    .split(","))
     first_cell = _family_rows(PROJECT_ROOT / "results/tier2/tier2.md",
-                              11, 13)[0]
+                              9, 11)[0]
     n_test = int(int(first_cell["n"]) / int(first_cell["replicates"]))
     n_lang = len([r for r in parse_md_table(
         PROJECT_ROOT / "results/baseline/baseline_table.md")
@@ -830,12 +835,12 @@ def build_F2_F3():
                 stem="F2_primary_family_tier0", order=order, sig=sig,
                 sig_label="Holm-different")
     labels, est, lo, hi, keys, sig = _contrast_data(
-        PROJECT_ROOT / "results/tier2/tier2.md", 31, 41)
+        PROJECT_ROOT / "results/tier2/tier2.md", 32, 44)
     labels = [lb + (" *" if lb.startswith("Banjarese") else "")
               for lb in labels]
     order = sorted(range(len(labels)), key=lambda i: keys[i])
     f3 = forest(labels, est, lo, hi,
-                "Native vs Anchor Tuning With Banjarese* (Holm-9)",
+                "Native vs Anchor Tuning With Banjarese* and Balinese (Holm-11)",
                 "Accuracy points (negative favors native tuning)",
                 stem="F3_primary_family_tier2", order=order, sig=sig,
                 sig_label="Holm-different")
@@ -847,16 +852,16 @@ def build_F4():
 
     One two-panel figure with shared row labels: (a) efficacy on the
     tuned language, (b) cost on English eval. Rows group the 12 core
-    contrasts (one 24-contrast BH family) above the 2 Banjarese rows
-    (separate 4-contrast BH family); group tags sit at the empty side
+    contrasts (one 24-contrast BH family) below the 4 tier-2 rows
+    (one BH-4 family per language); group tags sit at the empty side
     of each band with a white halo, never over the data.
     """
     src1 = PROJECT_ROOT / "results/tier1_discopop/tier1.md"
     src2 = PROJECT_ROOT / "results/tier2_methods/tier2_methods.md"
     eff = (_exploratory_rows(src1, 35, 37, 48)
-           + _exploratory_rows(src2, 19, 21, 22))
+           + _exploratory_rows(src2, 22, 24, 27))
     cost = (_exploratory_rows(src1, 35, 49, 60)
-            + _exploratory_rows(src2, 19, 23, 24))
+            + _exploratory_rows(src2, 22, 28, 31))
     short = {"kto-sft": "KTO", "dpo_sigmoid-sft": "DPO (sigmoid)",
              "dpo_discopop-sft": "DPO (DiscoPop)",
              "en-cost:kto": "KTO", "en-cost:dpo_sigmoid": "DPO (sigmoid)",
@@ -872,17 +877,19 @@ def build_F4():
                 "hi": fnum(r["hi95"]),
                 "sig": (r["p_bh"].startswith("<")
                         or fnum(r["p_bh"]) < 0.05),
-                "bjn": code == "bjn",
+                "t2": code in ("bjn", "ban"),
+                "code": code,
             })
         return out
 
     eff_rows, cost_rows = unpack(eff), unpack(cost)
     assert [r["label"] for r in eff_rows] == [r["label"] for r in cost_rows]
-    bjn_idx = [i for i, r in enumerate(eff_rows) if r["bjn"]]
-    core = sorted((i for i, r in enumerate(eff_rows) if not r["bjn"]),
+    t2_idx = sorted([i for i, r in enumerate(eff_rows) if r["t2"]],
+                    key=lambda i: (eff_rows[i]["code"], i))
+    core = sorted((i for i, r in enumerate(eff_rows) if not r["t2"]),
                   key=lambda i: eff_rows[i]["est"])
-    order = core + bjn_idx
-    n, n_bjn = len(order), len(bjn_idx)
+    order = core + t2_idx
+    n, n_t2 = len(order), len(t2_idx)
     labels = [eff_rows[i]["label"] for i in order]
 
     fig, (ax_l, ax_r) = plt.subplots(
@@ -901,7 +908,7 @@ def build_F4():
                         ecolor="#444444", markerfacecolor=face,
                         markeredgecolor="black", zorder=3)
         ax.axvline(0, color=ZERO, linewidth=1.2, zorder=4)
-        ax.axhline(n - n_bjn - 0.5, color=ZERO, linestyle="--",
+        ax.axhline(n - n_t2 - 0.5, color=ZERO, linestyle="--",
                    linewidth=1)
         ax.set_title(title, fontsize=9)
         ax.set_xlabel(xlabel, fontsize=8)
@@ -909,17 +916,17 @@ def build_F4():
     ax_l.set_yticklabels(labels, fontsize=7)
     ax_r.tick_params(left=False)
     # Group tags in a padded empty zone left of each band: core fills
-    # the bottom band (best method on top), Banjarese the top band.
+    # the bottom band (best method on top), tier-2 the top band.
     for ax, rows in [(ax_l, eff_rows), (ax_r, cost_rows)]:
         xmin = min(r["lo"] for r in rows)
         pad = (max(r["hi"] for r in rows) - xmin) * 0.12
         ax.set_xlim(left=xmin - pad)
         tag_x = xmin - pad + 0.05 * pad
-        ax.text(tag_x, n - n_bjn - 0.7, "Core (BH-24)", fontsize=7,
+        ax.text(tag_x, n - n_t2 - 0.7, "Core (BH-24)", fontsize=7,
                 style="italic", va="top", ha="left",
                 bbox={"facecolor": "white", "edgecolor": "none",
                       "pad": 1.5})
-        ax.text(tag_x, n - 0.7, "Banjarese* (BH-4)", fontsize=7,
+        ax.text(tag_x, n - 0.7, "Tier-2 (BH-4 each)", fontsize=7,
                 style="italic", va="top", ha="left",
                 bbox={"facecolor": "white", "edgecolor": "none",
                       "pad": 1.5})
@@ -1243,6 +1250,7 @@ FAMILY_CONDS = {
     "su": ["native", "english_anchor", "indonesian_anchor"],
     "min": ["native", "english_anchor", "indonesian_anchor"],
     "bjn": ["native", "english_anchor", "indonesian_anchor"],
+    "ban": ["native", "english_anchor", "indonesian_anchor"],
 }
 
 # Builders stash dynamic caption facts here (pins, flagged cells); every
@@ -1257,7 +1265,7 @@ def _rep_accuracies(lang: str, cond: str) -> list[float]:
     accs = []
     for rep in range(1, 9):
         series = ("s01b_language_medium"
-                  if (lang != "bjn" and rep <= 3)
+                  if (lang not in ("bjn", "ban") and rep <= 3)
                   else "s01c_language_medium")
         path = (PROJECT_ROOT / "logs" / series / "gsm8k" / lang / cond
                 / f"primary-r{rep}" / "export.json")
@@ -1269,7 +1277,7 @@ def _rep_accuracies(lang: str, cond: str) -> list[float]:
 
 
 def build_F12() -> list[Path]:
-    """Per-replicate spread for every primary-family cell (112 exports)."""
+    """Per-replicate spread for every primary-family cell (136 exports)."""
     from matplotlib.lines import Line2D
 
     rng = np.random.default_rng(47)
@@ -1380,11 +1388,11 @@ def build_F14() -> list[Path]:
     """Tuned accuracy levels per language and tuning language."""
     from matplotlib.lines import Line2D
 
-    cells = _family_rows(PROJECT_ROOT / "results/tier2/tier2.md", 11, 27)
+    cells = _family_rows(PROJECT_ROOT / "results/tier2/tier2.md", 9, 28)
     by_lang: dict[str, list[dict[str, str]]] = {}
     for r in cells:
         by_lang.setdefault(r["language"], []).append(r)
-    order = ["en", "id", "jv", "su", "min", "bjn"]
+    order = ["en", "id", "jv", "su", "min", "bjn", "ban"]
     cond_order = ["native", "english_anchor", "indonesian_anchor"]
     fig, ax = plt.subplots(figsize=(PAGE_W, 4.2))
     for gx, lang in enumerate(order):
@@ -1436,9 +1444,10 @@ CAPTIONS = {
                                 "favors native tuning. Shared-cell intervals "
                                 "come from this panel's own bootstrap run "
                                 "(see T2 note)."),
-    "F3_primary_family_tier2": ("Extension adding Banjarese (*) under one "
-                                "Holm-9 family. Banjarese rides a provisional "
-                                "translator, hence the flag; its rows join "
+    "F3_primary_family_tier2": ("Extension adding Banjarese (*) and "
+                                "Balinese under one Holm-11 family. Banjarese "
+                                "rides a provisional translator, hence the "
+                                "flag; both languages' rows join "
                                 "the Minangkabau pattern (native wins). The "
                                 "Sundanese pivot row stays significant: "
                                 "Indonesian-pivot tuning beats native tuning "
@@ -1450,12 +1459,14 @@ CAPTIONS = {
                    "(a) Efficacy on the tuned language: on Sundanese, "
                    "KTO and DPO (sigmoid) beat the reference; DiscoPop harms "
                    "all four "
-                   "core languages. (b) English-side cost: all rows are "
+                   "core languages, and both KTO and DPO (sigmoid) lose to "
+                   "the reference on Balinese. (b) English-side cost: all "
+                   "rows are "
                    "BH-null, so no method shows a detectable change on "
                    "English eval. Filled markers are BH-significant at 5%. "
                    "Core rows sit under one 24-contrast family (12 efficacy "
-                   "+ 12 English-cost); Banjarese (*) under a separate "
-                   "4-contrast family."),
+                   "+ 12 English-cost); Banjarese (*) and Balinese each "
+                   "under their own 4-contrast family."),
     "F5_exposure_gsm8k": ("Untuned accuracy against bits per byte on FLORES "
                            "devtest (Gemma 3 4B, GSM8K, n = 1319). Point "
                            "size is fertility in tokens per word under the "
@@ -1516,19 +1527,21 @@ CAPTIONS = {
                              "Black diamonds are cell means. The spread is "
                              "run luck the two-level bootstrap in F2/F3 "
                              "averages over; band-exceeding gaps (Minangkabau, "
-                             "Banjarese, Sundanese pivot) clear it."),
+                             "Banjarese, Balinese, Sundanese pivot) clear "
+                             "it."),
     "F13_rft_coverage": ("RFT mining yield per language: kept traces (SFT) "
                          "and preference pairs of 1000 sampled train rows, "
                          "against the series coverage pins (SFT "
                          "F13_SFT_PIN rows, preference F13_PREF_PIN rows). "
                          "Red-edged bars fall below their pin: F13_FLAGGED. "
-                         "Balinese stays parked on coverage; English-tuned "
-                         "rows are parked from the method block."),
+                         "English-tuned rows are parked from the method "
+                         "block."),
     "F14_tuned_levels": ("Tuned accuracy levels per language and tuning "
                          "language (Qwen 3.5 2B, GSM8K, n = 10552/cell, "
                          "two-level bootstrap 95%; y starts at 0.2). The "
                          "family gaps in F2/F3 are differences between these "
-                         "levels: Minangkabau and Banjarese natives stand "
+                         "levels: Minangkabau, Banjarese and Balinese natives "
+                         "stand "
                          "clear above their anchors, Indonesian and Javanese "
                          "levels overlap, and the Sundanese pivot stands "
                          "above native. English has one marker (native "
@@ -1555,8 +1568,8 @@ LATEX_CAPTIONS = {
                            "(GSM8K).", "tab:t1baseline"),
     "T2_primary_family_tier0": ("Main tuned family: native vs anchor tuning "
                                 "(Qwen 3.5 2B, GSM8K).", "tab:t2family"),
-    "T3_primary_family_tier2": ("Extended family adding Banjarese (Holm-9).",
-                                "tab:t3family"),
+    "T3_primary_family_tier2": ("Extended family adding Banjarese and "
+                                "Balinese (Holm-11).", "tab:t3family"),
     "T4_method_efficacy": ("Preference-method efficacy vs the RFT-SFT "
                            "reference.", "tab:t4methods"),
     "T5_english_cost": ("English-side cost of preference methods.",

@@ -269,7 +269,9 @@ def primary_contrasts(
     for language in delta_en:
         native, _ = cell_runs(cells, benchmark, language, "native")
         anchor, _ = cell_runs(cells, benchmark, language, "english_anchor")
-        boot = inf.two_level_bootstrap(anchor, native, n_draws=n_draws, seed=seed)
+        boot = inf.two_level_bootstrap(
+            anchor, native, n_draws=n_draws,
+            seed=inf.contrast_seed(seed, f"{benchmark}:Delta_en({language})"))
         out.append({
             "benchmark": benchmark, "language": language, "kind": "Delta_en",
             "estimate": boot["estimate"] * 100,
@@ -277,11 +279,12 @@ def primary_contrasts(
             "lo90": boot["lo90"] * 100, "hi90": boot["hi90"] * 100,
             "p_difference": boot["p_two_sided"],
         })
-        seed += 1
     for language in delta_id:
         native, _ = cell_runs(cells, benchmark, language, "native")
         pivot, _ = cell_runs(cells, benchmark, language, "indonesian_anchor")
-        boot = inf.two_level_bootstrap(pivot, native, n_draws=n_draws, seed=seed)
+        boot = inf.two_level_bootstrap(
+            pivot, native, n_draws=n_draws,
+            seed=inf.contrast_seed(seed, f"{benchmark}:Delta_id({language})"))
         out.append({
             "benchmark": benchmark, "language": language, "kind": "Delta_id",
             "estimate": boot["estimate"] * 100,
@@ -289,7 +292,6 @@ def primary_contrasts(
             "lo90": boot["lo90"] * 100, "hi90": boot["hi90"] * 100,
             "p_difference": boot["p_two_sided"],
         })
-        seed += 1
     return out
 
 

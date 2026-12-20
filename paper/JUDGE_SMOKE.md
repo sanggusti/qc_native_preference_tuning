@@ -133,7 +133,10 @@ index 20 exactly, so the row above compares identical items.
    span-normalization shim must therefore be tolerant (extract
    `start`/`end` where present; text-anchored spans need
    offset recovery or a text-match secondary metric), not the
-   bare-pair wrap the 12B smoke suggested.
+   bare-pair wrap the 12B smoke suggested. Resolved 2026-12-20:
+   `review_import.normalize_spans` implements exactly this
+   (unique-substring recovery, whole-text anchors stay
+   unresolved); 50/51 smoke spans resolve.
 3. Latency is explained (output length), unlike the 12B's
    unexplained 87 s/call batch: still use the threaded caller with
    per-call timeout for the sweep, but the rate is measurable.
@@ -145,6 +148,49 @@ index 20 exactly, so the row above compares identical items.
    direction for triage ranking; whether the extra strictness
    agrees with humans is exactly what the section-2 probe decides.
 5. FP8 caveat: these numbers come from online W8A8 quantization at
-   load. No bf16 reference run exists (it would need an 80 GB card;
-   ~$1 on A100, not spent); span quality under quant is unverified
-   against full precision.
+   load. Resolved by the bf16 reference below (2026-12-20): scores
+   agree 19/20 rows, span quality comparable, so the caveat is
+   retired for esa and downgraded to sampling noise for spans.
+
+---
+
+# 24B bf16 reference (2026-12-20)
+
+Same 20 items + same 4 controls, same frozen prompt, same judge,
+served with `--dtype bfloat16` (vLLM rejects `--dtype bf16`; the
+first deploy attempt failed at startup on the flag and was
+redeployed) on one Modal A100-80GB. Startup log proves the dtype
+(`'dtype': 'bfloat16'`, `torch.bfloat16` inferred from the
+consolidated safetensors). Probe `/tmp/judge24_bf16.py` (the FP8
+probe with only the output path changed), results
+`/tmp/judge24_bf16_results.json`, server stopped right after.
+
+## Numbers
+
+- 24/24 valid JSON (rate 1.0); cold start 318 s; per-call min
+  0.69 / p50 4.35 (upper-median; interpolated 4.28) / max
+  11.19 s, wall 110.8 s
+  (mean 4.6 s/call, faster than FP8's 6.6: no quant overhead).
+- Main esa: 19/20 rows identical to FP8 (mean 91.25 vs 90.75,
+  one row 80 -> 90). Controls: echo 100 (blind spot persists
+  in bf16 too), truncated 0, numbers_changed 70, normal 80
+  (vs FP8 85).
+- Spans via `review_import.normalize_spans`: bf16 46/47
+  resolve (97.9%) vs FP8 50/51 (98.0%). The numbers control
+  catches both seeded edits under both dtypes (61-vs-16,
+  tujuh-vs-three, plus one noisy span each); the esa-80 row
+  flags the same two issues at 90. Dict-shape inconsistency
+  appears in bf16 too, so it is sampling behavior, not a
+  quant artifact.
+- Cost: 540 s proxy on A100 at $2/hr = $0.30 (ledger job
+  `judge-smoke-gsm8k-id-mistral24B-bf16`, 317th entry; total
+  $224.90 of $280). Tracking: wandb run
+  `judge-smoke-gsm8k-id-mistral24B-bf16`.
+
+## Reading
+
+Quantization does not move judge scores (one lenient row in
+20, no systematic shift) and span quality is comparable once
+normalized, so FP8 stays an acceptable sweep vehicle. The
+remaining blockers are the echo guard and the human probe,
+not precision.

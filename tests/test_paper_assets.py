@@ -93,6 +93,7 @@ SHOWCASE_CELLS = {
     "su": ["native", "english_anchor", "indonesian_anchor"],
     "min": ["native", "english_anchor", "indonesian_anchor"],
     "bjn": ["native", "english_anchor", "indonesian_anchor"],
+    "ban": ["native", "english_anchor", "indonesian_anchor"],
 }
 
 
@@ -104,21 +105,21 @@ def test_showcase_figures_trace_to_local_sources():
              / "native" / "primary-r1" / "export.json")
     if not probe.exists():
         pytest.skip("no local eval exports (git-ignored logs/)")
-    # F12: 14 family cells x 8 replicates, n=1319 each (r1-r3 ride s01b
-    # twins except bjn, which keeps all 8 under s01c).
+    # F12: 17 family cells x 8 replicates, n=1319 each (r1-r3 ride s01b
+    # twins except bjn/ban, which keep all 8 under s01c).
     n = 0
     for lang, conds in SHOWCASE_CELLS.items():
         for cond in conds:
             for rep in range(1, 9):
                 series = ("s01b_language_medium"
-                          if (lang != "bjn" and rep <= 3)
+                          if (lang not in ("bjn", "ban") and rep <= 3)
                           else "s01c_language_medium")
                 path = (root / "logs" / series / "gsm8k" / lang / cond
                         / f"primary-r{rep}" / "export.json")
                 assert path.exists(), path
                 assert json.load(open(path))["n"] == 1319, path
                 n += 1
-    assert n == 112
+    assert n == 136
     # F13: mined rows per language (git-ignored sampling output).
     for lang in ["en", "id", "jv", "su", "min", "bjn", "ban"]:
         for suffix in ("-train-rft.jsonl", "-train-rft-pairs.jsonl"):
@@ -135,10 +136,10 @@ def test_showcase_figures_trace_to_committed_sources():
         root / "configs/series/s01c_language_medium.yaml"))
     assert series["sft"]["min_coverage"] == 0.35
     assert series["pref"]["min_coverage"] == 0.30
-    # F14: 15 tier-2 cell rows feed the tuned levels.
+    # F14: 18 tier-2 cell rows feed the tuned levels.
     lines = (root / "results/tier2/tier2.md").read_text().splitlines()
-    body = [ln for ln in lines[11:27] if ln.startswith("|")]
-    assert len(body) == 16  # separator + 15 cell rows
+    body = [ln for ln in lines[9:28] if ln.startswith("|")]
+    assert len(body) == 19  # separator + 18 cell rows
     # F13 caption carries parsed pins and flags, no placeholders left.
     captions = (PAPER / "figures" / "CAPTIONS.md").read_text()
     assert "F13_SFT_PIN" not in captions
@@ -153,4 +154,4 @@ def test_t2_row_count_matches_source_family():
     assert len(rows) == 8  # header + 7 contrasts (no id pivot row)
     rows = [ln for ln in (PAPER / "tables" / "T3_primary_family_tier2.md")
             .read_text().splitlines() if ln.startswith("| ")]
-    assert len(rows) == 10  # header + 9 contrasts (Holm-9)
+    assert len(rows) == 12  # header + 11 contrasts (Holm-11)
