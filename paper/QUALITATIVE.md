@@ -200,3 +200,7 @@ any headline gap.
   export-verdict on 2026-12-18 against the full 1319-sample logs
   (each cell also carries a 20-sample smoke log; quotes are from the
   full log that matches its export 1319/1319).
+- Ban pilot: no qualitative example added. The k=1 pilot (+8.4 paired
+  points on below-pin data, en dip n.s.) is descriptive only; cite
+  `results/ban_pilot/ban_pilot.md` for the "learning signal, matrix
+  queued" sentence and do not rank ban against the k=8 languages.

@@ -1,0 +1,232 @@
+{
+  "commit": "54d6bfbe2095775f25e072bc919f3dc7e28949b7",
+  "logs": [
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dev_pilot/primary-r1/export.json",
+      "sha256": "fcdb2cf4106fe99481ae8834fb0b29e1337472dc20b62b63b47c26c775dd22a5"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dev_pilot/primary-r1/2026-12-16T02-59-54-00-00_translated-benchmark_bZZzFVysmZJwa3Ry5YaVoc.eval",
+      "sha256": "474fa8dadc1f688496429d4f37634c0a2916f66597bc83ad6f6771217b152e27"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dev_pilot/primary-r1/2026-12-16T03-04-59-00-00_translated-benchmark_EWbEMiqfRNgTzcLZfoPdY4.eval",
+      "sha256": "b98a882a633c9e0ac36d8c7f22a5f1ef1488d53eb41331a80788acd1c868fa85"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/base/primary-r0/export.json",
+      "sha256": "5d5f9a53b102e02d6351c53303154f5cde7156336f2aaa6482390da1137cae73"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/base/primary-r0/2026-12-14T02-34-16-00-00_translated-benchmark_QtLtaLSCAxP8dWMGL48iWY.eval",
+      "sha256": "c4b1d7fa93544fc8b94dced94d9fe7d8621e2d678d12e683835c68324688f4f7"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/base/primary-r0/2026-12-14T02-35-04-00-00_translated-benchmark_kMJ6M3hXYn7EV8FFqd9vzb.eval",
+      "sha256": "d07310ad6f5d8454b9ecad7af92369df23fdefcd7b63230b3b17217262618942"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dev_pilot-ban/primary-r1/export.json",
+      "sha256": "67446b82ad3e187f2c122114ffa48fdf6dce04d4fa4136ba281a09a558c5a17c"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dev_pilot-ban/primary-r1/2026-12-16T03-08-56-00-00_translated-benchmark_6hBP8QYDHCT4GVAKKYjxet.eval",
+      "sha256": "f3f105c27e7777a32dee313dd274b7c4dc58428e1bd1d8859906a1c1af1395cc"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dev_pilot-ban/primary-r1/2026-12-16T03-09-33-00-00_translated-benchmark_gaBxyuPeXpEDyo3QjzUamS.eval",
+      "sha256": "86a67dc4653684ce1ab207929322810ec9eccfe67af69e6851445caf443d8f8d"
+    },
+    {
+      "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/export.json",
+      "sha256": "87ed64f7ed12fc9ab0375f1ef23bcbc4728d3de7a0efd85e21ac825f8d18aeca"
+    },
+    {
+      "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/2026-12-07T09-03-27-00-00_translated-benchmark_9UKFbEeYWM8brVyPpYiyM2.eval",
+      "sha256": "60e985466a1a01b1dddadeb97d3adf3afcadf6428c5bc4c81617988015f252f0"
+    },
+    {
+      "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/2026-12-07T09-04-57-00-00_translated-benchmark_ewBUowVYJwddsXeWo5gpRU.eval",
+      "sha256": "ba99819c86ec91866ee4d490d3561ab4a7b8fe33c7cfab903e2eea59b7c5cfad"
+    }
+  ],
+  "eval_meta": {
+    "pilot": [
+      {
+        "path": "logs/s01c_language_medium/gsm8k/ban/native_dev_pilot/primary-r1/2026-12-16T02-59-54-00-00_translated-benchmark_bZZzFVysmZJwa3Ry5YaVoc.eval",
+        "model": "openai-api/qwenprobe/sanggusti/dev-gsm8k-ban-rft-s01c-qwen35-2b-sft-r1",
+        "status": "success",
+        "n": 20,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-ban",
+          "dataset_revision": "6ae1b537e47aa66d2a66ecf32568f08c23841e36",
+          "benchmark": "gsm8k",
+          "language": "ban",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      },
+      {
+        "path": "logs/s01c_language_medium/gsm8k/ban/native_dev_pilot/primary-r1/2026-12-16T03-04-59-00-00_translated-benchmark_EWbEMiqfRNgTzcLZfoPdY4.eval",
+        "model": "openai-api/qwenprobe/sanggusti/dev-gsm8k-ban-rft-s01c-qwen35-2b-sft-r1",
+        "status": "success",
+        "n": 1319,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-ban",
+          "dataset_revision": "6ae1b537e47aa66d2a66ecf32568f08c23841e36",
+          "benchmark": "gsm8k",
+          "language": "ban",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      }
+    ],
+    "base": [
+      {
+        "path": "logs/s01c_language_medium/gsm8k/ban/base/primary-r0/2026-12-14T02-34-16-00-00_translated-benchmark_QtLtaLSCAxP8dWMGL48iWY.eval",
+        "model": "openai-api/qwenprobe/Qwen/Qwen3.5-2B",
+        "status": "success",
+        "n": 20,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-ban",
+          "dataset_revision": "6ae1b537e47aa66d2a66ecf32568f08c23841e36",
+          "benchmark": "gsm8k",
+          "language": "ban",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      },
+      {
+        "path": "logs/s01c_language_medium/gsm8k/ban/base/primary-r0/2026-12-14T02-35-04-00-00_translated-benchmark_kMJ6M3hXYn7EV8FFqd9vzb.eval",
+        "model": "openai-api/qwenprobe/Qwen/Qwen3.5-2B",
+        "status": "success",
+        "n": 1319,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-ban",
+          "dataset_revision": "6ae1b537e47aa66d2a66ecf32568f08c23841e36",
+          "benchmark": "gsm8k",
+          "language": "ban",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      }
+    ],
+    "en": [
+      {
+        "path": "logs/s01c_language_medium/gsm8k/en/regression_dev_pilot-ban/primary-r1/2026-12-16T03-08-56-00-00_translated-benchmark_6hBP8QYDHCT4GVAKKYjxet.eval",
+        "model": "openai-api/qwenprobe/sanggusti/dev-gsm8k-ban-rft-s01c-qwen35-2b-sft-r1",
+        "status": "success",
+        "n": 20,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-en",
+          "dataset_revision": "7b1298efe5afe132bd211e535c3283228a66fc1a",
+          "benchmark": "gsm8k",
+          "language": "en",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      },
+      {
+        "path": "logs/s01c_language_medium/gsm8k/en/regression_dev_pilot-ban/primary-r1/2026-12-16T03-09-33-00-00_translated-benchmark_gaBxyuPeXpEDyo3QjzUamS.eval",
+        "model": "openai-api/qwenprobe/sanggusti/dev-gsm8k-ban-rft-s01c-qwen35-2b-sft-r1",
+        "status": "success",
+        "n": 1319,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-en",
+          "dataset_revision": "7b1298efe5afe132bd211e535c3283228a66fc1a",
+          "benchmark": "gsm8k",
+          "language": "en",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      }
+    ],
+    "en_base": [
+      {
+        "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/2026-12-07T09-03-27-00-00_translated-benchmark_9UKFbEeYWM8brVyPpYiyM2.eval",
+        "model": "openai-api/qwenprobe/Qwen/Qwen3.5-2B",
+        "status": "success",
+        "n": 20,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-en",
+          "dataset_revision": "7b1298efe5afe132bd211e535c3283228a66fc1a",
+          "benchmark": "gsm8k",
+          "language": "en",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      },
+      {
+        "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/2026-12-07T09-04-57-00-00_translated-benchmark_ewBUowVYJwddsXeWo5gpRU.eval",
+        "model": "openai-api/qwenprobe/Qwen/Qwen3.5-2B",
+        "status": "success",
+        "n": 1319,
+        "task_args": {
+          "dataset_repo": "sanggusti/gsm8k-en",
+          "dataset_revision": "7b1298efe5afe132bd211e535c3283228a66fc1a",
+          "benchmark": "gsm8k",
+          "language": "en",
+          "instruction_variant": "native",
+          "require_current_revision": true
+        }
+      }
+    ]
+  },
+  "models": {
+    "pilot": "openai-api/qwenprobe/sanggusti/dev-gsm8k-ban-rft-s01c-qwen35-2b-sft-r1",
+    "base": "openai-api/qwenprobe/Qwen/Qwen3.5-2B"
+  },
+  "datasets": {
+    "sanggusti/gsm8k-ban": {
+      "test": "6ae1b537e47aa66d2a66ecf32568f08c23841e36"
+    },
+    "sanggusti/gsm8k-en": {
+      "test": "7b1298efe5afe132bd211e535c3283228a66fc1a"
+    },
+    "sanggusti/gsm8k-ban-rft": {
+      "train": "2236d5f90be2cebe8cb01f320b1fdff661b737fc"
+    },
+    "sanggusti/gsm8k-ban-rft-pairs": {
+      "train": "8b0e8a22ff52d6c79a6a8ecf17264bf51faa8e54"
+    }
+  },
+  "data_files": [
+    {
+      "path": "data/rft/gsm8k-ban-train-rft.jsonl",
+      "rows": 315,
+      "sha256": "f8772e1fcd45c9b2d63790911194c70c26bb8266dffa01642e3d1869fdf6f5b1"
+    },
+    {
+      "path": "data/rft/gsm8k-ban-train-rft-pairs.jsonl",
+      "rows": 269,
+      "sha256": "cc2b5ad074a15f5f40158b36ab6d4443b327d523e054dc1d3b173c08dbfd37d0"
+    }
+  ],
+  "spend": [
+    {
+      "date": "2026-12-14",
+      "job": "rft-gsm8k-ban",
+      "model": "rft/Qwen/Qwen3.5-2B-k3-fba94b35",
+      "gpu": "A10G",
+      "seconds": 4222.613345589023,
+      "usd": 0.7038
+    },
+    {
+      "date": "2026-12-14",
+      "job": "rft-gsm8k-ban-pairs",
+      "model": "rft-pairs/Qwen/Qwen3.5-2B-k3-fba94b35",
+      "gpu": "A10G",
+      "seconds": 4357.865335243987,
+      "usd": 0.7263
+    },
+    {
+      "date": "2026-12-15",
+      "job": "sft-gsm8k-ban-primary-r1",
+      "model": "Qwen/Qwen3.5-2B",
+      "gpu": "A100",
+      "seconds": 323.69516707898583,
+      "usd": 0.1798
+    }
+  ],
+  "tier2_source": "results/tier2/tier2.md"
+}
