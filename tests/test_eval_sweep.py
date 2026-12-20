@@ -32,6 +32,7 @@ from pipeline.evals.serve_modal import (
     _project_root_for,
     build_vllm_command,
     resolve_endpoint,
+    resolve_extra_args,
     resolve_gpu,
 )
 from pipeline.plan import eval_argv
@@ -244,6 +245,18 @@ def test_build_vllm_command_shape():
     cmd = build_vllm_command("org/model", 8000)
     assert cmd[:4] == ["vllm", "serve", "org/model", "--host"]
     assert "--trust-remote-code" in cmd
+
+
+def test_resolve_extra_args_default_empty_and_split(monkeypatch):
+    monkeypatch.delenv("QC_SERVE_EXTRA_ARGS", raising=False)
+    assert resolve_extra_args() == ()
+    assert build_vllm_command("org/model", 8000) == build_vllm_command(
+        "org/model", 8000, resolve_extra_args()
+    )
+    monkeypatch.setenv("QC_SERVE_EXTRA_ARGS", "--quantization fp8 --foo 'a b'")
+    assert resolve_extra_args() == ("--quantization", "fp8", "--foo", "a b")
+    cmd = build_vllm_command("org/model", 8000, resolve_extra_args())
+    assert cmd[-4:] == ["--quantization", "fp8", "--foo", "a b"]
 
 
 def test_project_root_for_handles_flat_modal_mount(tmp_path):

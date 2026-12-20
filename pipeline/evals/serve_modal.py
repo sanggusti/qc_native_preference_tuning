@@ -33,6 +33,18 @@ def resolve_gpu(default: str = DEFAULT_GPU) -> str:
     return os.environ.get("QC_SERVE_GPU", default)
 
 
+def resolve_extra_args(env: str | None = None) -> tuple[str, ...]:
+    """Extra vLLM server args from QC_SERVE_EXTRA_ARGS (space-separated).
+
+    Deploys that need quantization or model-specific flags (e.g. FP8 on a
+    24B judge) pass them here instead of hardcoding flags per model.
+    """
+    import shlex
+
+    raw = env if env is not None else os.environ.get("QC_SERVE_EXTRA_ARGS", "")
+    return tuple(shlex.split(raw))
+
+
 GPU = resolve_gpu()
 # One server lives for all of its checkpoint's cells: the 18-cell base sweep
 # calibrates to ~3.5h at 60/min, so 6h bounds cost at ~$3.60 worst case.
@@ -89,7 +101,10 @@ if modal is not None:
         modal.Image.from_registry("nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.12")
         .entrypoint([])
         .uv_pip_install("vllm==0.33.0", "huggingface_hub")
-        .env({"SERVE_MODEL_ID": os.environ.get("QC_SERVE_MODEL_ID", "google/gemma-3-4b-it")})
+        .env({
+            "SERVE_MODEL_ID": os.environ.get("QC_SERVE_MODEL_ID", "google/gemma-3-4b-it"),
+            "SERVE_EXTRA_ARGS": os.environ.get("QC_SERVE_EXTRA_ARGS", ""),
+        })
     )
 
     @app.cls(
@@ -110,7 +125,11 @@ if modal is not None:
             import subprocess
 
             subprocess.Popen(
-                build_vllm_command(os.environ["SERVE_MODEL_ID"], SERVER_PORT)
+                build_vllm_command(
+                    os.environ["SERVE_MODEL_ID"],
+                    SERVER_PORT,
+                    resolve_extra_args(os.environ.get("SERVE_EXTRA_ARGS", "")),
+                )
             )
 
     def tunnel_url(app_name: str = "qc-native-preference-eval") -> str:

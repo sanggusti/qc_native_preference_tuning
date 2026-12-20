@@ -210,6 +210,9 @@ Per-tier reports with provenance (re-run commands in each header):
 - [results/tier2_methods/tier2_methods.md](results/tier2_methods/tier2_methods.md) (+
   [contrasts.png](results/tier2_methods/contrasts.png)): bjn KTO ties SFT,
   SFT beats DPO-sigmoid, no en cost (BH-4 exploratory family).
+- [results/ban_pilot/ban_pilot.md](results/ban_pilot/ban_pilot.md): Balinese
+  deviation pilot (k=1, descriptive only): +8.42 paired points over base,
+  en regression n.s.; matrix queued on full-pin data.
 - [results/baseline/baseline_table.md](results/baseline/baseline_table.md):
   nine-language base levels (gemma-3-4b probe) with exposure and fidelity
   figures; contrast-base levels in

@@ -11,7 +11,7 @@ the serving, validation, sampling, cost, and submit command.
 |---|---|---|
 | Pinned judge | `google/gemma-4-12B-it` on one Modal L40S 48GB via vLLM | 12B dense, 256K context, Apache-2.0, ungated, vLLM-supported, 140+ pretraining languages; bf16 fits one L40S natively so the gate stays free of quantization effects (`docs/research/6_model_landscape.md`, `configs/datagenerator/gate.yaml:60`, methodology s6) |
 | Fallback 1 | `Qwen/Qwen3.5-9B` | 201 languages, thinking disable-able for clean JSON, bf16 fits even an A10G; loses on reasoning depth for span annotation (9B vs 12B) at judge-batch sizes where the cost gap is cents |
-| Fallback 2 | `mistralai/Mistral-Small-3.2-24B-Instruct-2506` | Only candidate with card-declared `id`/`ms` support; loses on serving (24B needs FP8 on one L40S, span quality under quant unverified; needs its own FP8 smoke before use) |
+| Fallback 2 | `mistralai/Mistral-Small-3.2-24B-Instruct-2506` FP8 | Only candidate with card-declared `id`/`ms` support; FP8 smoke passed 2026-12-20 (24/24 valid, mean esa 90.8 vs 12B's all-100, ~6.6 s/call, $0.14; `paper/JUDGE_SMOKE.md` 24B section). Proposed pin change in Appendix B (PENDING): blocked on the tolerant span shim (dict-shaped spans, not bare pairs), the Appendix A echo guard (blind spot persists at 24B), and the section-2 probe re-run with the 24B judge |
 | Rejected | `openai/gpt-oss-20b` | No multilingual claims on the card plus harmony-format harness friction |
 | Rejected | Qwen2.5-7B, 27B+ dense, 671B MoEs | Superseded / no bf16 fit / API scale only |
 
@@ -56,8 +56,9 @@ yet (review never run per `docs/experiments.md:210` and
    `review_import.cohen_kappa`, each computed PER LANGUAGE (pooled
    agreement can hide a low-resource failure). Span-level F1:
    exact-offset match F1 primary, character-overlap >= 50% F1
-   secondary, severity unweighted (the judge emits bare pairs); NOT
-   in `review_import.py`, computed ad hoc. The judge/human comparison
+   secondary, severity unweighted (the 12B judge emits bare pairs;
+   update to the tolerant shim on Appendix-B adoption); NOT in
+   `review_import.py`, computed ad hoc. The judge/human comparison
    needs a span-normalization shim first: wrap each bare `[start,
    end]` pair as `{start, end, severity: "major", category: "other",
    note: "judge-bare-span"}` (see `paper/JUDGE_SMOKE.md` finding 2).
@@ -103,12 +104,12 @@ is directional-only; it cannot overturn a null or confirm equivalence.
 
 ## 4. Cost estimate vs measured headroom
 
-Ledger state 2026-12-18 (two routes agree: direct sum and
-`python -m pipeline.modal_runner.budget status`): $224.46 of the $280
-cap across 315 jobs (judge smoke included), headroom $55.54. Split:
-A100 $209.69, A10G $13.30, L40S $1.46. Rates are operator estimates
-(`configs/modal_rates.yaml`, L40S $0.95/hr); re-verify against
-modal.com/pricing before the sweep.
+Ledger state 2026-12-20 (two routes agree: direct sum and
+`python -m pipeline.modal_runner.budget status`): $224.60 of the $280
+cap across 316 jobs (both judge smokes included), headroom $55.40.
+Split: A100 $209.69, A10G $13.30, L40S $1.60. Rates are operator
+estimates (`configs/modal_rates.yaml`, L40S $0.95/hr); re-verify
+against modal.com/pricing before the sweep.
 
 Measured sweep estimate (smoke 2026-12-18, `paper/JUDGE_SMOKE.md`):
 cold start 361 s (~$0.10); main batch 0.82 s/call, so 1310 calls cost
@@ -119,6 +120,15 @@ the variance is explained (or bounded with a threaded caller +
 per-call timeout and a re-measured rate). Do not submit the sweep if
 the re-measured estimate passes the $5 sweep cap ($45+ buffer kept
 regardless).
+
+24B alternative (smoke 2026-12-20, `paper/JUDGE_SMOKE.md`): cold
+start 280 s (~$0.08); main batch mean 6.6 s/call with explained
+(output-length-driven) latency, so 1310 calls cost ~2.4 h warm
+(~$2.30) for a ~$2.40 total, inside the $5 sweep cap. No 87 s/call
+anomaly was seen, but the threaded caller + per-call timeout
+requirement stands. The $2 triage sub-cap below does not cover the
+24B sweep; re-split caps on adoption (proposal: triage $3, sweep
+$5 unchanged).
 
 Caps for the judge track: smoke $0.50, probe $1, triage $2, sweep $5;
 hard total cap $10.
@@ -191,3 +201,43 @@ amendments with a date; `docs/methodology.md` itself stays frozen.
 > score 0 and span the whole translation") and re-run the 4 smoke
 > controls plus the section-2 probe before any paper use. No other
 > prompt change; temperature, seed, and schema unchanged.
+
+## Appendix B. Proposed methodology amendment (PENDING, not adopted)
+
+Status: draft. Adopt by recording it in `docs/experiments.md`
+amendments with a date; `docs/methodology.md` itself stays frozen.
+`configs/datagenerator/gate.yaml` keeps the 12B default until
+adoption; every 24B run passes the judge explicitly
+(`judge_model` + `judge_base_url`).
+
+> Judge pin change (12B bf16 -> 24B FP8): replace the pinned judge
+> `google/gemma-4-12B-it` (methodology s6) with
+> `mistralai/Mistral-Small-3.2-24B-Instruct-2506` served with vLLM
+> online FP8 (`--quantization fp8` via `QC_SERVE_EXTRA_ARGS`) on one
+> Modal L40S. Evidence: 2026-12-20 smoke on the same 20 rows + 4
+> controls as the 12B smoke, 24/24 valid JSON, cold start 280 s,
+> per-call min 0.8 / p50 6.1 (upper-median; interpolated 6.0) /
+> max 15.4 s, main esa 80-95
+> (mean 90.8) vs the 12B's twenty 100s, controls echo 100 /
+> truncated 0 / numbers 70 / normal 85 (`paper/JUDGE_SMOKE.md` 24B
+> section, wandb `judge-smoke-gsm8k-id-mistral24B-fp8`, ledger
+> `judge-smoke-gsm8k-id-mistral24B-fp8` $0.14). Rationale: the only
+> candidate with card-declared `id`/`ms` support, Apache-2.0,
+> ungated, natively vLLM-supported, and more discriminating on
+> clean rows. FP8 caveat: scores come from W8A8 quantization at
+> load with no bf16 reference (an 80 GB card would be needed);
+> span quality under quant is unverified against full precision.
+> Cost: sweep re-estimate ~$2.40 (1310 calls x ~6.6 s), inside the
+> $5 sweep cap; re-split triage $2 -> $3 on adoption. Adoption
+> requires, in order: (1) the Appendix A echo-guard prompt change
+> (the blind spot persists at 24B: echo scores 100); (2) a tolerant
+> span-normalization shim for the 24B's dict-shaped, inconsistent
+> spans (only 1/24 responses match bare `[start, end]`); (3) the
+> section-2 probe re-run with the 24B judge passing the adoption
+> bar on both probe languages. Serve command on adoption:
+> `QC_SERVE_MODEL_ID=mistralai/Mistral-Small-3.2-24B-Instruct-2506
+> QC_SERVE_GPU=L40S QC_SERVE_EXTRA_ARGS='--quantization fp8'
+> MODAL_IMAGE_BUILDER_VERSION=2025.06 modal deploy
+> pipeline/evals/serve_modal.py`; gate runs add
+> `judge_model=mistralai/Mistral-Small-3.2-24B-Instruct-2506
+> judge_base_url=$ENDPOINT/v1`.

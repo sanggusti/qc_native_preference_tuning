@@ -5,9 +5,14 @@ Every number is parsed from a committed source at build time; nothing is
 hand-copied. Reader labels follow `paper/GLOSSARY.md`. Figures ship as
 300 dpi PNG + PDF pairs; captions live in `paper/figures/CAPTIONS.md`.
 Booktabs `.tex` versions ship next to T1-T7 and T9 (T8 pending ships
-none). Wide figures (F1, F5, F7, F11) are drawn for double-column
-(`figure*`) placement; the rest fit a single column. No paid runs were
-submitted for these assets.
+none). Style: 3.5in single-column / 7.2in double-column widths (standard
+widths; the venue template is not pinned yet), DejaVu Sans 10 bold
+titles / 9 axes / 8 ticks / 7-8 annotations / 11 bold panel letters,
+Okabe-Ito accents, single-hue Blues sequential maps, y-only light grids,
+legends outside the data area, no in-figure design subtitles (the design
+cell lives in the caption). Double-column (`figure*`) figures: F1-F8,
+F11-F14; single-column: F9, F10. No paid runs were submitted for these
+assets.
 
 ## Tables (`paper/tables/`)
 
@@ -23,25 +28,28 @@ submitted for these assets.
 | T8_regression_native_did_PENDING.md | PLACEHOLDER: no source yet (flagged INTERNAL, not for publication) | BLOCKED on analysis (zero-GPU): Reg(L) + native DiD from existing logs/s01c_language_medium + sanggusti/gsm8k-*-pro1 flags; helpers pipeline/evals/pro1_did.py, src/analysis/inference.py |
 | T9_exposure_consistency.md | results/tier1_discopop/tier1.md:83-96 (gaps, verdict, tau; identical gaps in results/tier1/tier1.md:69-84) | Verdict is sign/rank only; exposure and tokenizer stay confounded |
 | QUALITATIVE.md | logs/s01c_language_medium full .eval logs + export.json (verdicts cross-checked) | 9 examples: 6 paired wins, output-language convergence, pro1 pair, cap note |
+| results/ban_pilot/ban_pilot.md (report only, no figure) | logs/s01c_language_medium/gsm8k/ban/native_dev_pilot + base + en/regression_dev_pilot-ban exports and .evals, results/tier2/tier2.md en row, configs/series/s01c_language_medium.yaml pins; built by pipeline/evals/ban_pilot_report.py | Single replicate (r1, below-pin data): descriptive levels only, no Delta/equivalence/family/ranking claim; ban stays parked from Holm-9 |
 | REFERENCES.md | arXiv ids grepped in-repo (pointers per entry) | "Standard" entries re-verify before submitting |
 
 ## Figures (`paper/figures/`, PNG + PDF)
 
 | Artifact | Source | Limitation |
 |---|---|---|
-| F1_as_run_design | Redrawn (docs/diagrams/language_medium_design.* is stale: tier text contradicts as-run) | Schematic, not data; reader labels (no tier/k/DiD/E7 jargon); top row runs left to right |
-| F2_primary_family_tier0 | results/tier0_pooled/tier0.md:26-32 (replaces results/tier0_pooled/contrasts.png red/green) | Grey band + dark zero line per accessibility plan |
-| F3_primary_family_tier2 | results/tier2/tier2.md:33-41 | Banjarese starred (provisional translator) |
-| F4a_method_efficacy | results/tier1_discopop/tier1.md:37-48 + results/tier2_methods/tier2_methods.md:21-22 | Two panels split by BH family (24-contrast core panel + separate Banjarese panel); filled = BH-significant, decoded in-figure |
-| F4b_english_cost | results/tier1_discopop/tier1.md:49-60 + results/tier2_methods/tier2_methods.md:23-24 | All open markers (BH-null) |
-| F5_exposure_gsm8k | data/covariates/bits_per_byte.json + fertility.json, results/baseline/baseline_table.md, results/baseline/flores_quality.md | English has no translator chrF (grey star); viridis kept; ace/bug + bjn/min overlaps fixed with manual offsets |
-| F6_baseline_levels | results/baseline/baseline_table.md + results/baseline-contrast/baseline_table.md (gsm8k rows) | Plain-word floor/ceiling labels; medpool panel not built (single-benchmark paper scope pending owner call) |
-| F7_discordance_gsm8k | results/baseline/pairs-gsm8k.md (36 pairs) | Symmetric heatmap; diagonal is 0 by construction |
-| F8_contamination_did | results/pro1/did.md:7-14 | Same caveats as T6 |
-| F9_pro1_pipeline | results/pro1/coverage.md:7-15 (English counts + cross-language solved range) | English counts shown; other languages differ by a few items |
-| F10_recipe_dose_response | results/recipe/recipe_table.md:3-6 | gsm8k-en only; id pilot rows live in T7 |
-| F11_recipe_flips | results/recipe/flips.md (4 headline rows) | Accessible palette (orange/blue, not red/green); medpool r2 row omitted (mirrors r1) |
-| CAPTIONS.md | Written for the stems above | Each caption states n, scorer/interval, and the takeaway |
+| F1_as_run_design | Numbered stages parsed: test n + replicate count from results/tier2/tier2.md, language count from results/baseline/baseline_table.md, base count from configs/series/s01_language_medium.yaml, solved range from results/pro1/coverage.md (docs/diagrams/language_medium_design.* is stale: tier text contradicts as-run) | Schematic; reader labels (no tier/k/DiD/E7 jargon); stages 1-4 run left to right; "8 reps" shortens "8 replicates" for box width |
+| F2_primary_family_tier0 | results/tier0_pooled/tier0.md:26-32 (replaces results/tier0_pooled/contrasts.png red/green) | Grey band + dark zero line per accessibility plan; filled = Holm-different, decoded in-figure |
+| F3_primary_family_tier2 | results/tier2/tier2.md:33-41 | Banjarese starred (provisional translator); marker fill follows F2 |
+| F4_methods | results/tier1_discopop/tier1.md:37-60 + results/tier2_methods/tier2_methods.md:21-24 (merges the retired F4a/F4b stems into one (a)/(b) figure with shared rows) | Core band under one 24-contrast BH family, Banjarese band under a separate 4-contrast family; filled = BH-significant, decoded in-figure; (b) is all-null |
+| F5_exposure_gsm8k | data/covariates/bits_per_byte.json + fertility.json, results/baseline/baseline_table.md, results/baseline/flores_quality.md | English has no translator chrF (grey star); single-hue Blues scale (higher chrF darker); haloed labels with manual offsets |
+| F6_baseline_levels | results/baseline/baseline_table.md + results/baseline-contrast/baseline_table.md (gsm8k rows) | Both bases confirmed present in every language (wide jv/su/min gaps once read as missing markers); faint connectors pair the bases; medpool panel not built (single-benchmark paper scope pending owner call) |
+| F7_discordance_gsm8k | results/baseline/pairs-gsm8k.md (36 pairs) | Symmetric heatmap; diagonal is 0 by construction; Blues map with luminance-ruled cell text, grid off |
+| F8_contamination_did | results/pro1/did.md:7-14 | Same caveats as T6; filled = BH-significant, decoded in-figure |
+| F9_pro1_pipeline | results/pro1/coverage.md:7-15 (groups) + :21-29 (reason breakdown); stage arithmetic asserted (1319 = 239 + 731 + 0 + 349 for English) | Vertical funnel; English counts shown, cross-language ranges parsed; old "731 screened" wording was ambiguous (731 are dropped, 588 kept) |
+| F10_recipe_dose_response | results/recipe/recipe_table.md:3-6 | gsm8k-en only; id pilot rows live in T7; y starts at 0.5 (caption notes it); star = low-LR deviation |
+| F11_recipe_flips | results/recipe/flips.md (4 headline rows) | Shares (not counts), so the medpool n=250 arm is comparable; medpool r2 row omitted (mirrors r1) |
+| F12_replicate_spread | 112 export.json cells (logs/s01b_language_medium + logs/s01c_language_medium gsm8k primary-r1..r8; n=1319 asserted per cell) | Jittered dots + cell-mean diamonds; twin-pooled r1-r3 ride the s01b tree (see tier2 provenance) |
+| F13_rft_coverage | Row counts from data/rft/gsm8k-*-train-rft{,-pairs}.jsonl; pins from configs/series/s01c_language_medium.yaml (sft/pref min_coverage x 1000-row pool per docs/experiments.md ledger rows 105/107) | Red edges flag below-pin bars (names in caption, parsed at build time); pool size is a cited constant, asserted as an upper bound |
+| F14_tuned_levels | results/tier2/tier2.md:13-27 (cell means + two-level bootstrap 95%) | y starts at 0.2 (caption notes it); F2/F3 gaps are differences between these levels |
+| CAPTIONS.md | Written for the stems above (F13 pin numbers + flagged bars substituted from parsed values at build time) | Each caption states n, scorer/interval, and the takeaway |
 
 ## Deliberately not built (per plan OUT list + audit)
 

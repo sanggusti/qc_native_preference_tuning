@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 PAPER = Path(__file__).resolve().parents[1] / "paper"
 
 TABLES = [
@@ -31,8 +33,7 @@ FIGURES = [
     "F1_as_run_design",
     "F2_primary_family_tier0",
     "F3_primary_family_tier2",
-    "F4a_method_efficacy",
-    "F4b_english_cost",
+    "F4_methods",
     "F5_exposure_gsm8k",
     "F6_baseline_levels",
     "F7_discordance_gsm8k",
@@ -40,6 +41,9 @@ FIGURES = [
     "F9_pro1_pipeline",
     "F10_recipe_dose_response",
     "F11_recipe_flips",
+    "F12_replicate_spread",
+    "F13_rft_coverage",
+    "F14_tuned_levels",
 ]
 
 # Internal jargon that must never leak into a paper table (glossary applied).
@@ -81,6 +85,66 @@ def test_latex_versions_exist_for_built_tables():
         assert "\\begin{table}" in text, stem
         assert "\\toprule" in text, stem
     assert not (PAPER / "tables" / "T8_regression_native_did_PENDING.tex").exists()
+
+
+SHOWCASE_CELLS = {
+    "id": ["native", "english_anchor"],
+    "jv": ["native", "english_anchor", "indonesian_anchor"],
+    "su": ["native", "english_anchor", "indonesian_anchor"],
+    "min": ["native", "english_anchor", "indonesian_anchor"],
+    "bjn": ["native", "english_anchor", "indonesian_anchor"],
+}
+
+
+def test_showcase_figures_trace_to_local_sources():
+    import json
+
+    root = PAPER.parent
+    probe = (root / "logs" / "s01b_language_medium" / "gsm8k" / "id"
+             / "native" / "primary-r1" / "export.json")
+    if not probe.exists():
+        pytest.skip("no local eval exports (git-ignored logs/)")
+    # F12: 14 family cells x 8 replicates, n=1319 each (r1-r3 ride s01b
+    # twins except bjn, which keeps all 8 under s01c).
+    n = 0
+    for lang, conds in SHOWCASE_CELLS.items():
+        for cond in conds:
+            for rep in range(1, 9):
+                series = ("s01b_language_medium"
+                          if (lang != "bjn" and rep <= 3)
+                          else "s01c_language_medium")
+                path = (root / "logs" / series / "gsm8k" / lang / cond
+                        / f"primary-r{rep}" / "export.json")
+                assert path.exists(), path
+                assert json.load(open(path))["n"] == 1319, path
+                n += 1
+    assert n == 112
+    # F13: mined rows per language (git-ignored sampling output).
+    for lang in ["en", "id", "jv", "su", "min", "bjn", "ban"]:
+        for suffix in ("-train-rft.jsonl", "-train-rft-pairs.jsonl"):
+            path = root / "data/rft" / f"gsm8k-{lang}{suffix}"
+            assert path.stat().st_size > 0, path
+
+
+def test_showcase_figures_trace_to_committed_sources():
+    import yaml
+
+    root = PAPER.parent
+    # F13: series coverage pins feed the pin lines and caption.
+    series = yaml.safe_load(open(
+        root / "configs/series/s01c_language_medium.yaml"))
+    assert series["sft"]["min_coverage"] == 0.35
+    assert series["pref"]["min_coverage"] == 0.30
+    # F14: 15 tier-2 cell rows feed the tuned levels.
+    lines = (root / "results/tier2/tier2.md").read_text().splitlines()
+    body = [ln for ln in lines[11:27] if ln.startswith("|")]
+    assert len(body) == 16  # separator + 15 cell rows
+    # F13 caption carries parsed pins and flags, no placeholders left.
+    captions = (PAPER / "figures" / "CAPTIONS.md").read_text()
+    assert "F13_SFT_PIN" not in captions
+    assert "F13_PREF_PIN" not in captions
+    assert "F13_FLAGGED" not in captions
+    assert "350" in captions and "300" in captions
 
 
 def test_t2_row_count_matches_source_family():

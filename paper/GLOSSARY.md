@@ -22,11 +22,16 @@ on English.
 | E7 | Exposure-consistency check across the two bases |
 | pro1 | Fresh-number re-instantiation of each test item |
 | sft_check | Backend check (deferred: coincided with native English/Indonesian) |
+| coverage pin | Minimum kept RFT rows for a language's matrix cells (SFT 0.35 / preference 0.30 of 1000 sampled train rows) |
+| cell mean | Mean accuracy over a cell's 8 replicates (F12 black diamond) |
+| RFT traces / RFT pairs | Kept correct traces (SFT input) / chosen-rejected pairs (preference-tuning input) |
+| parked | Held out of a family or block until its gate clears |
 
 Figure short forms (sanctioned; the long forms above read in text):
 English-vs-native, Pivot-vs-native, KTO, DPO, SFT, RFT-SFT,
 method block, main family, second base, exposure check,
-contamination check.
+contamination check, coverage pin, cell mean, RFT traces, RFT pairs,
+reps (F1 box width; "8 replicates" in the caption).
 
 One-liners: chrF = character-F overlap against the reference
 translation (0-100); fertility = tokens per word under a named

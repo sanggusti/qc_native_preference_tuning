@@ -26,10 +26,26 @@ import numpy as np  # noqa: E402
 
 from src.analysis.report import render_markdown_table  # noqa: E402
 
+# Shared top-venue style: single-column 3.5in / double-column 7.2in
+# (standard widths; the target venue template is not pinned yet, so every
+# figure is checked readable at its drawn size). DejaVu Sans throughout:
+# 10pt bold titles, 9pt axes labels, 8pt ticks, 7-8pt annotations,
+# 11pt bold multipanel letters. Colorblind-safe Okabe-Ito accents on
+# black/white data ink; single-hue Blues sequential maps (never viridis);
+# y-only light grids; legends outside the data area; no in-figure design
+# subtitles (the design cell lives in the caption).
 plt.rcParams.update({
     "figure.dpi": 150,
-    "font.size": 10,
+    "font.family": "sans-serif",
+    "font.size": 9,
+    "axes.titlesize": 10,
+    "axes.titleweight": "bold",
+    "axes.labelsize": 9,
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
+    "legend.fontsize": 8,
     "axes.grid": True,
+    "axes.grid.axis": "y",
     "grid.alpha": 0.3,
     "axes.axisbelow": True,
 })
@@ -38,8 +54,13 @@ PAPER = PROJECT_ROOT / "paper"
 TABLES = PAPER / "tables"
 FIGURES = PAPER / "figures"
 
+COL_W, PAGE_W = 3.5, 7.2
+
 # Okabe-Ito accessible palette; forests use grey band + dark zero line.
-BLUE, ORANGE, GREY_BAND, ZERO = "#0072b2", "#d55e00", "#bbbbbb", "#333333"
+BLUE, ORANGE, GREEN = "#0072b2", "#d55e00", "#009e73"
+GREY_BAND, ZERO = "#bbbbbb", "#333333"
+TINT_BLUE, TINT_ORANGE, TINT_GREY = "#dceefb", "#fde4cf", "#e8e8e8"
+SEQ_CMAP = "Blues"
 
 LANG_NAMES = {
     "en": "English", "id": "Indonesian", "jv": "Javanese",
@@ -119,19 +140,44 @@ def savefig(fig: plt.Figure, stem: str) -> list[Path]:
     return outs
 
 
+def panel_letter(ax: plt.Axes, letter: str) -> None:
+    """Bold (a)/(b) tag above the upper-left corner of a panel."""
+    ax.text(0, 1.03, f"({letter})", transform=ax.transAxes, fontsize=11,
+            fontweight="bold", va="bottom", ha="left")
+
+
+def legend_below(ax: plt.Axes, handles, ncol: int = 3) -> None:
+    """Horizontal legend under the axes, clear of the data area.
+
+    Must be called after tight_layout; savefig's tight bbox keeps it.
+    """
+    ax.legend(handles=handles, loc="upper center",
+              bbox_to_anchor=(0.5, -0.20), ncol=ncol, frameon=True,
+              facecolor="white", edgecolor="#999999")
+
+
+def sig_handles(label: str):
+    """Filled/open marker legend pair for a significance rule."""
+    from matplotlib.lines import Line2D
+
+    return [
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="black",
+               markeredgecolor="black", label=f"Filled = {label}"),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="white",
+               markeredgecolor="black", label="Open = null"),
+    ]
+
+
 def forest(labels, estimates, lower, upper, title, xlabel, bound=3.0,
-           sig=None, stem="forest", order=None, break_after=None,
-           break_labels=None, subtitle=None):
+           sig=None, sig_label="significant (5%)", stem="forest",
+           order=None):
     """Accessible forest plot: grey equivalence band, dark zero line.
 
     sig: optional list of bool; significant rows get filled markers
     (always decoded by an in-figure legend, never by caption alone).
     order: explicit row order (position -> input index); default sorts
-    by estimate. break_after: draw a family separator after that many
-    rows from the bottom, with break_labels (bottom, top) panel tags.
+    by estimate. Double-column width; legend sits below the axes.
     """
-    from matplotlib.lines import Line2D
-
     if order is None:
         order = sorted(range(len(labels)), key=lambda i: estimates[i])
     labels = [labels[i] for i in order]
@@ -141,9 +187,9 @@ def forest(labels, estimates, lower, upper, title, xlabel, bound=3.0,
     if sig is not None:
         sig = [sig[i] for i in order]
     pos = list(range(len(labels)))
-    fig, ax = plt.subplots(figsize=(7.5, max(2.8, 0.55 * len(labels) + 1.2)))
+    fig, ax = plt.subplots(figsize=(PAGE_W, 0.50 * len(labels) + 1.9))
     if bound is not None:
-        ax.axvspan(-bound, bound, color=GREY_BAND, alpha=0.45)
+        ax.axvspan(-bound, bound, color=GREY_BAND, alpha=0.45, zorder=0)
     for i, _ in enumerate(pos):
         face = "black" if (sig is None or sig[i]) else "white"
         ax.errorbar([estimates[i]], [i],
@@ -151,45 +197,22 @@ def forest(labels, estimates, lower, upper, title, xlabel, bound=3.0,
                           [upper[i] - estimates[i]]],
                     fmt="o", capsize=3, color="black",
                     ecolor="#444444", markerfacecolor=face,
-                    markeredgecolor="black")
-    ax.axvline(0, color=ZERO, linewidth=1.2)
-    if break_after is not None:
-        import matplotlib.transforms as mtransforms
-
-        ax.axhline(break_after - 0.5, color=ZERO, linestyle="--",
-                   linewidth=1)
-        if break_labels is not None:
-            blend = mtransforms.blended_transform_factory(
-                ax.transAxes, ax.transData)
-            ax.text(0.98, (break_after - 1) / 2, break_labels[0],
-                    transform=blend, fontsize=8, style="italic",
-                    va="center", ha="right")
-            ax.text(0.98, (break_after + len(labels) - 1) / 2,
-                    break_labels[1], transform=blend, fontsize=8,
-                    style="italic", va="center", ha="right")
+                    markeredgecolor="black", zorder=3)
+    ax.axvline(0, color=ZERO, linewidth=1.2, zorder=4)
     ax.set_yticks(pos)
     ax.set_yticklabels(labels)
     ax.set_xlabel(xlabel)
-    ax.set_title(title)
-    if subtitle is not None:
-        ax.text(0.5, 1.04, subtitle, transform=ax.transAxes, ha="center",
-                fontsize=9)
+    ax.set_title(title, pad=8)
     handles = []
     if bound is not None:
         import matplotlib.patches as mpatches
         handles.append(mpatches.Patch(color=GREY_BAND, alpha=0.45,
                                       label="Equivalence band (±3 pts)"))
     if sig is not None:
-        handles.append(Line2D([0], [0], marker="o", color="w",
-                               markerfacecolor="black",
-                               markeredgecolor="black",
-                               label="Filled = significant (5%)"))
-        handles.append(Line2D([0], [0], marker="o", color="w",
-                               markerfacecolor="white",
-                               markeredgecolor="black", label="Open = null"))
-    if handles:
-        ax.legend(handles=handles, loc="lower right", fontsize=8)
+        handles.extend(sig_handles(sig_label))
     fig.tight_layout()
+    if handles:
+        legend_below(ax, handles, ncol=len(handles))
     return savefig(fig, stem)
 
 
@@ -695,71 +718,139 @@ def _contrast_data(src: Path, start: int, end: int):
 
 
 def build_F1() -> list[Path]:
-    """As-run design diagram (redrawn; the docs/diagrams version is stale)."""
-    fig, ax = plt.subplots(figsize=(10, 5.5))
+    """As-run design diagram (redrawn; the docs/diagrams version is stale).
+
+    Numbered stages in tinted rounded boxes inside dashed group frames.
+    Counts are parsed at build time: test n and replicate count from the
+    tier-2 report, language/base counts from the baseline table and the
+    baseline series, solved range from the pro1 coverage table.
+    """
+    import matplotlib.patches as mpatches
+
+    tier2_lines = (PROJECT_ROOT / "results/tier2/tier2.md").read_text()
+    n_rep = len(re.findall(r"replicates \[([\d, ]+)\]", tier2_lines)[0]
+                   .split(","))
+    first_cell = _family_rows(PROJECT_ROOT / "results/tier2/tier2.md",
+                              11, 13)[0]
+    n_test = int(int(first_cell["n"]) / int(first_cell["replicates"]))
+    n_lang = len([r for r in parse_md_table(
+        PROJECT_ROOT / "results/baseline/baseline_table.md")
+        if r["benchmark"] == "gsm8k"])
+    import yaml
+    base_models = yaml.safe_load(
+        open(PROJECT_ROOT / "configs/series/s01_language_medium.yaml")
+    )["base_models"]
+    n_base = len(base_models)
+    solved = [int(r["solved"]) for r in _family_rows(
+        PROJECT_ROOT / "results/pro1/coverage.md", 5, 15)]
+    lo_s, hi_s = min(solved), max(solved)
+
+    fig, ax = plt.subplots(figsize=(PAGE_W, 4.3))
     ax.set_xlim(0, 10)
-    ax.set_ylim(0, 6)
+    ax.set_ylim(0, 6.2)
     ax.axis("off")
-    ax.set_title("As-run design (GSM8K; finetuned phases Qwen 3.5 2B)",
-                 fontsize=12)
+    ax.set_title("As-Run Design (GSM8K; Tuned Phases on Qwen 3.5 2B)",
+                 pad=10)
+    # Dashed group frames with rail labels.
+    for x0, x1, label in [(0.1, 4.9, "Pilots"), (4.95, 9.9, "Main run"),
+                          (0.15, 6.6, "Checks")]:
+        y0, y1 = (2.85, 5.35) if label != "Checks" else (0.75, 2.55)
+        ax.add_patch(mpatches.FancyBboxPatch(
+            (x0, y0), x1 - x0, y1 - y0, boxstyle="round,pad=0.02",
+            facecolor="none", edgecolor="#888888", linestyle="--",
+            linewidth=1))
+        ax.text(x0 + 0.08, y1 - 0.08, label, fontsize=7, style="italic",
+                color="#666666", va="top", ha="left")
     boxes = [
-        (0.3, 3.4, 2.0, 1.6, "Baseline\n9 langs x 2 bases\nuntuned, n=1319"),
-        (2.7, 3.4, 2.0, 1.6, "Recipe pilot\ntranslated SFT harms\nnative traces repair"),
-        (5.1, 3.4, 2.0, 1.6, "Main family\nnative vs English\nvs pivot (8 replicates)"),
-        (7.5, 3.4, 2.0, 1.6, "Method block\nKTO/DPO vs SFT\n+ English cost"),
-        (5.1, 1.0, 2.0, 1.6, "Exposure check\nsecond base\nsign + rank"),
-        (2.7, 1.0, 2.0, 1.6, "Contamination check\nfresh-number split\nn ~ 240/pair"),
-        (7.5, 1.0, 2.0, 1.6, "NOT RUN\npooled tuning, medpool\ntuning, 2nd opinion"),
+        # x, y, w, h, stage, title, detail, fill, edge
+        (0.25, 3.55, 2.15, 1.35, "1", "Baseline",
+         f"{n_lang} langs, {n_base} bases\nn={n_test} untuned",
+         TINT_BLUE, BLUE),
+        (2.6, 3.55, 2.15, 1.35, "2", "Recipe pilot",
+         "SFT harms;\nRFT traces repair", TINT_BLUE, BLUE),
+        (5.1, 3.55, 2.15, 1.35, "3", "Main family",
+         f"native vs English\nvs pivot, {n_rep} reps",
+         TINT_BLUE, BLUE),
+        (7.45, 3.55, 2.15, 1.35, "4", "Method block",
+         "KTO/DPO vs SFT\n+ English cost", TINT_BLUE, BLUE),
+        (0.35, 1.05, 2.9, 1.15, "5", "Contamination check",
+         f"fresh-number split\nsolved {lo_s}-{hi_s}/pair", TINT_GREY, ZERO),
+        (3.45, 1.05, 2.9, 1.15, "6", "Exposure check",
+         "second base\nsign/rank consistency", TINT_GREY, ZERO),
+        (7.45, 1.05, 2.0, 1.15, "", "NOT RUN",
+         "pooled tuning\nmedpool tuning\n2nd-opinion splits",
+         TINT_ORANGE, ORANGE),
     ]
-    for x, y, w, h, text in boxes:
-        face = "#f0f0f0" if text.startswith("NOT") else "white"
-        edge = ORANGE if text.startswith("NOT") else BLUE
-        rect = plt.Rectangle((x, y), w, h, facecolor=face, edgecolor=edge,
-                             linewidth=1.5)
-        ax.add_patch(rect)
-        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center",
-                fontsize=9)
-    for (x1, y1, w1, _h1, _), (x2, y2, _w2, h2, _) in zip(boxes[:3], boxes[1:4], strict=True):
-        ax.annotate("", xy=(x2, y2 + h2 / 2), xytext=(x1 + w1, y1 + 0.8),
+    for x, y, w, h, stage, title, detail, face, edge in boxes:
+        ax.add_patch(mpatches.FancyBboxPatch(
+            (x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.12",
+            facecolor=face, edgecolor=edge, linewidth=1.5))
+        ax.text(x + 0.12, y + h - 0.12, stage, fontsize=7,
+                fontweight="bold", color=edge, va="top", ha="left")
+        ax.text(x + w / 2, y + h / 2 - 0.08, f"{title}\n{detail}",
+                ha="center", va="center", fontsize=7,
+                fontweight="bold")
+    arrows = [((2.4, 4.22), (2.6, 4.22)),
+              ((4.75, 4.22), (5.1, 4.22)),
+              ((7.25, 4.22), (7.45, 4.22)),
+              ((6.17, 3.55), (6.17, 2.2)),
+              ((1.32, 3.55), (1.32, 2.2))]
+    for (x1, y1), (x2, y2) in arrows:
+        ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
                     arrowprops={"arrowstyle": "->", "color": ZERO})
-    ax.annotate("", xy=(6.1, 2.6), xytext=(6.1, 3.4),
-                arrowprops={"arrowstyle": "->", "color": ZERO})
-    ax.annotate("", xy=(3.7, 2.6), xytext=(1.3, 3.4),
-                arrowprops={"arrowstyle": "->", "color": ZERO})
-    ax.text(5, 0.35, "Equivalence bound 3 pts (TOST); Holm primary, BH "
-            "exploratory. Top row runs left to right; checks attach as shown.",
-            ha="center", fontsize=9, style="italic")
-    fig.tight_layout()
+    ax.text(5, 0.25, "Equivalence bound 3 pts (TOST); Holm primary, BH "
+            "exploratory. Stages 1-4 run left to right; checks attach "
+            "as shown.", ha="center", fontsize=7, style="italic")
     return savefig(fig, "F1_as_run_design")
 
 
-SUBTITLE_CELL = ("Qwen 3.5 2B, GSM8K, n = 10552/cell, "
-                   "two-level bootstrap 95%")
+def _contrast_data(src: Path, start: int, end: int):
+    fam = _family_rows(src, start, end)
+    labels, est, lo, hi, keys, sig = [], [], [], [], [], []
+    for r in fam:
+        short = ("English-vs-native" if r["contrast"] == "Delta_en"
+                 else "Pivot-vs-native")
+        labels.append(f"{LANG_NAMES.get(r['language'], r['language'])}: {short}")
+        est.append(fnum(r["estimate"]))
+        lo.append(fnum(r["lo95"]))
+        hi.append(fnum(r["hi95"]))
+        keys.append((LANG_ORDER[r["language"]],
+                     0 if r["contrast"] == "Delta_en" else 1))
+        sig.append(r["difference"].strip() == "different")
+    return labels, est, lo, hi, keys, sig
 
 
 def build_F2_F3():
-    labels, est, lo, hi, keys = _contrast_data(
+    labels, est, lo, hi, keys, sig = _contrast_data(
         PROJECT_ROOT / "results/tier0_pooled/tier0.md", 24, 32)
     order = sorted(range(len(labels)), key=lambda i: keys[i])
     f2 = forest(labels, est, lo, hi,
-                "Native vs anchor tuning (main family, 8 replicates)",
+                "Native vs Anchor Tuning (Main Family, 8 Replicates)",
                 "Accuracy points (negative favors native tuning)",
-                stem="F2_primary_family_tier0", order=order,
-                subtitle=SUBTITLE_CELL)
-    labels, est, lo, hi, keys = _contrast_data(
+                stem="F2_primary_family_tier0", order=order, sig=sig,
+                sig_label="Holm-different")
+    labels, est, lo, hi, keys, sig = _contrast_data(
         PROJECT_ROOT / "results/tier2/tier2.md", 31, 41)
     labels = [lb + (" *" if lb.startswith("Banjarese") else "")
               for lb in labels]
     order = sorted(range(len(labels)), key=lambda i: keys[i])
     f3 = forest(labels, est, lo, hi,
-                "Native vs anchor tuning with Banjarese* (Holm-9)",
+                "Native vs Anchor Tuning With Banjarese* (Holm-9)",
                 "Accuracy points (negative favors native tuning)",
-                stem="F3_primary_family_tier2", order=order,
-                subtitle=SUBTITLE_CELL)
+                stem="F3_primary_family_tier2", order=order, sig=sig,
+                sig_label="Holm-different")
     return f2 + f3
 
 
 def build_F4():
+    """Preference methods vs RFT-SFT: efficacy + English cost side by side.
+
+    One two-panel figure with shared row labels: (a) efficacy on the
+    tuned language, (b) cost on English eval. Rows group the 12 core
+    contrasts (one 24-contrast BH family) above the 2 Banjarese rows
+    (separate 4-contrast BH family); group tags sit at the empty side
+    of each band with a white halo, never over the data.
+    """
     src1 = PROJECT_ROOT / "results/tier1_discopop/tier1.md"
     src2 = PROJECT_ROOT / "results/tier2_methods/tier2_methods.md"
     eff = (_exploratory_rows(src1, 35, 37, 48)
@@ -770,47 +861,84 @@ def build_F4():
              "dpo_discopop-sft": "DPO (DiscoPop)",
              "en-cost:kto": "KTO", "en-cost:dpo_sigmoid": "DPO (sigmoid)",
              "en-cost:dpo_discopop": "DPO (DiscoPop)"}
-    panels = ("Banjarese (separate 4-contrast BH family)",
-              "Four core languages (one 24-contrast BH family)")
 
     def unpack(rows):
-        labels, est, lo, hi, sig, bjn = [], [], [], [], [], []
+        out = []
         for r in rows:
             method, code = _split_label(r["label"])
-            labels.append(f"{LANG_NAMES.get(code, code)}: {short[method]}")
-            est.append(fnum(r["estimate"]))
-            lo.append(fnum(r["lo95"]))
-            hi.append(fnum(r["hi95"]))
-            sig.append(r["p_bh"].startswith("<") or fnum(r["p_bh"]) < 0.05)
-            bjn.append(code == "bjn")
-        return labels, est, lo, hi, sig, bjn
+            out.append({
+                "label": f"{LANG_NAMES.get(code, code)}: {short[method]}",
+                "est": fnum(r["estimate"]), "lo": fnum(r["lo95"]),
+                "hi": fnum(r["hi95"]),
+                "sig": (r["p_bh"].startswith("<")
+                        or fnum(r["p_bh"]) < 0.05),
+                "bjn": code == "bjn",
+            })
+        return out
 
-    def panel_order(est, bjn):
-        bjn_idx = [i for i, b in enumerate(bjn) if b]
-        core = sorted((i for i, b in enumerate(bjn) if not b),
-                      key=lambda i: est[i])
-        return bjn_idx + core
+    eff_rows, cost_rows = unpack(eff), unpack(cost)
+    assert [r["label"] for r in eff_rows] == [r["label"] for r in cost_rows]
+    bjn_idx = [i for i, r in enumerate(eff_rows) if r["bjn"]]
+    core = sorted((i for i, r in enumerate(eff_rows) if not r["bjn"]),
+                  key=lambda i: eff_rows[i]["est"])
+    order = core + bjn_idx
+    n, n_bjn = len(order), len(bjn_idx)
+    labels = [eff_rows[i]["label"] for i in order]
 
-    le, ee, loe, hie, se, be = unpack(eff)
-    f4a = forest(le, ee, loe, hie,
-                 "Preference methods vs RFT-SFT reference",
-                 "Accuracy points (positive favors the method)",
-                 bound=None, sig=se, stem="F4a_method_efficacy",
-                 order=panel_order(ee, be), break_after=2,
-                 break_labels=panels, subtitle=SUBTITLE_CELL)
-    lc, ec, loc, hic, sc, bc = unpack(cost)
-    f4b = forest(lc, ec, loc, hic,
-                 "English-side cost of preference methods",
-                 "Accuracy points on English eval",
-                 bound=None, sig=sc, stem="F4b_english_cost",
-                 order=panel_order(ec, bc), break_after=2,
-                 break_labels=panels, subtitle=SUBTITLE_CELL)
-    return f4a + f4b
+    fig, (ax_l, ax_r) = plt.subplots(
+        1, 2, figsize=(PAGE_W, 0.40 * n + 2.4), sharey=True)
+    for ax, rows, title, xlabel in [
+            (ax_l, eff_rows, "Efficacy vs RFT-SFT Reference",
+             "Points (positive favors the method)"),
+            (ax_r, cost_rows, "English-Side Cost",
+             "Points on English eval (positive favors the method)")]:
+        for pos, i in enumerate(order):
+            r = rows[i]
+            face = "black" if r["sig"] else "white"
+            ax.errorbar([r["est"]], [pos],
+                        xerr=[[r["est"] - r["lo"]], [r["hi"] - r["est"]]],
+                        fmt="o", capsize=3, color="black",
+                        ecolor="#444444", markerfacecolor=face,
+                        markeredgecolor="black", zorder=3)
+        ax.axvline(0, color=ZERO, linewidth=1.2, zorder=4)
+        ax.axhline(n - n_bjn - 0.5, color=ZERO, linestyle="--",
+                   linewidth=1)
+        ax.set_title(title, fontsize=9)
+        ax.set_xlabel(xlabel, fontsize=8)
+    ax_l.set_yticks(range(n))
+    ax_l.set_yticklabels(labels, fontsize=7)
+    ax_r.tick_params(left=False)
+    # Group tags in a padded empty zone left of each band: core fills
+    # the bottom band (best method on top), Banjarese the top band.
+    for ax, rows in [(ax_l, eff_rows), (ax_r, cost_rows)]:
+        xmin = min(r["lo"] for r in rows)
+        pad = (max(r["hi"] for r in rows) - xmin) * 0.12
+        ax.set_xlim(left=xmin - pad)
+        tag_x = xmin - pad + 0.05 * pad
+        ax.text(tag_x, n - n_bjn - 0.7, "Core (BH-24)", fontsize=7,
+                style="italic", va="top", ha="left",
+                bbox={"facecolor": "white", "edgecolor": "none",
+                      "pad": 1.5})
+        ax.text(tag_x, n - 0.7, "Banjarese* (BH-4)", fontsize=7,
+                style="italic", va="top", ha="left",
+                bbox={"facecolor": "white", "edgecolor": "none",
+                      "pad": 1.5})
+    panel_letter(ax_l, "a")
+    panel_letter(ax_r, "b")
+    fig.suptitle("Preference Methods vs the RFT-SFT Reference",
+                 fontsize=10, fontweight="bold", y=0.99)
+    fig.tight_layout()
+    fig.legend(handles=sig_handles("BH-significant"), loc="upper center",
+               bbox_to_anchor=(0.5, -0.01), ncol=2, frameon=True,
+               facecolor="white", edgecolor="#999999")
+    return savefig(fig, "F4_methods")
 
 
 def build_F5() -> list[Path]:
     """Exposure scatter, regenerated from covariates + baseline + chrF."""
     import json
+
+    import matplotlib.patheffects as pe
 
     bpp = json.load(open(PROJECT_ROOT / "data/covariates/bits_per_byte.json"))
     fert = json.load(open(PROJECT_ROOT / "data/covariates/fertility.json"))
@@ -820,41 +948,45 @@ def build_F5() -> list[Path]:
     chrf = {r["language"]: float(r["adapt_median"]) for r in parse_md_table(
         PROJECT_ROOT / "results/baseline/flores_quality.md")}
     codes = ["en", "id", "jv", "su", "min", "ace", "ban", "bjn", "bug"]
-    offsets = {"ace": (-34, 6), "bug": (8, -14), "bjn": (6, 8),
-               "min": (10, 6), "ban": (8, 8)}
+    offsets = {"en": (10, -2), "id": (8, 8), "jv": (-8, 10),
+               "su": (8, -13), "min": (10, 4), "ace": (-30, 2),
+               "ban": (8, 6), "bjn": (8, 8), "bug": (8, -12)}
     xs = [bpp[c]["primary"]["flores"]["bits_per_byte"] for c in codes]
     ys = [acc[c] for c in codes]
     sizes = [80 + 260 * fert[c]["primary"]["tokens_per_word"] / 2.2
              for c in codes]
     # English has no translator chrF (source language): plot it as a star.
-    fig, ax = plt.subplots(figsize=(7.5, 5))
+    fig, ax = plt.subplots(figsize=(PAGE_W, 4.8))
     non_en = [c != "en" for c in codes]
     xs_n = [x for x, k in zip(xs, non_en, strict=True) if k]
     ys_n = [y for y, k in zip(ys, non_en, strict=True) if k]
     sizes_n = [s for s, k in zip(sizes, non_en, strict=True) if k]
     colors_n = [chrf[c] for c, k in zip(codes, non_en, strict=True) if k]
-    sc = ax.scatter(xs_n, ys_n, s=sizes_n, c=colors_n, cmap="viridis",
-                    alpha=0.85, edgecolors="black")
+    sc = ax.scatter(xs_n, ys_n, s=sizes_n, c=colors_n, cmap=SEQ_CMAP,
+                    alpha=0.9, edgecolors="black", linewidths=1.2)
     ax.scatter([xs[0]], [ys[0]], s=[sizes[0]], marker="*",
-               color="#bbbbbb", edgecolors="black", zorder=5)
+               color="#bbbbbb", edgecolors="black", linewidths=1.2,
+               zorder=5)
     for code, x, y in zip(codes, xs, ys, strict=True):
-        dx, dy = offsets.get(code, (5, 5))
-        ax.annotate(code, (x, y), fontsize=10, xytext=(dx, dy),
-                    textcoords="offset points")
-    ax.set_xlim(right=4.2)
-    ax.set_ylim(bottom=0.17)
-    ax.set_xlabel("Bits per byte on FLORES devtest (primary base; higher = rarer)")
+        dx, dy = offsets[code]
+        ax.annotate(code, (x, y), fontsize=9, xytext=(dx, dy),
+                    textcoords="offset points",
+                    path_effects=[pe.withStroke(linewidth=2.5,
+                                                foreground="white")])
+    ax.set_xlim(right=4.25)
+    ax.set_ylim(bottom=0.16)
+    ax.set_xlabel("Bits per byte on FLORES devtest (primary base)")
     ax.set_ylabel("Untuned GSM8K accuracy")
-    ax.set_title("Untuned accuracy vs bits per byte (primary base, GSM8K)")
-    plt.colorbar(sc, ax=ax, label="Translator chrF (FLORES; star = English source)")
+    ax.set_title("Untuned Accuracy vs Bits per Byte (Primary Base, GSM8K)")
+    plt.colorbar(sc, ax=ax, label="Translator chrF (FLORES)")
     size_handles = [
         plt.scatter([], [], s=80 + 260 * tpw / 2.2, color="#bbbbbb",
                     edgecolors="black", label=f"{tpw:.1f} tokens/word")
         for tpw in (1.0, 1.5, 2.0)
     ]
-    size_legend = ax.legend(handles=size_handles, title="Tokenizer fertility",
-                            loc="lower left", fontsize=8)
-    ax.add_artist(size_legend)
+    ax.legend(handles=size_handles, title="Tokenizer fertility",
+              title_fontsize=8, loc="lower left", fontsize=8,
+              handletextpad=0.4, borderpad=0.6)
     fig.tight_layout()
     return savefig(fig, "F5_exposure_gsm8k")
 
@@ -878,23 +1010,35 @@ def build_F6() -> list[Path]:
            [float(cont[c]["wilson_hi"]) - yc[i]])
           for i, c in enumerate(codes)]
     x = np.arange(len(codes))
-    fig, ax = plt.subplots(figsize=(9, 4.8))
+    fig, ax = plt.subplots(figsize=(PAGE_W, 4.2))
+    # Faint connectors pair the two bases per language (the gap is wide
+    # on jv/su/min, which once read as missing markers; both are present).
+    for xi, a, b in zip(x, yp, yc, strict=True):
+        ax.plot([xi - 0.15, xi + 0.15], [a, b], color="#999999",
+                linewidth=1, zorder=1)
     ax.errorbar(x - 0.15, yp, yerr=np.array(ep).T.reshape(2, -1), fmt="o",
-                capsize=3, color=BLUE, ecolor=BLUE, label="Primary (Gemma 3 4B)")
+                capsize=3, color=BLUE, ecolor=BLUE, zorder=3,
+                label="Primary (Gemma 3 4B)")
     ax.errorbar(x + 0.15, yc, yerr=np.array(ec).T.reshape(2, -1), fmt="s",
-                capsize=3, color=ORANGE, ecolor=ORANGE,
+                capsize=3, color=ORANGE, ecolor=ORANGE, zorder=3,
                 label="Contrast (Llama 3.2 3B)")
     ax.axhline(0.15, color=ZERO, linestyle=":", linewidth=1)
     ax.axhline(0.80, color=ZERO, linestyle="--", linewidth=1)
-    ax.text(8.9, 0.16, "floor 0.15", fontsize=8, ha="right",
-            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
-    ax.text(8.9, 0.81, "ceiling 0.80", fontsize=8, ha="right",
-            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
+    import matplotlib.transforms as mtransforms
+
+    blend = mtransforms.blended_transform_factory(ax.transAxes,
+                                                  ax.transData)
+    ax.text(0.99, 0.162, "floor 0.15", transform=blend,
+            fontsize=8, ha="right", va="bottom",
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5})
+    ax.text(0.99, 0.812, "ceiling 0.80", transform=blend,
+            fontsize=8, ha="right", va="bottom",
+            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5})
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=20, ha="right")
     ax.set_ylabel("Untuned GSM8K accuracy (Wilson 95%)")
-    ax.set_title("Baseline accuracy per language and base (n = 1319)")
-    ax.legend(loc="upper right", fontsize=9)
+    ax.set_title("Baseline Accuracy per Language and Base (n = 1319)")
+    ax.legend(loc="upper right", fontsize=8)
     fig.tight_layout()
     return savefig(fig, "F6_baseline_levels")
 
@@ -910,17 +1054,24 @@ def build_F7() -> list[Path]:
         value = float(r["discordance"])
         mat[idx[first], idx[second]] = value
         mat[idx[second], idx[first]] = value
-    fig, ax = plt.subplots(figsize=(7, 6))
-    im = ax.imshow(mat, cmap="viridis", vmin=0, vmax=0.7)
+    fig, ax = plt.subplots(figsize=(PAGE_W, 5.6))
+    cmap = plt.get_cmap(SEQ_CMAP)
+    im = ax.imshow(mat, cmap=cmap, vmin=0, vmax=0.7)
+    ax.grid(False)
     ax.set_xticks(range(len(codes)))
     ax.set_yticks(range(len(codes)))
-    ax.set_xticklabels(codes)
+    ax.set_xticklabels([LANG_NAMES[c] for c in codes], rotation=30,
+                       ha="right")
     ax.set_yticklabels([LANG_NAMES[c] for c in codes])
     for i in range(len(codes)):
         for j in range(len(codes)):
+            # Two-sided luminance rule on the actual cell color.
+            r, g, b, _ = cmap(mat[i, j] / 0.7)
+            luminance = 0.299 * r + 0.587 * g + 0.114 * b
             ax.text(j, i, f"{mat[i, j]:.2f}", ha="center", va="center",
-                    fontsize=7, color="white" if mat[i, j] > 0.35 else "black")
-    ax.set_title("Pair discordance, untuned Gemma 3 4B (GSM8K)")
+                    fontsize=7,
+                    color="white" if luminance < 0.45 else "black")
+    ax.set_title("Pair Discordance, Untuned Gemma 3 4B (GSM8K)")
     plt.colorbar(im, ax=ax, label="Share of items where the pair disagrees")
     fig.tight_layout()
     return savefig(fig, "F7_discordance_gsm8k")
@@ -936,94 +1087,333 @@ def build_F8() -> list[Path]:
     hi = [c[1] for c in ci]
     sig = [r["p_BH"].startswith("<") or fnum(r["p_BH"]) < 0.05 for r in rows]
     return forest(labels, est, lo, hi,
-                  "Contamination diff-in-diff per language (untuned Gemma 3 4B)",
+                  "Contamination Diff-in-Diff per Language "
+                  "(Untuned Gemma 3 4B)",
                   "Points (positive = English drops more)",
-                  bound=None, sig=sig, stem="F8_contamination_did",
-                  subtitle="n ~ 240 solved pairs, two-level bootstrap 95%")
+                  bound=None, sig=sig, sig_label="BH-significant",
+                  stem="F8_contamination_did")
 
 
 def build_F9() -> list[Path]:
-    """Fresh-number pipeline flowchart from the coverage table."""
-    rows = {r["language"]: r for r in _family_rows(
+    """Fresh-number pipeline as a vertical funnel (single column).
+
+    Kept counts flow down the boxes; drop reasons annotate the arrows.
+    English counts shown; cross-language ranges parsed from the group
+    table. Every number comes from results/pro1/coverage.md at build
+    time, and the stage arithmetic is asserted.
+    """
+    import matplotlib.patches as mpatches
+
+    groups = {r["language"]: r for r in _family_rows(
         PROJECT_ROOT / "results/pro1/coverage.md", 5, 15)}
-    en = rows["en"]
-    solved = [int(rows[c]["solved"]) for c in rows]
-    stages = [
-        "Test items\n1319",
-        f"Question screen\n{en['screen']} screened",
-        f"Digit-parallel check\n{en['parallel']} dropped (en)",
-        f"Chain check\n{en['chain']} broken",
-        f"Solved set\n{en['solved']} (en;\nrange {min(solved)}-{max(solved)})",
-    ]
-    fig, ax = plt.subplots(figsize=(11, 2.8))
+    detail = {r["language"]: r for r in _exploratory_rows(
+        PROJECT_ROOT / "results/pro1/coverage.md", 19, 21, 29)}
+    en, en_d = groups["en"], detail["en"]
+    n_test = (int(en["solved"]) + int(en["screen"]) + int(en["parallel"])
+              + int(en["chain"]))
+    assert n_test == 1319, n_test
+    screen = int(en["screen"])
+    wordy = int(en_d["number_words"]) + int(en_d["operator_words"])
+    parallel = int(en["parallel"])
+    par_lo = min(int(r["parallel"]) for r in groups.values())
+    par_hi = max(int(r["parallel"]) for r in groups.values())
+    chain = int(en["chain"])
+    ambig = int(en_d["ambiguous"])
+    solved = int(en["solved"])
+    sol_lo = min(int(r["solved"]) for r in groups.values())
+    sol_hi = max(int(r["solved"]) for r in groups.values())
+    kept_screen = n_test - screen
+    kept_parallel = kept_screen - parallel
+    assert kept_parallel - chain == solved
+
+    fig, ax = plt.subplots(figsize=(COL_W, 5.4))
     ax.set_xlim(0, 10)
-    ax.set_ylim(0, 2)
+    ax.set_ylim(0, 10.4)
     ax.axis("off")
-    ax.set_title("Fresh-number pipeline per language", fontsize=12)
-    n = len(stages)
-    step = 9.6 / n
-    for i, text in enumerate(stages):
-        x = 0.2 + i * step
-        rect = plt.Rectangle((x, 0.78), 1.7, 0.64, facecolor="white",
-                             edgecolor=BLUE, linewidth=1.5)
-        ax.add_patch(rect)
-        ax.text(x + 0.85, 1.1, text, ha="center", va="center", fontsize=9)
-        if i < n - 1:
-            ax.annotate("", xy=(x + step - 0.03, 1.1), xytext=(x + 1.73, 1.1),
-                        arrowprops={"arrowstyle": "->", "color": ZERO})
-    fig.tight_layout()
+    ax.set_title("Fresh-Number Pipeline per Language", pad=10)
+    boxes = [
+        ("1. Test items", f"{n_test} items"),
+        ("2. Screened", f"{kept_screen} kept"),
+        ("3. Digit-parallel", f"{kept_parallel} kept"),
+        ("4. Solved set", f"{solved} (en; {sol_lo}-{sol_hi})"),
+    ]
+    tops = [9.4, 7.15, 4.9, 2.65]
+    bw, bh, cx = 4.6, 1.15, 3.2
+    for (title, count), top in zip(boxes, tops, strict=True):
+        ax.add_patch(mpatches.FancyBboxPatch(
+            (cx - bw / 2, top - bh), bw, bh,
+            boxstyle="round,pad=0.02,rounding_size=0.12",
+            facecolor=TINT_BLUE, edgecolor=BLUE, linewidth=1.5))
+        ax.text(cx, top - bh / 2 + 0.12, title, ha="center",
+                va="center", fontsize=8, fontweight="bold")
+        ax.text(cx, top - bh / 2 - 0.32, count, ha="center",
+                va="center", fontsize=8)
+    drops = [
+        (f"-{screen} fail the screen\n"
+         f"(number/operator words {wordy},\n"
+         f"{screen - wordy} other)"),
+        (f"{parallel} dropped at digit-parallel (en;\n"
+         f"{par_lo}-{par_hi} across langs)"),
+        (f"-{chain} chain breaks\n"
+         f"(ambiguous {ambig},\n"
+         f"{chain - ambig} other)"),
+    ]
+    for top, label in zip(tops[:3], drops, strict=True):
+        mid = top - bh - 0.55
+        ax.annotate("", xy=(cx, top - bh - 1.0),
+                    xytext=(cx, top - bh),
+                    arrowprops={"arrowstyle": "->", "color": ZERO})
+        ax.text(cx + bw / 2 + 0.35, mid + 0.35, label, ha="left",
+                va="center", fontsize=7, color=ZERO)
+    ax.text(5, 0.45, "English counts; the solved total ranges "
+            f"{sol_lo}-{sol_hi} across all nine languages.",
+            ha="center", fontsize=7, style="italic")
     return savefig(fig, "F9_pro1_pipeline")
 
 
 def build_F10_F11():
+    from matplotlib.lines import Line2D
+
     tab = {r["run"]: r for r in parse_md_table(
         PROJECT_ROOT / "results/recipe/recipe_table.md")}
     order = ["base en", "A en 1ep (dev)", "A en r1 3ep",
              "A en lr5e5 (dev)"]
     short = {"base en": "Untuned base", "A en 1ep (dev)": "SFT 1 epoch",
              "A en r1 3ep": "SFT 3 epochs",
-             "A en lr5e5 (dev)": "SFT 3ep low-LR\n(LR ablation)"}
+             "A en lr5e5 (dev)": "SFT 3ep low LR*"}
     acc = [float(tab[k]["accuracy"]) for k in order]
     boots = [tab[k]["boot95"] for k in order]
     lo = [_parse_ci(b)[0] for b in boots]
     hi = [_parse_ci(b)[1] for b in boots]
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    fig, ax = plt.subplots(figsize=(COL_W, 3.4))
     x = np.arange(len(order))
     ax.errorbar(x, acc,
                 yerr=[np.subtract(acc, lo), np.subtract(hi, acc)],
-                fmt="o", capsize=4, color="black", ecolor="#444444")
-    ax.axhline(acc[0], color=BLUE, linestyle="--", linewidth=1)
-    ax.text(len(order) - 0.5, acc[0] + 0.012, "untuned base", fontsize=9,
-            color=BLUE, ha="right", va="bottom")
+                fmt="o", capsize=4, color="black", ecolor="#444444",
+                zorder=3)
+    ax.axhline(acc[0], color=BLUE, linestyle="--", linewidth=1.2)
+    ax.set_ylim(bottom=0.5)
     ax.set_xticks(x)
-    ax.set_xticklabels([short[k] for k in order], rotation=12, ha="right")
+    ax.set_xticklabels([short[k] for k in order], rotation=18, ha="right")
     ax.set_ylabel("GSM8K English accuracy (bootstrap 95%)")
-    ax.set_title("GSM8K English accuracy by tuning dose")
+    ax.set_title("GSM8K English Accuracy by Tuning Dose")
+    ax.legend(handles=[
+        Line2D([0], [0], color=BLUE, linestyle="--",
+               label="Untuned base"),
+        Line2D([0], [0], marker="o", color="w", markerfacecolor="black",
+               markeredgecolor="black", label="Tuned (bootstrap 95%)"),
+    ], loc="lower left", fontsize=7)
     fig.tight_layout()
     f10 = savefig(fig, "F10_recipe_dose_response")
     flips = parse_md_table(PROJECT_ROOT / "results/recipe/flips.md")
     keep = [r for r in flips if r["comparison"] in
             ("base en vs A en r1 3ep", "base en vs A en 1ep (dev)",
              "base id vs A id r1 3ep", "medpool base vs medpool r1")]
-    labels = ["en: base vs SFT-3ep", "en: base vs SFT-1ep",
-              "id: base vs SFT-3ep",
-              "medpool: base vs answer-only (replicate 1)"]
-    harm = [int(r["first_right_second_wrong"]) for r in keep]
-    repair = [int(r["first_wrong_second_right"]) for r in keep]
+    labels = ["en SFT-3ep", "en SFT-1ep", "id SFT-3ep",
+              "medpool"]
+    harm = [int(r["first_right_second_wrong"]) / int(r["n"]) for r in keep]
+    repair = [int(r["first_wrong_second_right"]) / int(r["n"])
+              for r in keep]
     ns = [int(r["n"]) for r in keep]
-    fig, ax = plt.subplots(figsize=(7.5, 4.5))
+    fig, ax = plt.subplots(figsize=(PAGE_W, 3.4))
     x = np.arange(len(labels))
     ax.bar(x - 0.2, harm, 0.4, label="Tuning broke it", color=ORANGE)
     ax.bar(x + 0.2, repair, 0.4, label="Tuning fixed it", color=BLUE)
     ax.set_xticks(x)
     ticklabels = [f"{lb}\n(n={n})" for lb, n in zip(labels, ns, strict=True)]
-    ax.set_xticklabels(ticklabels, rotation=12, ha="right")
-    ax.set_ylabel("Paired items (count)")
-    ax.set_title("Paired flips: items broken vs fixed by tuning")
-    ax.legend(fontsize=9)
+    ax.set_xticklabels(ticklabels)
+    ax.set_ylabel("Share of paired items")
+    ax.set_title("Paired Flips: Items Broken vs Fixed by Tuning")
+    ax.legend(loc="upper left", fontsize=8)
     fig.tight_layout()
     f11 = savefig(fig, "F11_recipe_flips")
     return f10 + f11
+
+
+# Tuning-condition ink shared by the level/spread showcases.
+COND_STYLE = {
+    "native": (BLUE, "o", "Native tuning"),
+    "english_anchor": (ORANGE, "s", "English tuning"),
+    "indonesian_anchor": (GREEN, "^", "Indonesian-pivot tuning"),
+}
+
+FAMILY_CONDS = {
+    "id": ["native", "english_anchor"],
+    "jv": ["native", "english_anchor", "indonesian_anchor"],
+    "su": ["native", "english_anchor", "indonesian_anchor"],
+    "min": ["native", "english_anchor", "indonesian_anchor"],
+    "bjn": ["native", "english_anchor", "indonesian_anchor"],
+}
+
+# Builders stash dynamic caption facts here (pins, flagged cells); every
+# value is parsed from a committed source, never hand-copied.
+DYNAMIC: dict[str, str] = {}
+
+
+def _rep_accuracies(lang: str, cond: str) -> list[float]:
+    """Per-replicate tuned accuracy for one family cell (8 reps)."""
+    import json
+
+    accs = []
+    for rep in range(1, 9):
+        series = ("s01b_language_medium"
+                  if (lang != "bjn" and rep <= 3)
+                  else "s01c_language_medium")
+        path = (PROJECT_ROOT / "logs" / series / "gsm8k" / lang / cond
+                / f"primary-r{rep}" / "export.json")
+        export = json.load(open(path))
+        assert export["n"] == 1319, path
+        accs.append(export["accuracy"]["numeric_match_locale"])
+    assert len(accs) == 8, (lang, cond)
+    return accs
+
+
+def build_F12() -> list[Path]:
+    """Per-replicate spread for every primary-family cell (112 exports)."""
+    from matplotlib.lines import Line2D
+
+    rng = np.random.default_rng(47)
+    langs = list(FAMILY_CONDS)
+    fig, ax = plt.subplots(figsize=(PAGE_W, 4.4))
+    for gx, lang in enumerate(langs):
+        conds = FAMILY_CONDS[lang]
+        offs = [-0.17, 0.17] if len(conds) == 2 else [-0.26, 0.0, 0.26]
+        for cond, dx in zip(conds, offs, strict=True):
+            color, marker, _ = COND_STYLE[cond]
+            accs = _rep_accuracies(lang, cond)
+            xs = rng.normal(gx + dx, 0.03, len(accs))
+            ax.scatter(xs, accs, s=20, color=color, marker=marker,
+                       alpha=0.8, edgecolors="black", linewidths=0.5,
+                       zorder=3)
+            ax.scatter([gx + dx], [float(np.mean(accs))], s=38,
+                       color="black", marker="D", zorder=4)
+    ax.set_xticks(range(len(langs)))
+    ax.set_xticklabels([LANG_NAMES[c] for c in langs])
+    ax.set_ylabel("Tuned GSM8K accuracy per replicate (n = 1319)")
+    ax.set_title("Replicate Spread per Family Cell (8 Replicates)")
+    handles = [Line2D([0], [0], marker=m, color="w",
+                       markerfacecolor=c, markeredgecolor="black",
+                       label=label)
+               for c, m, label in COND_STYLE.values()]
+    handles.append(Line2D([0], [0], marker="D", color="w",
+                           markerfacecolor="black",
+                           markeredgecolor="black",
+                           label="Black diamond = cell mean"))
+    fig.tight_layout()
+    legend_below(ax, handles, ncol=4)
+    return savefig(fig, "F12_replicate_spread")
+
+
+RFT_POOL = 1000  # sampled train rows per language (experiments ledger rows
+# 105/107: "4x1000 rows" traces, "3x1000 rows" pairs; id/bjn/ban buys match)
+
+
+def build_F13() -> list[Path]:
+    """RFT mined rows per language against the series coverage pins."""
+    import matplotlib.patches as mpatches
+    import yaml
+    from matplotlib.lines import Line2D
+
+    series = yaml.safe_load(open(
+        PROJECT_ROOT / "configs/series/s01c_language_medium.yaml"))
+    sft_pin = int(series["sft"]["min_coverage"] * RFT_POOL)
+    pref_pin = int(series["pref"]["min_coverage"] * RFT_POOL)
+    langs = ["en", "id", "jv", "su", "min", "bjn", "ban"]
+    traces, pairs = [], []
+    for lang in langs:
+        n_traces = sum(1 for _ in open(
+            PROJECT_ROOT / "data/rft" / f"gsm8k-{lang}-train-rft.jsonl"))
+        n_pairs = sum(1 for _ in open(
+            PROJECT_ROOT / "data/rft"
+            / f"gsm8k-{lang}-train-rft-pairs.jsonl"))
+        assert n_traces <= RFT_POOL and n_pairs <= RFT_POOL, lang
+        traces.append(n_traces)
+        pairs.append(n_pairs)
+    flagged = []
+    for c, t, p in zip(langs, traces, pairs, strict=True):
+        if t < sft_pin:
+            flagged.append(f"{LANG_NAMES[c]} traces")
+        if p < pref_pin:
+            flagged.append(f"{LANG_NAMES[c]} pairs")
+    DYNAMIC["F13_SFT_PIN"] = str(sft_pin)
+    DYNAMIC["F13_PREF_PIN"] = str(pref_pin)
+    DYNAMIC["F13_FLAGGED"] = ", ".join(flagged)
+
+    fig, ax = plt.subplots(figsize=(PAGE_W, 3.8))
+    x = np.arange(len(langs))
+    bars_t = ax.bar(x - 0.2, traces, 0.4, label="RFT traces (SFT)",
+                    color=BLUE)
+    bars_p = ax.bar(x + 0.2, pairs, 0.4, label="RFT pairs (preference)",
+                    color=ORANGE)
+    for bars, pin in [(bars_t, sft_pin), (bars_p, pref_pin)]:
+        for bar, count in zip(bars, traces if bars is bars_t else pairs,
+                              strict=True):
+            if count < pin:
+                bar.set_edgecolor("#c00000")
+                bar.set_linewidth(1.5)
+            ax.text(bar.get_x() + bar.get_width() / 2, count + 14,
+                    f"{count}", ha="center", va="bottom", fontsize=7)
+    ax.axhline(sft_pin, color=BLUE, linestyle="--", linewidth=1.2,
+               label=f"SFT pin ({sft_pin})")
+    ax.axhline(pref_pin, color=ORANGE, linestyle=":", linewidth=1.2,
+               label=f"Preference pin ({pref_pin})")
+    ax.set_ylim(top=RFT_POOL + 40)
+    ax.set_xticks(x)
+    ax.set_xticklabels([LANG_NAMES[c] for c in langs], rotation=18,
+                       ha="right")
+    ax.set_ylabel(f"Mined rows (of {RFT_POOL} sampled)")
+    ax.set_title("RFT Mining Yield per Language vs Coverage Pins")
+    handles = [
+        mpatches.Patch(color=BLUE, label="RFT traces (SFT)"),
+        mpatches.Patch(color=ORANGE, label="RFT pairs (preference)"),
+        Line2D([0], [0], color=BLUE, linestyle="--",
+               label=f"SFT pin ({sft_pin})"),
+        Line2D([0], [0], color=ORANGE, linestyle=":",
+               label=f"Preference pin ({pref_pin})"),
+    ]
+    fig.tight_layout()
+    legend_below(ax, handles, ncol=4)
+    return savefig(fig, "F13_rft_coverage")
+
+
+def build_F14() -> list[Path]:
+    """Tuned accuracy levels per language and tuning language."""
+    from matplotlib.lines import Line2D
+
+    cells = _family_rows(PROJECT_ROOT / "results/tier2/tier2.md", 11, 27)
+    by_lang: dict[str, list[dict[str, str]]] = {}
+    for r in cells:
+        by_lang.setdefault(r["language"], []).append(r)
+    order = ["en", "id", "jv", "su", "min", "bjn"]
+    cond_order = ["native", "english_anchor", "indonesian_anchor"]
+    fig, ax = plt.subplots(figsize=(PAGE_W, 4.2))
+    for gx, lang in enumerate(order):
+        rows = sorted(by_lang[lang],
+                      key=lambda r: cond_order.index(r["condition"]))
+        n = len(rows)
+        offs = {1: [0.0], 2: [-0.13, 0.13],
+                3: [-0.22, 0.0, 0.22]}[n]
+        for r, dx in zip(rows, offs, strict=True):
+            color, marker, _ = COND_STYLE[r["condition"]]
+            acc = float(r["accuracy"])
+            ax.errorbar([gx + dx], [acc],
+                        yerr=[[acc - float(r["lo95"])],
+                              [float(r["hi95"]) - acc]],
+                        fmt=marker, capsize=3, color=color,
+                        ecolor=color, markerfacecolor=color,
+                        markeredgecolor="black", zorder=3)
+    ax.set_ylim(0.2, 0.87)
+    ax.set_xticks(range(len(order)))
+    ax.set_xticklabels([LANG_NAMES[c] for c in order])
+    ax.set_ylabel("Tuned GSM8K accuracy (two-level bootstrap 95%)")
+    ax.set_title("Tuned Accuracy Levels by Language and Tuning Language")
+    handles = [Line2D([0], [0], marker=m, color="w",
+                       markerfacecolor=c, markeredgecolor="black",
+                       label=label)
+               for c, m, label in COND_STYLE.values()]
+    fig.tight_layout()
+    legend_below(ax, handles, ncol=3)
+    return savefig(fig, "F14_tuned_levels")
 
 
 CAPTIONS = {
@@ -1038,49 +1428,52 @@ CAPTIONS = {
                                 "accuracy differences in points with two-level "
                                 "bootstrap 95% intervals; the grey band is the "
                                 "3-point equivalence region. Negative favors "
-                                "native tuning. Indonesian, Javanese, and "
-                                "Sundanese are equivalent to English tuning; "
-                                "Minangkabau favors native tuning. "
-                                "Shared-cell intervals come from this panel's "
-                                "own bootstrap run (see T2 note)."),
+                                "native tuning. Filled markers are "
+                                "Holm-different rows; open markers are null "
+                                "(equivalence reads off the band). "
+                                "Indonesian, Javanese, and Sundanese are "
+                                "equivalent to English tuning; Minangkabau "
+                                "favors native tuning. Shared-cell intervals "
+                                "come from this panel's own bootstrap run "
+                                "(see T2 note)."),
     "F3_primary_family_tier2": ("Extension adding Banjarese (*) under one "
                                 "Holm-9 family. Banjarese rides a provisional "
                                 "translator, hence the flag; its rows join "
                                 "the Minangkabau pattern (native wins). The "
                                 "Sundanese pivot row stays significant: "
                                 "Indonesian-pivot tuning beats native tuning "
-                                "there. Shared-cell intervals come from this "
-                                "panel's own bootstrap run (see T3 note)."),
-    "F4a_method_efficacy": ("Preference-method efficacy vs the RFT-SFT "
-                            "reference (exploratory BH; filled markers are "
-                            "BH-significant at 5%; Qwen 3.5 2B, GSM8K, n = "
-                            "10552/cell). Upper panel: four core languages "
-                            "under one 24-contrast family (12 efficacy + 12 "
-                            "English-cost); lower panel: Banjarese under a "
-                            "separate 4-contrast family. Only KTO on "
-                            "Sundanese beats the reference; DiscoPop harms "
-                            "all four core languages."),
-    "F4b_english_cost": ("English-side cost of preference methods (open "
-                         "markers: all BH-null; same panels, families, and "
-                         "design cells as F4a). No method shows a detectable "
-                         "change on English eval."),
+                                "there. Marker fill follows F2. Shared-cell "
+                                "intervals come from this panel's own "
+                                "bootstrap run (see T3 note)."),
+    "F4_methods": ("Preference methods vs the RFT-SFT reference "
+                   "(exploratory BH; Qwen 3.5 2B, GSM8K, n = 10552/cell). "
+                   "(a) Efficacy on the tuned language: on Sundanese, "
+                   "KTO and DPO (sigmoid) beat the reference; DiscoPop harms "
+                   "all four "
+                   "core languages. (b) English-side cost: all rows are "
+                   "BH-null, so no method shows a detectable change on "
+                   "English eval. Filled markers are BH-significant at 5%. "
+                   "Core rows sit under one 24-contrast family (12 efficacy "
+                   "+ 12 English-cost); Banjarese (*) under a separate "
+                   "4-contrast family."),
     "F5_exposure_gsm8k": ("Untuned accuracy against bits per byte on FLORES "
                            "devtest (Gemma 3 4B, GSM8K, n = 1319). Point "
                            "size is fertility in tokens per word under the "
                            "Gemma 3 4B tokenizer; color is translator chrF "
                            "on FLORES (English, the source language, is the "
-                           "grey star). Lower bits-per-byte tracks higher "
-                           "accuracy (Spearman -0.93, "
-                           "docs/baseline_report.md); the "
+                           "grey star; higher chrF is darker). Lower "
+                           "bits-per-byte tracks higher accuracy (Spearman "
+                           "-0.93, docs/baseline_report.md); the "
                            "Javanese/Sundanese/Minangkabau cluster breaks "
                            "strict monotonicity. Banjarese rides a "
                            "provisional translator (chrF 45.4, "
                            "results/baseline/flores_quality.md)."),
     "F6_baseline_levels": ("Untuned GSM8K accuracy per language and base "
-                            "with Wilson 95% intervals (n = 1319). Dotted and "
-                            "dashed lines mark the floor (0.15, the "
-                            "Minangkabau rule; the Indonesian 0.30 rule is "
-                            "not drawn) and ceiling (0.80) gates; English "
+                            "with Wilson 95% intervals (n = 1319). Faint "
+                            "connectors pair the two bases per language. "
+                            "Dotted and dashed lines mark the floor (0.15, "
+                            "the Minangkabau rule; the Indonesian 0.30 rule "
+                            "is not drawn) and ceiling (0.80) gates; English "
                             "trips the ceiling on both bases."),
     "F7_discordance_gsm8k": ("Pair discordance: share of GSM8K items (n = "
                               "1319) where two languages disagree under "
@@ -1096,29 +1489,58 @@ CAPTIONS = {
                               "shared digit fragility, not English-specific "
                               "memorization. Filled markers are "
                               "BH-significant but floor/noise-confounded."),
-    "F9_pro1_pipeline": ("Fresh-number pipeline per language (English counts "
-                          "shown; solved total ranges 233-239 across all nine "
-                          "languages including English). Items fail "
-                          "the question screen, the digit-parallel check, or "
-                          "the chain check before joining the solved set used "
-                          "in F8/T6."),
+    "F9_pro1_pipeline": ("Fresh-number pipeline per language as a funnel: "
+                          "kept counts flow down, drop reasons annotate the "
+                          "arrows (English counts shown; solved total ranges "
+                          "233-239 across all nine languages including "
+                          "English). Items fail the question screen, the "
+                          "digit-parallel check, or the chain check before "
+                          "joining the solved set used in F8/T6."),
     "F10_recipe_dose_response": ("Full-solution SFT degrades GSM8K English at "
                                   "every tested dose (Qwen 3.5 2B, LoRA r16, "
-                                  "1000 rows; bootstrap 95%). Dashed line: "
-                                  "untuned base. More training is worse on "
-                                  "each knob."),
-    "F11_recipe_flips": ("Paired flips for recipe pilots: items the base got "
-                          "right that tuning broke vs items tuning fixed "
-                          "(group n under labels: GSM8K n = 1319, medpool n = "
-                          "250, so bar heights are not cross-comparable; the "
-                          "n = 50 answer-only pilot arm is in T7, not here). "
-                          "All rows run against tuning (McNemar p < 1e-14)."),
+                                  "1000 rows; bootstrap 95%; y starts at "
+                                  "0.5). Dashed line: untuned base. More "
+                                  "training is worse on each knob. The "
+                                  "starred arm is the low-LR deviation "
+                                  "(pinned LR 2e-4)."),
+    "F11_recipe_flips": ("Paired flips for recipe pilots: share of items "
+                          "the base got right that tuning broke vs share "
+                          "tuning fixed (group n under labels, so the "
+                          "medpool n = 250 arm is comparable to the GSM8K "
+                          "n = 1319 arms; the n = 50 answer-only pilot arm "
+                          "is in T7, not here). All rows run against tuning "
+                          "(McNemar p < 1e-14)."),
+    "F12_replicate_spread": ("Per-replicate tuned accuracy for every "
+                             "primary-family cell (Qwen 3.5 2B, GSM8K; 8 "
+                             "replicates of n = 1319 per cell, jittered). "
+                             "Black diamonds are cell means. The spread is "
+                             "run luck the two-level bootstrap in F2/F3 "
+                             "averages over; band-exceeding gaps (Minangkabau, "
+                             "Banjarese, Sundanese pivot) clear it."),
+    "F13_rft_coverage": ("RFT mining yield per language: kept traces (SFT) "
+                         "and preference pairs of 1000 sampled train rows, "
+                         "against the series coverage pins (SFT "
+                         "F13_SFT_PIN rows, preference F13_PREF_PIN rows). "
+                         "Red-edged bars fall below their pin: F13_FLAGGED. "
+                         "Balinese stays parked on coverage; English-tuned "
+                         "rows are parked from the method block."),
+    "F14_tuned_levels": ("Tuned accuracy levels per language and tuning "
+                         "language (Qwen 3.5 2B, GSM8K, n = 10552/cell, "
+                         "two-level bootstrap 95%; y starts at 0.2). The "
+                         "family gaps in F2/F3 are differences between these "
+                         "levels: Minangkabau and Banjarese natives stand "
+                         "clear above their anchors, Indonesian and Javanese "
+                         "levels overlap, and the Sundanese pivot stands "
+                         "above native. English has one marker (native "
+                         "tuning is English tuning)."),
 }
 
 
 def build_captions() -> Path:
     lines = ["# Figure captions\n"]
     for stem, text in CAPTIONS.items():
+        for key, value in DYNAMIC.items():
+            text = text.replace(key, value)
         lines.append(f"## {stem}\n\n{text}\n")
     lines.append("\nSOURCES: captions describe the paper/figures PNG/PDF pair "
                  "of the same stem; each figure's data source is listed in "
@@ -1228,6 +1650,9 @@ def main() -> None:
     made += build_F8()
     made += build_F9()
     made += build_F10_F11()
+    made += build_F12()
+    made += build_F13()
+    made += build_F14()
     made.append(build_captions())
     print(f"wrote {len(made)} artifacts")
     for path in made:
