@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 PAPER = Path(__file__).resolve().parents[1] / "paper"
 
 TABLES = [
@@ -94,12 +96,14 @@ SHOWCASE_CELLS = {
 }
 
 
-def test_showcase_figures_trace_to_sources():
+def test_showcase_figures_trace_to_local_sources():
     import json
 
-    import yaml
-
     root = PAPER.parent
+    probe = (root / "logs" / "s01b_language_medium" / "gsm8k" / "id"
+             / "native" / "primary-r1" / "export.json")
+    if not probe.exists():
+        pytest.skip("no local eval exports (git-ignored logs/)")
     # F12: 14 family cells x 8 replicates, n=1319 each (r1-r3 ride s01b
     # twins except bjn, which keeps all 8 under s01c).
     n = 0
@@ -115,15 +119,22 @@ def test_showcase_figures_trace_to_sources():
                 assert json.load(open(path))["n"] == 1319, path
                 n += 1
     assert n == 112
-    # F13: mined rows per language plus the series coverage pins.
-    series = yaml.safe_load(open(
-        root / "configs/series/s01c_language_medium.yaml"))
-    assert series["sft"]["min_coverage"] == 0.35
-    assert series["pref"]["min_coverage"] == 0.30
+    # F13: mined rows per language (git-ignored sampling output).
     for lang in ["en", "id", "jv", "su", "min", "bjn", "ban"]:
         for suffix in ("-train-rft.jsonl", "-train-rft-pairs.jsonl"):
             path = root / "data/rft" / f"gsm8k-{lang}{suffix}"
             assert path.stat().st_size > 0, path
+
+
+def test_showcase_figures_trace_to_committed_sources():
+    import yaml
+
+    root = PAPER.parent
+    # F13: series coverage pins feed the pin lines and caption.
+    series = yaml.safe_load(open(
+        root / "configs/series/s01c_language_medium.yaml"))
+    assert series["sft"]["min_coverage"] == 0.35
+    assert series["pref"]["min_coverage"] == 0.30
     # F14: 15 tier-2 cell rows feed the tuned levels.
     lines = (root / "results/tier2/tier2.md").read_text().splitlines()
     body = [ln for ln in lines[11:27] if ln.startswith("|")]
