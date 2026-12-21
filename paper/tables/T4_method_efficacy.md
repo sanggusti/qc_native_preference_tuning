@@ -1,6 +1,6 @@
 # T4. Preference-method efficacy vs the RFT-SFT reference
 
-Exploratory BH family: one 24-contrast family (12 efficacy + 12 English-cost) over Indonesian, Javanese, Sundanese and Minangkabau, plus a separate 4-contrast BH family (2 + 2) for Banjarese. Positive favors the preference method over the RFT-SFT reference in the same language. Intervals are per-contrast 95% (unadjusted for multiplicity); significance is by BH-adjusted p only.
+Exploratory BH families: one 24-contrast family (12 efficacy + 12 English-cost) over Indonesian, Javanese, Sundanese and Minangkabau, plus separate 4-contrast BH families (2 + 2) for Banjarese and Balinese. Positive favors the preference method over the RFT-SFT reference in the same language. Intervals are per-contrast 95% (unadjusted for multiplicity); significance is by BH-adjusted p only.
 
 | Eval language | Comparison (pts; positive favors the method) | Estimate | 95% CI | BH p | Significant (BH 5%) |
 |---|---|---|---|---|---|
@@ -16,7 +16,9 @@ Exploratory BH family: one 24-contrast family (12 efficacy + 12 English-cost) ov
 | Javanese (jv) | DPO (DiscoPop) minus SFT reference | -5.70 | [-6.98, -4.43] | <0.0001 | Yes |
 | Sundanese (su) | DPO (DiscoPop) minus SFT reference | -2.48 | [-4.20, -0.82] | 0.010 | Yes |
 | Minangkabau (min) | DPO (DiscoPop) minus SFT reference | -8.37 | [-10.01, -6.69] | <0.0001 | Yes |
-| Banjarese (bjn) (provisional translator; separate BH family) | KTO-tuned minus SFT reference | -0.37 | [-2.12, +1.37] | 0.698 | No |
-| Banjarese (bjn) (provisional translator; separate BH family) | DPO (sigmoid) minus SFT reference | -4.77 | [-6.45, -3.15] | <0.0001 | Yes |
+| Balinese (ban) (separate BH family) | KTO-tuned minus SFT reference | -3.97 | [-5.27, -2.73] | <0.0001 | Yes |
+| Banjarese (bjn) (provisional translator; separate BH family) | KTO-tuned minus SFT reference | -0.37 | [-2.15, +1.34] | 0.699 | No |
+| Balinese (ban) (separate BH family) | DPO (sigmoid) minus SFT reference | -4.66 | [-6.03, -3.28] | <0.0001 | Yes |
+| Banjarese (bjn) (provisional translator; separate BH family) | DPO (sigmoid) minus SFT reference | -4.77 | [-6.45, -3.14] | <0.0001 | Yes |
 
-SOURCES: results/tier1_discopop/tier1.md:37-48 (one BH family over 12 efficacy + 12 English-cost contrasts), results/tier2_methods/tier2_methods.md:21-22 (separate Banjarese BH family).
+SOURCES: results/tier1_discopop/tier1.md:37-48 (one BH family over 12 efficacy + 12 English-cost contrasts), results/tier2_methods/tier2_methods.md:24-27 (separate Balinese and Banjarese BH families, efficacy rows).

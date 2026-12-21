@@ -61,6 +61,13 @@ def test_two_level_bootstrap_recovers_planted_contrast():
     assert result["lo95"] > 0
 
 
+def test_contrast_seed_stable_per_label():
+    assert inf.contrast_seed(47, "kto-sft(bjn)") == inf.contrast_seed(47, "kto-sft(bjn)")
+    assert inf.contrast_seed(47, "kto-sft(bjn)") != inf.contrast_seed(47, "kto-sft(ban)")
+    assert inf.contrast_seed(47, "kto-sft(bjn)") != inf.contrast_seed(48, "kto-sft(bjn)")
+    assert 0 <= inf.contrast_seed(47, "kto-sft(bjn)") < 2**31
+
+
 def test_mcnemar_exact_known_cases():
     assert inf.mcnemar_exact(5, 5) == 1.0
     assert inf.mcnemar_exact(0, 10) < 0.01

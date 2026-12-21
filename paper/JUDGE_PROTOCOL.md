@@ -11,7 +11,7 @@ the serving, validation, sampling, cost, and submit command.
 |---|---|---|
 | Pinned judge | `google/gemma-4-12B-it` on one Modal L40S 48GB via vLLM | 12B dense, 256K context, Apache-2.0, ungated, vLLM-supported, 140+ pretraining languages; bf16 fits one L40S natively so the gate stays free of quantization effects (`docs/research/6_model_landscape.md`, `configs/datagenerator/gate.yaml:60`, methodology s6) |
 | Fallback 1 | `Qwen/Qwen3.5-9B` | 201 languages, thinking disable-able for clean JSON, bf16 fits even an A10G; loses on reasoning depth for span annotation (9B vs 12B) at judge-batch sizes where the cost gap is cents |
-| Fallback 2 | `mistralai/Mistral-Small-3.2-24B-Instruct-2506` FP8 | Only candidate with card-declared `id`/`ms` support; FP8 smoke passed 2026-12-20 (24/24 valid, mean esa 90.8 vs 12B's all-100, ~6.6 s/call, $0.14; `paper/JUDGE_SMOKE.md` 24B section). Proposed pin change in Appendix B (PENDING): blocked on the tolerant span shim (dict-shaped spans, not bare pairs), the Appendix A echo guard (blind spot persists at 24B), and the section-2 probe re-run with the 24B judge |
+| Fallback 2 | `mistralai/Mistral-Small-3.2-24B-Instruct-2506` FP8 | Only candidate with card-declared `id`/`ms` support; FP8 smoke passed 2026-12-20 (24/24 valid, mean esa 90.8 vs 12B's all-100, ~6.6 s/call, $0.14; `paper/JUDGE_SMOKE.md` 24B section). Proposed pin change in Appendix B (PENDING): span shim DONE 2026-12-20 (`review_import.normalize_spans`); still blocked on the Appendix A echo guard (blind spot persists at 24B) and the section-2 probe re-run with the 24B judge |
 | Rejected | `openai/gpt-oss-20b` | No multilingual claims on the card plus harmony-format harness friction |
 | Rejected | Qwen2.5-7B, 27B+ dense, 671B MoEs | Superseded / no bf16 fit / API scale only |
 
@@ -224,15 +224,20 @@ adoption; every 24B run passes the judge explicitly
 > `judge-smoke-gsm8k-id-mistral24B-fp8` $0.14). Rationale: the only
 > candidate with card-declared `id`/`ms` support, Apache-2.0,
 > ungated, natively vLLM-supported, and more discriminating on
-> clean rows. FP8 caveat: scores come from W8A8 quantization at
-> load with no bf16 reference (an 80 GB card would be needed);
-> span quality under quant is unverified against full precision.
+> clean rows. FP8 caveat retired 2026-12-20: the bf16 reference
+> (`--dtype bfloat16` on A100-80GB, same 24 calls) agrees 19/20
+> esa rows with no systematic shift and comparable normalized
+> span quality (44/45 vs 50/51 resolve), so FP8 stays an
+> acceptable sweep vehicle (`paper/JUDGE_SMOKE.md` bf16 section,
+> wandb `judge-smoke-gsm8k-id-mistral24B-bf16`, $0.30).
 > Cost: sweep re-estimate ~$2.40 (1310 calls x ~6.6 s), inside the
 > $5 sweep cap; re-split triage $2 -> $3 on adoption. Adoption
 > requires, in order: (1) the Appendix A echo-guard prompt change
 > (the blind spot persists at 24B: echo scores 100); (2) a tolerant
 > span-normalization shim for the 24B's dict-shaped, inconsistent
-> spans (only 1/24 responses match bare `[start, end]`); (3) the
+> spans (only 1/24 responses match bare `[start, end]`) (DONE
+> 2026-12-20: `review_import.normalize_spans`, 50/51 FP8 smoke
+> spans resolve, tests in `test_review_kit.py`); (3) the
 > section-2 probe re-run with the 24B judge passing the adoption
 > bar on both probe languages. Serve command on adoption:
 > `QC_SERVE_MODEL_ID=mistralai/Mistral-Small-3.2-24B-Instruct-2506

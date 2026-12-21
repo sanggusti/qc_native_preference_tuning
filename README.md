@@ -12,9 +12,10 @@ Which language should be the medium of finetuning for Indonesian and its regiona
 Tier-0 at k=8 (S01c pooled with S01b twins, 210/210 cells, Qwen3.5-2B, GSM8K):
 English-anchored tuning is equivalent to native tuning on id, jv and su, while
 native RFT tuning wins decisively on min (+6.6 over English, +6.4 over the
-Indonesian pivot) and on bjn (+5.5 / +3.5, provisional flag). The one pivot win
+Indonesian pivot), on bjn (+5.5 / +3.5, provisional flag) and on ban
+(+5.9 / +5.0, full member). The one pivot win
 is su, where Indonesian-pivot tuning beats native by +2.6 (p_holm 0.021;
-also significant under Holm-9 at 0.03).
+also significant under Holm-11 at 0.028).
 Tier-1 adds that KTO and DPO-sigmoid beat RFT-SFT only on su, and DPO-discopop
 loses to SFT on all four method languages.
 
@@ -22,8 +23,8 @@ loses to SFT on all four method languages.
 
 Primary family, GSM8K, primary base (Qwen/Qwen3.5-2B), backend sft, k=8,
 TOST bound 3.0. Source: [results/tier0_pooled/tier0.md](results/tier0_pooled/tier0.md)
-(Holm-7); bjn row from [results/tier2/tier2.md](results/tier2/tier2.md) (Holm-9).
-All seven tier-0 verdicts stand under Holm-9, including the su pivot win (0.03).
+(Holm-7); bjn and ban rows from [results/tier2/tier2.md](results/tier2/tier2.md) (Holm-11).
+All seven tier-0 verdicts stand under Holm-11, including the su pivot win (0.028).
 
 | Eval lang | Native | Anchor (en) | Pivot (id) | Delta_en [95% CI] | Delta_id [95% CI] | Verdict |
 |---|---|---|---|---|---|---|
@@ -31,7 +32,8 @@ All seven tier-0 verdicts stand under Holm-9, including the su pivot win (0.03).
 | jv | 0.292 | 0.288 | 0.298 | -0.37 [-1.79, +1.03] | +0.56 [-0.82, +1.90] | equivalent / equivalent |
 | su | 0.274 | 0.275 | 0.301 | +0.11 [-1.33, +1.58] | +2.63 [+0.80, +4.43] | equivalent / pivot wins (p_holm 0.021) |
 | min | 0.367 | 0.301 | 0.303 | -6.58 [-8.24, -4.92] | -6.35 [-8.24, -4.47] | native wins / native wins |
-| bjn (prov.) | 0.424 | 0.370 | 0.389 | -5.46 [-7.12, -3.79] | -3.53 [-5.17, -1.90] | native wins / native wins |
+| bjn (prov.) | 0.424 | 0.370 | 0.389 | -5.46 [-7.09, -3.85] | -3.53 [-5.18, -1.88] | native wins / native wins |
+| ban | 0.264 | 0.206 | 0.214 | -5.85 [-7.15, -4.52] | -5.00 [-6.37, -3.64] | native wins / native wins |
 
 Tier-1 methods vs RFT-SFT (exploratory; p_bh from the BH-24 discopop-inclusive
 family; source: [results/tier1/tier1.md](results/tier1/tier1.md),
@@ -80,7 +82,7 @@ review is [docs/research/](docs/research/README.md).
 | S01m | `configs/series/s01m_language_medium.yaml` | Bare-target format falsified (en 0.10 vs 0.797 base; medpool below chance); kept as evidence |
 | S01a | `configs/series/s01a_language_medium.yaml` | Translated-style SFT harms dose-dependently (en 0.577, id 0.552); see [docs/recipe_report.md](docs/recipe_report.md) |
 | S01b | `configs/series/s01b_language_medium.yaml` | Tier-0 COMPLETE k=3 (85/85); RFT traces neutralize harm; pooled rule revises k to 8 |
-| S01c | `configs/series/s01c_language_medium.yaml` | Tier-0 k=8 COMPLETE (210/210 pooled); tier-1 scoped buy COMPLETE; tier-2 buy-B COMPLETE (bjn + discopop + ban pilot) |
+| S01c | `configs/series/s01c_language_medium.yaml` | Tier-0 k=8 COMPLETE (210/210 pooled); tier-1 scoped buy COMPLETE; tier-2 COMPLETE (bjn + discopop + ban matrix; Holm-11) |
 
 All finetunes from S01m on run on the transparent `sft` backend (plain LoRA on
 Modal, fixed seeds). Training data is RFT native traces (`-rft`) and RFT pairs
@@ -101,8 +103,8 @@ second benchmark by maintainer decision 2026-11-27 ([issue #62](https://github.c
 humaneval are registered for a later series (see
 [docs/benchmarks.md](docs/benchmarks.md)).
 Languages: en (reference), id, jv, su, min in tier 0; bjn cleared tier 2 with a
-provisional flag, ban pilots below pin, ace and bug floor-parked; more through
-one registry file each.
+provisional flag, ban cleared tier 2 as a full member, ace and bug floor-parked;
+more through one registry file each.
 
 A cell's tier is the maximum of its condition, benchmark and language tiers.
 Tiers are bought in order after the go/no-go rule in `docs/methodology.md`
@@ -205,14 +207,16 @@ Per-tier reports with provenance (re-run commands in each header):
   [contrasts.png](results/tier1_discopop/contrasts.png)):
   discopop loses on all four languages, no en-cost edge.
 - [results/tier2/tier2.md](results/tier2/tier2.md) (+
-  [contrasts.png](results/tier2/contrasts.png)): Holm-9 with bjn; all seven
-  tier-0 verdicts stand.
+  [contrasts.png](results/tier2/contrasts.png)): Holm-11 with bjn and ban;
+  all seven tier-0 verdicts stand.
 - [results/tier2_methods/tier2_methods.md](results/tier2_methods/tier2_methods.md) (+
   [contrasts.png](results/tier2_methods/contrasts.png)): bjn KTO ties SFT,
-  SFT beats DPO-sigmoid, no en cost (BH-4 exploratory family).
+  SFT beats DPO-sigmoid, no en cost (BH-4); ban SFT beats KTO and
+  DPO-sigmoid, no en cost (separate BH-4).
 - [results/ban_pilot/ban_pilot.md](results/ban_pilot/ban_pilot.md): Balinese
   deviation pilot (k=1, descriptive only): +8.42 paired points over base,
-  en regression n.s.; matrix queued on full-pin data.
+  en regression n.s.; kept as the pilot record, superseded by the
+  full-pin matrix in tier-2 (Holm-11).
 - [results/baseline/baseline_table.md](results/baseline/baseline_table.md):
   nine-language base levels (gemma-3-4b probe) with exposure and fidelity
   figures; contrast-base levels in
@@ -230,8 +234,9 @@ Per-tier reports with provenance (re-run commands in each header):
 
 Honest negatives, kept as evidence: S01m bare-target collapse (CoT and choice
 format), S01a translated-style harm, the en KTO pilot that harms at 198 pairs,
-GRPO-lite parked after 83 steps with no signal, ban below pin (deviation pilot
-only), ace/bug floor-parked and never sampled.
+GRPO-lite parked after 83 steps with no signal, ban methods losing to SFT
+(KTO -3.97, DPO-sigmoid -4.66, both BH-significant), ace/bug floor-parked and
+never sampled.
 
 ## Reproducibility
 

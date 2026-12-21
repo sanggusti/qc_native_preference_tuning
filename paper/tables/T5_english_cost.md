@@ -1,6 +1,6 @@
 # T5. English-side cost of preference methods
 
-Same BH families as T4: accuracy change on English eval when the checkpoint is preference-tuned in the listed language. Intervals are per-contrast 95% (unadjusted for multiplicity); significance is by BH-adjusted p only. All 14 contrasts are BH-null: no method shows a detectable English cost.
+Same BH families as T4: accuracy change on English eval when the checkpoint is preference-tuned in the listed language. Intervals are per-contrast 95% (unadjusted for multiplicity); significance is by BH-adjusted p only. All 16 contrasts are BH-null: no method shows a detectable English cost.
 
 | Tuned language | Comparison (pts; English eval) | Estimate | 95% CI | BH p | Significant (BH 5%) |
 |---|---|---|---|---|---|
@@ -16,7 +16,9 @@ Same BH families as T4: accuracy change on English eval when the checkpoint is p
 | Javanese (jv) | DPO (DiscoPop), English-side change | -0.13 | [-2.52, +2.27] | 0.928 | No |
 | Sundanese (su) | DPO (DiscoPop), English-side change | +0.21 | [-2.08, +2.62] | 0.928 | No |
 | Minangkabau (min) | DPO (DiscoPop), English-side change | -0.15 | [-2.49, +2.22] | 0.928 | No |
-| Banjarese (bjn) (provisional translator; separate BH family) | KTO, English-side change | +1.08 | [-1.24, +3.45] | 0.510 | No |
-| Banjarese (bjn) (provisional translator; separate BH family) | DPO (sigmoid), English-side change | +1.07 | [-1.30, +3.41] | 0.510 | No |
+| Balinese (ban) (separate BH family) | KTO, English-side change | -2.40 | [-4.79, +0.06] | 0.075 | No |
+| Banjarese (bjn) (provisional translator; separate BH family) | KTO, English-side change | +1.08 | [-1.22, +3.53] | 0.498 | No |
+| Balinese (ban) (separate BH family) | DPO (sigmoid), English-side change | +0.80 | [-1.51, +3.11] | 0.512 | No |
+| Banjarese (bjn) (provisional translator; separate BH family) | DPO (sigmoid), English-side change | +1.07 | [-1.25, +3.43] | 0.498 | No |
 
-SOURCES: results/tier1_discopop/tier1.md:49-60, results/tier2_methods/tier2_methods.md:23-24.
+SOURCES: results/tier1_discopop/tier1.md:49-60, results/tier2_methods/tier2_methods.md:28-31.

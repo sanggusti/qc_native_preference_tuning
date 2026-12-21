@@ -251,7 +251,11 @@ def rft_output_path(
     output_dir: str, benchmark: str, language: str, max_rows: int | None,
     pairs: bool = False,
 ) -> Path:
-    """Local sidecar path; capped probes get a -rowsN suffix (never clobbers full)."""
+    """Local sidecar path; capped probes get a -rowsN suffix (never clobbers full).
+
+    The path carries no round: a round-2 top-up needs its own output_dir,
+    else require_no_clobber refuses (or overwrite clobbers round 1).
+    """
     infix = "-rft-pairs" if pairs else "-rft"
     suffix = "" if max_rows is None else f"-rows{max_rows}"
     return Path(output_dir) / f"{benchmark}-{language}-train{infix}{suffix}.jsonl"
@@ -267,17 +271,27 @@ def default_rft_repo(
     return repo_id(naming_template, benchmark, language) + suffix
 
 
-def rft_version(model: str, temperatures: list[float], pairs: bool = False) -> str:
+def rft_version(
+    model: str,
+    temperatures: list[float],
+    pairs: bool = False,
+    sample_round: int = 1,
+) -> str:
     """Version stamp hashing the temperature set (resumes must match it).
 
     Pairs runs stamp a distinct prefix so a traces partial can never
     resume a pairs run (or vice versa), even if files are mixed by hand.
+    Top-up rounds past 1 append -rN so a union of rounds never passes
+    as one mining pass.
     """
     import hashlib
 
     digest = hashlib.sha256(",".join(str(t) for t in sorted(temperatures)).encode()).hexdigest()
     kind = "rft-pairs" if pairs else "rft"
-    return f"{kind}/{model}-k{len(temperatures)}-{digest[:8]}"
+    stamp = f"{kind}/{model}-k{len(temperatures)}-{digest[:8]}"
+    if sample_round != 1:
+        stamp = f"{stamp}-r{sample_round}"
+    return stamp
 
 
 def main() -> None:
@@ -354,7 +368,8 @@ def _run(cfg: Any) -> None:
         for temp in list(cfg.temperatures)
     }
     version = rft_version(
-        cfg.sample_model, [float(temp) for temp in list(cfg.temperatures)], pairs_mode
+        cfg.sample_model, [float(temp) for temp in list(cfg.temperatures)], pairs_mode,
+        getattr(cfg, "sample_round", 1),
     )
     if done:
         check_partial_freshness(done, version, "rft")

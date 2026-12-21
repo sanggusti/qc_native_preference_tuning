@@ -1,5 +1,5 @@
 {
-  "commit": "f6889111b93b6be76b407633e374bfc0fb6e294e",
+  "commit": "7ade28b9b7d8d63e6835a13fac038144887b160f",
   "logs": [
     {
       "path": "logs/s01b_language_medium/gsm8k/en/base/primary-r0/export.json",
@@ -842,6 +842,38 @@
       "sha256": "7edc20594ed490b7d1f3ffe356a21201b1d6dc6875b06365ec12fae01e3ad50d"
     },
     {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r1/export.json",
+      "sha256": "30d74813ba8da5ff12928242c92582a01378a2f552b814de55aad630279217a6"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r2/export.json",
+      "sha256": "e8a803e0f3ddf8df90b116c7e603fe151774c8abe48ca390c84017903ca79d0f"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r3/export.json",
+      "sha256": "907a382431ad18f841e7b65627fd085746954440687a1188f48b36ca51e57640"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r4/export.json",
+      "sha256": "0cfea3a14c14c03e610e608c1bf8468bcec641e02930ab5f3144ff8f08582372"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r5/export.json",
+      "sha256": "fb82c65037a6d439fbb223ad13af9fffc36ceb012f12a9017daaff5878aa40e9"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r6/export.json",
+      "sha256": "e024aed9d05c92a229f1ba1a3a2e3b222848eba204eafdf2696dd967f98c8db7"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r7/export.json",
+      "sha256": "c1f94952834fb33df7bc9dc4c5ca161b81491302542fcff32e7d8b2efc3f3b92"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression-ban/primary-r8/export.json",
+      "sha256": "bafb85e83152d3f78b05d972a8fd5d03957981e4511dab76f9a8dc810d387acc"
+    },
+    {
       "path": "logs/s01c_language_medium/gsm8k/en/regression-bjn/primary-r1/export.json",
       "sha256": "b6eee654b6a71536fc2eab5003ef17de15ff36a692a3978d2b0c2a7cd7732af7"
     },
@@ -874,6 +906,38 @@
       "sha256": "5bb539b5d884b62393e1b49e7765f578d1c13e160c15bc9c02142a39a77085fd"
     },
     {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r1/export.json",
+      "sha256": "2154e6a2698ce08247c0d1369fe2d88ccf70ee3177517a5b59ec8d4ad9b5680f"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r2/export.json",
+      "sha256": "70e8c2f043b63e46516d9115b8154cf89aaefdb7f53641cc6b4c1b65cba705dc"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r3/export.json",
+      "sha256": "6d3ab5c646e4cd8bc8513d75cd1ace6bf0ed844b12c2ff594c26d8422c33caf4"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r4/export.json",
+      "sha256": "49ed5a4682cd1ca232f64186c348c62107cac0e3a414ef9a22f78d5db3fde33f"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r5/export.json",
+      "sha256": "011e7c3f95e6aafeea97a9a72d0bf78f30270bc36f8a990bfb8e31b55f652a98"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r6/export.json",
+      "sha256": "cf7e1cb8e653d4e271e15069c188d4580161f121fcfae5bd87eeb4a75a774e39"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r7/export.json",
+      "sha256": "4c8c338077752dfff3b7503d4e6ed865d9d6fc02b286c51d96c0c3fd6f601a51"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-ban/primary-r8/export.json",
+      "sha256": "2b86acd0df344af25353947c368bd5911c13359f779f13cd964188d0b43141ee"
+    },
+    {
       "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-bjn/primary-r1/export.json",
       "sha256": "cac60bdcb1f680b75ffc07e9253a653c4a29e48d663de82f5a454dc4b77493c9"
     },
@@ -904,6 +968,38 @@
     {
       "path": "logs/s01c_language_medium/gsm8k/en/regression_kto-bjn/primary-r8/export.json",
       "sha256": "8570d061b45d946b34355dfa3fab9998485227df7ede6dc0fef42cafb3a0aa35"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r1/export.json",
+      "sha256": "8b9d6806d0a075d571ec03dac4097c899f1bdd2eb7034231a0658f0cd0c2f09e"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r2/export.json",
+      "sha256": "7a08be04dd8ffb2880a3505acc7df62c49b4b313ad34a5701e3a185dda751713"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r3/export.json",
+      "sha256": "9f25aa01f11aa3bf5f65ded112c995bf6873ea22d055ffd5b9ee92703c31ab94"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r4/export.json",
+      "sha256": "f05faf1b2b35cf3091a95cac0cf830b7f7d0f12d13e1a72b01307607c19982f9"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r5/export.json",
+      "sha256": "3013f34f3fb841e7836a464d4c1d968414dc154a889c81743858d2ae817c5fdc"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r6/export.json",
+      "sha256": "3f4ded8406042c67ba2b3517412b6219a6c1e03ff370f6e69f3844903c836780"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r7/export.json",
+      "sha256": "2918520e8c5447e006864e8aa6c39335bcb766597d588f7c31fa587006d86333"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-ban/primary-r8/export.json",
+      "sha256": "1ad94a46909a5d71eac1f09209d2068ffd584e52c8d29018e5bcf5e3195ee6c1"
     },
     {
       "path": "logs/s01c_language_medium/gsm8k/en/regression_dpo_sigmoid-bjn/primary-r1/export.json",
@@ -950,8 +1046,232 @@
       "sha256": "5d5f9a53b102e02d6351c53303154f5cde7156336f2aaa6482390da1137cae73"
     },
     {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r1/export.json",
+      "sha256": "a665bb63c44f82df543b26cee6afdf1a7b374c5ba5588fbea484fc715e574621"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r2/export.json",
+      "sha256": "b0dd75e803408c4f1d0737d2d46a215006b0f4652b20b317fc4442b009f06386"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r3/export.json",
+      "sha256": "65ae89c9acb42b2a3048e66623c3ea6b6eb3d1ce89977c2e0bee028951e5c52e"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r4/export.json",
+      "sha256": "e18b8018e07fcb4d3cf77fe537f9fbb359d328b037a15d69271509b5f8daced6"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r5/export.json",
+      "sha256": "b6fa1b8506e32030d71d36c4620650daac561b9533d0cf960b7a9823e78fb5ac"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r6/export.json",
+      "sha256": "2c3d5fe2e99686a7d3a74a5df42488eab6429d5b0115f3b3d8b39b92ce74ea98"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r7/export.json",
+      "sha256": "bbb3c448114d0b8ffd436379ba7442582fffdf1e88b758719ebeed1bd1f2c007"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native/primary-r8/export.json",
+      "sha256": "306694374b658405c5b935518710686a53c0100e8ef9e11eae32e0b866e2c629"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r1/export.json",
+      "sha256": "5b690c9855c0e98b8255bf3df69df9d20963c15a628024ee1fcc366aa8419285"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r2/export.json",
+      "sha256": "62cc2056a48d34e1d7279ad955465ae865ff50522a6ef952a3a1bb906d31c8c1"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r3/export.json",
+      "sha256": "a56df902b4ae11633cda2c7a8f3e22b3e28d9a88b938e9d2935f73412d54b036"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r4/export.json",
+      "sha256": "17b68df550a49e528f154e5e52f6ce41af47b09f83adced9c1a1aa6fd8c08d34"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r5/export.json",
+      "sha256": "ed827339a7c9588a61320a7bea350e7a5bf8b3873073e098919c993fb1283104"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r6/export.json",
+      "sha256": "8ca8fb24db8949a96a93e510d39292e9bc1f96bcecc872cb5d1c062cff45fec9"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r7/export.json",
+      "sha256": "bbef85f18eb5fb08d6ce2de8d48dbc99acbaefd444fc776d91f8ba8e286c878b"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/english_anchor/primary-r8/export.json",
+      "sha256": "f91b523da113237b315e202005b35a4464c0b60ba94b72485ab590026b068e10"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r1/export.json",
+      "sha256": "09a6fc37585034dfd1d2dc58e2624b403c36fd7fd7692f462e4f5192b911dedd"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r2/export.json",
+      "sha256": "65e3a880996ae10f5be0dd36f1003d8dd63c28247c47c385e825af0e01ac6876"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r3/export.json",
+      "sha256": "05456f4672c5b71fc8c41f0de02776971075adb2637642b5ccba29f0e7c6b251"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r4/export.json",
+      "sha256": "71c4a0b3b5198f192ef87dc0ebb396b9d70621e4af8aa74ea45f51bea9cb589e"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r5/export.json",
+      "sha256": "43741a96758e31220f206fd2ee85a1e1652e3fa93487512c57ca38c626c21bfb"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r6/export.json",
+      "sha256": "a7b177c0d656c9f21d06befbfa3f5d981438cee1c5058e002f12b8c6a3fea5b9"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r7/export.json",
+      "sha256": "df7a5854acfc2acb95a684d72be85985a57e8c64af03bbb85e4df79a22c868ca"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/indonesian_anchor/primary-r8/export.json",
+      "sha256": "7199cdfb77b14598d24aafbf868dcffd649a3054d29c4c1211fc9c110e37ccf9"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r1/export.json",
+      "sha256": "1c53d804394d720902930093d96a56ae0dadaf7d6894156aa44a2af4c6df4c38"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r2/export.json",
+      "sha256": "23c1a59f0353ddcb5fa077333ba8e14f0626a2c1fc68638a20edc8a73f355757"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r3/export.json",
+      "sha256": "aec402e6f907b9a9bda0aebf5b7f6185951c619988a87081be1a007ba3c63114"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r4/export.json",
+      "sha256": "c0871c54f9091b71333b8304403e8304811aa7a789ff151e2204feb56f45d2d7"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r5/export.json",
+      "sha256": "168279f4b52718964783059bdc2862fa823cbf625a2a55699d3f46d3f40e977a"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r6/export.json",
+      "sha256": "6a44d6e0e826039771bf7791a24e5c728365e7ba52a1c4ee64d8abef21bf7761"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r7/export.json",
+      "sha256": "4b0771c97e238215f229f177802ad02ed2a252f5ca29c2a8de04b5b206751aef"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/round_trip-rt/primary-r8/export.json",
+      "sha256": "5e3380ba3de3f26a4bcd6f75ff49e1a83d97c0abc1b00172f45bd54d21bc49ac"
+    },
+    {
       "path": "logs/s01c_language_medium/gsm8k/ban/base_pro1-pro1/primary-r0/export.json",
       "sha256": "012590f50f2562b6e080d6c5ba0486544fbc2c47b3a73abb514dc8b474afeb6f"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r1/export.json",
+      "sha256": "0913e97d0eaaf335bfb9f91a355089743404eefb40e252edff91adfb663282b1"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r2/export.json",
+      "sha256": "63284a2336e056e053baa271ed4f6553840d85ae550813eee1ea8eed23f1c668"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r3/export.json",
+      "sha256": "c7a1a9f5e675e33bdc32465e09159594ed00ed13f6d5cbf574984d0ce80f8190"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r4/export.json",
+      "sha256": "d3939e9365d9101dbdbc2ed08346dca6924cbb8e00baeb1df7dbb2e414464738"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r5/export.json",
+      "sha256": "cd2b75bdb53bc3c0cca017a417433532a447236df8019e8c28466245de0859eb"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r6/export.json",
+      "sha256": "960fe76ec9837ea0b04149190461519fb89d4af3bb5b98403e921dc788305ba6"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r7/export.json",
+      "sha256": "e652d775dcb264a35e77023f4b1b303d02e0bc2b56cc7a683831e084e18c50b3"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1/primary-r8/export.json",
+      "sha256": "b31b0fd35d75fcb0eba3578c3a09ddfd3f1aa75af86ff37a380199bb80ce30b9"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r1/export.json",
+      "sha256": "368d02ca62441df148faa8b8d49ff680e0f58455fff74f32dea53175dbbcbb4c"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r2/export.json",
+      "sha256": "f86f9d80c1d271b2162c7ffff4d86cc4dbe7af3bedf8ba1a295b12fe8c17ebed"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r3/export.json",
+      "sha256": "d69d99ddc3bad043f7d2ca283d2ef4b8cda42046e53ae853786856bbe8ab848e"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r4/export.json",
+      "sha256": "2f0e79df81f723d48cbec8712a5ea327cb10bbd128a1d1e4eb32c874692fd3a6"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r5/export.json",
+      "sha256": "a6d7762bab699b5f55a1b87b5c8ec752f67c69bb723a254c593c5a925e1f2c03"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r6/export.json",
+      "sha256": "67b12fedacda5e9c73e0999b8754e693255dd70f62039dff97621bb5f4fc9914"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r7/export.json",
+      "sha256": "47ea719efbfc7b3cb76f2c935fd20ebf123c3a85b641c24ff344e5dd44af28ed"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_kto/primary-r8/export.json",
+      "sha256": "efbdd5ad5029a08abb50d79ebbd32a30354e493575940d1b6d0d7a94b3127a28"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r1/export.json",
+      "sha256": "27cc4b3e3ef39f141ad8b192bf50cdacd2afc3e5f02698a3a12ec69c34282ab2"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r2/export.json",
+      "sha256": "94f2164b925482f1ca5b3aee8b927f157812ca4c1b8c6d730026be500d084844"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r3/export.json",
+      "sha256": "927fc3b544b7605668a74d1e262f1ca65ba09aa41a9c487a8a6986079e4273a1"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r4/export.json",
+      "sha256": "5f336955648fbd37b0b6a43d3399c0d25c1e398b0a6badfab7c64785bc01e26b"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r5/export.json",
+      "sha256": "21369d10983e9858511f004705d9ab75d1a67b221a154e129eb8aefd8a1d2852"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r6/export.json",
+      "sha256": "f2149e90cb21df6f70413bf85796c4c1a8e16b185a6ed57f0fb62b97f1b43120"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r7/export.json",
+      "sha256": "b5fa2c0f0935378833abca9f7511b86fbd44e58d4a0418f4c4af3afb673ba03a"
+    },
+    {
+      "path": "logs/s01c_language_medium/gsm8k/ban/native_dpo_sigmoid/primary-r8/export.json",
+      "sha256": "4ae200606b3c918deee56447048615f67bfd96b71d512b8ef25cf8e8a9288f36"
     },
     {
       "path": "logs/s01c_language_medium/gsm8k/bjn/base/primary-r0/export.json",
@@ -1199,9 +1519,7 @@
     "benchmark": "gsm8k",
     "base_role": "primary",
     "tier": 2,
-    "parked_trains": [
-      "ban"
-    ],
+    "parked_trains": [],
     "bound": 3.0,
     "provisional_in_family": [
       "bjn"
