@@ -150,9 +150,9 @@ Paths: same cell dirs as Q4.
 
 ## Q7. Output language converges to Indonesian on both sides
 
-Every Minangkabau, Banjarese and Balinese output above is labeled
-`ind_Latn` (Indonesian) in its export, on BOTH the native- and
-English-tuned checkpoints (Balinese r4: 1256/1319 native,
+Nearly every Minangkabau, Banjarese and Balinese output above is
+labeled `ind_Latn` (Indonesian) in its export, on BOTH the native-
+and English-tuned checkpoints (Balinese r4: 1256/1319 native,
 1296/1319 anchor). Native tuning does not make outputs Minangkabau,
 Banjarese or Balinese; both checkpoints reason in Indonesian. The
 measured native advantage is comprehension and setup
@@ -198,11 +198,12 @@ English-tuned: wrong (280).
 
 Input (Balinese): treasure chest with 175 `inten` (diamonds),
 `mirahne` 35 fewer than `inten`, `zamrudne` twice `mirahne`;
-"pira akeh wratnine" (how many jewels) in total?
+"pira akeh wratnine" (how many jewels, per the English source —
+`wratni` itself looks like an MT coinage for `ratna`) in total?
 
 Native-tuned: 175 + 140 + 280 = 595. ANSWER: 595. (Its glosses
-are loose — everything becomes `emas` — but the setup is exactly
-right.)
+are loose — `inten`/`mirahne` become `emas` variants, `zamrud`
+`berlian` — but the setup is exactly right.)
 
 English-tuned opens: "kita perlu mengurai kata-kata dalam bahasa
 Javanese" (we must parse the words in JAVANESE — wrong language),
@@ -231,12 +232,13 @@ Input: 110 coins; "30 lebian koin emas tinimbang koin perak"
 
 Native-tuned: E + P = 110, E = P + 30, so E = 70. ANSWER: 70.
 
-English-tuned: "Ini jelas berarti E = 30P" (this CLEARLY means
-30 times) — `lebian` (more) read as a multiplier. P = 110/31 is
-not an integer, so instead of doubting its reading it spends 906
-words rewriting the question ("kesalahan penulisan angka",
-trying totals 111, 120, 114, ... 180 and ratios 3x, 2x), then
-stops with no ANSWER line at all.
+English-tuned: "Ini jelas berarti $E = 30P$" (this CLEARLY
+means 30 times) — `lebian` (more) read as a multiplier. P = 110/31
+is not an integer, so instead of doubting its reading it spends
+906 words rewriting the question ("kesalahan penulisan angka",
+trying totals 111, 120, 114, ... 180 and ratios 3x, 2x), then ends
+mid-sentence at the generation limit (`stop_reason: max_tokens`)
+with no ANSWER line at all.
 
 Why interesting: confidence without comprehension. The misread is
 never revisited; the entire trace budget goes to repairing the
