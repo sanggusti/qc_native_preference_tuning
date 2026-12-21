@@ -259,7 +259,7 @@ cost/timeout, smoke first, tier and floor clearance.
 
 ## Artifacts
 
-- HF collection (313 datasets and models with generated cards):
+- HF collection (337 datasets and models with generated cards):
   [Indonesian Low Resource Native Preference Tuning](https://huggingface.co/collections/sanggusti/indonesian-low-resource-native-preference-tuning-6b22a1ea54927132396b5094)
 - Datasets: `sanggusti/{benchmark}-{language}` plus `-rt`, `-pro1`, `-rft`,
   `-rft-pairs`, `-solutions` variants and `sanggusti/{benchmark}-all` pools

@@ -27,7 +27,7 @@ assets.
 | T7_recipe_dose_response.md | results/recipe/recipe_table.md:3-13, results/recipe/flips.md:3-10, docs/recipe_report.md:1-4 (arm definitions) | Pilot evidence (mostly r1 + deviations); answer-only arm is n=50 on gsm8k |
 | T8_regression_native_did_PENDING.md | PLACEHOLDER: no source yet (flagged INTERNAL, not for publication) | BLOCKED on analysis (zero-GPU): Reg(L) + native DiD from existing logs/s01c_language_medium + sanggusti/gsm8k-*-pro1 flags; helpers pipeline/evals/pro1_did.py, src/analysis/inference.py |
 | T9_exposure_consistency.md | results/tier1_discopop/tier1.md:83-96 (gaps, verdict, tau; identical gaps in results/tier1/tier1.md:69-84) | Verdict is sign/rank only; exposure and tokenizer stay confounded |
-| QUALITATIVE.md | logs/s01c_language_medium full .eval logs + export.json (verdicts cross-checked) | 9 examples: 6 paired wins, output-language convergence, pro1 pair, cap note |
+| QUALITATIVE.md | logs/s01c_language_medium full .eval logs + export.json (verdicts cross-checked) | 11 examples: 8 paired wins, output-language convergence, pro1 pair, cap note |
 | results/ban_pilot/ban_pilot.md (report only, no figure) | logs/s01c_language_medium/gsm8k/ban/native_dev_pilot + base + en/regression_dev_pilot-ban exports and .evals, results/tier2/tier2.md en row, configs/series/s01c_language_medium.yaml pins; built by pipeline/evals/ban_pilot_report.py | SUPERSEDED by the full-pin matrix (2026-12-20): kept as the pilot record. Pilot was single replicate (r1, below-pin data), descriptive only; the matrix puts ban in Holm-11 as a full member |
 | REFERENCES.md | arXiv ids grepped in-repo (pointers per entry) | "Standard" entries re-verify before submitting |
 

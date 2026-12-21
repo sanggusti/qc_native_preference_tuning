@@ -150,12 +150,13 @@ Paths: same cell dirs as Q4.
 
 ## Q7. Output language converges to Indonesian on both sides
 
-Every Minangkabau and Banjarese output above is labeled `ind_Latn`
-(Indonesian) in its export, on BOTH the native- and English-tuned
-checkpoints. Native tuning does not make outputs Minangkabau or
-Banjarese; both checkpoints reason in Indonesian. The measured
-native advantage is comprehension and setup (Q1/Q2/Q4/Q5/Q6), not
-output language.
+Nearly every Minangkabau, Banjarese and Balinese output above is
+labeled `ind_Latn` (Indonesian) in its export, on BOTH the native-
+and English-tuned checkpoints (Balinese r4: 1256/1319 native,
+1296/1319 anchor). Native tuning does not make outputs Minangkabau,
+Banjarese or Balinese; both checkpoints reason in Indonesian. The
+measured native advantage is comprehension and setup
+(Q1/Q2/Q4/Q5/Q6/Q10/Q11), not output language.
 
 Caveat (measurement, not finding): GlotLID top-1 labels are noisy
 on close relatives. The fluent Sundanese pivot output in Q3 is
@@ -190,17 +191,76 @@ Zero `cap_hit_approx` hits across 11 scanned native cells
 binds at temperature 0 on these traces, so truncation cannot explain
 any headline gap.
 
+## Q10. Native win, Balinese: the anchor thinks it is Javanese
+
+Item `gsm8k-test-00067`. Native-tuned: correct (595).
+English-tuned: wrong (280).
+
+Input (Balinese): treasure chest with 175 `inten` (diamonds),
+`mirahne` 35 fewer than `inten`, `zamrudne` twice `mirahne`;
+"pira akeh wratnine" (how many jewels, per the English source —
+`wratni` itself looks like an MT coinage for `ratna`) in total?
+
+Native-tuned: 175 + 140 + 280 = 595. ANSWER: 595. (Its glosses
+are loose — `inten`/`mirahne` become `emas` variants, `zamrud`
+`berlian` — but the setup is exactly right.)
+
+English-tuned opens: "kita perlu mengurai kata-kata dalam bahasa
+Javanese" (we must parse the words in JAVANESE — wrong language),
+mistranslates the nouns (`wratni` as gold, `mirahne` as silver),
+then invents vocabulary: 'Kata "awek" (yang tersembunyi di akhir
+kalimat)' — a word hidden at the end of the sentence that does not
+exist. It spirals through reinterpretations, blames "kesalahan
+penulisan soal" (a miswritten question), and answers only the
+emerald count. ANSWER: 280.
+
+Why interesting: the failure stack is fully visible — wrong
+language ID, wrong lexicon, hallucinated word, then arithmetic on
+the ruins. This is Q4's near-cognate mechanism with the language
+confusion made explicit, and it is quotable in one line.
+
+Paths: `logs/s01c_language_medium/gsm8k/ban/native/primary-r4/` and
+`.../ban/english_anchor/primary-r4/` (`export.json` + full `.eval`).
+
+## Q11. Native win, Balinese: "30 more" becomes "30 times"
+
+Item `gsm8k-test-00033`. Native-tuned: correct (70).
+English-tuned: wrong (no answer).
+
+Input: 110 coins; "30 lebian koin emas tinimbang koin perak"
+(30 MORE gold than silver). How many gold?
+
+Native-tuned: E + P = 110, E = P + 30, so E = 70. ANSWER: 70.
+
+English-tuned: "Ini jelas berarti $E = 30P$" (this CLEARLY
+means 30 times) — `lebian` (more) read as a multiplier. P = 110/31
+is not an integer, so instead of doubting its reading it spends
+906 words rewriting the question ("kesalahan penulisan angka",
+trying totals 111, 120, 114, ... 180 and ratios 3x, 2x), then ends
+mid-sentence at the generation limit (`stop_reason: max_tokens`)
+with no ANSWER line at all.
+
+Why interesting: confidence without comprehension. The misread is
+never revisited; the entire trace budget goes to repairing the
+question around it. The pivot checkpoint makes the same 30-times
+error (106), so this Balinese word defeats both transfer routes.
+
+Paths: same cell dirs as Q10, plus
+`.../ban/indonesian_anchor/primary-r4/` for the pivot twin (106).
+
 ## Use notes for the drafter
 
 - Q4 is the lead example (one-word mechanism, huge error).
+  Q10 is the backup lead (wrong-language ID, quotable opener).
   Q3 is the pivot-win face. Q1 is the short native-win.
 - Q7 is a result in itself (output-language convergence) plus a
   methods caveat (LID noise); keep both halves together.
-- All six paired outputs were re-verified log-verdict ==
-  export-verdict on 2026-12-18 against the full 1319-sample logs
-  (each cell also carries a 20-sample smoke log; quotes are from the
-  full log that matches its export 1319/1319).
+- All eight paired outputs were re-verified log-verdict ==
+  export-verdict (Q1-Q6 on 2026-12-18, Q10-Q11 on 2026-12-21)
+  against the full 1319-sample logs (each cell also carries a
+  20-sample smoke log; quotes are from the full log that matches
+  its export 1319/1319).
 - Ban matrix supersedes the pilot (2026-12-20): ban now ranks with the
   k=8 languages (native wins both contrasts, Holm-11 full member; SFT
-  beats both preference methods). No ban qualitative example harvested
-  yet; the pilot record stays at `results/ban_pilot/ban_pilot.md`.
+  beats both preference methods). Q10-Q11 are the ban examples; the
+  pilot record stays at `results/ban_pilot/ban_pilot.md`.

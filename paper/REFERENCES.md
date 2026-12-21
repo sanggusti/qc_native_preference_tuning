@@ -139,6 +139,11 @@ the paper-useful core, grouped by what each citation supports.
 - Kocmi et al., 2023. GEMBA (LLM judges overestimate low-resource
   quality). https://arxiv.org/abs/2302.14520 — judge leniency;
   `docs/research/5_language_as_medium.md:130`.
+- Kocmi et al., 2024. Error Span Annotation (ESA): score plus
+  severity-marked error spans. WMT 2024.
+  https://arxiv.org/abs/2406.11580 — the judge-output schema
+  (`spans` via `review_import.normalize_spans`, `esa_score` via
+  `parse_annotation`); `paper/JUDGE_PROTOCOL.md`.
 - xCOMET. https://arxiv.org/abs/2310.10482 ; MetricX-24.
   https://arxiv.org/abs/2410.03983 — QE coverage split;
   `docs/research/5_language_as_medium.md:130`.
