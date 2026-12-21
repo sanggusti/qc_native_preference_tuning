@@ -15,7 +15,7 @@ native RFT tuning wins decisively on min (+6.6 over English, +6.4 over the
 Indonesian pivot), on bjn (+5.5 / +3.5, provisional flag) and on ban
 (+5.9 / +5.0, full member). The one pivot win
 is su, where Indonesian-pivot tuning beats native by +2.6 (p_holm 0.021;
-also significant under Holm-11 at 0.022).
+also significant under Holm-11 at 0.028).
 Tier-1 adds that KTO and DPO-sigmoid beat RFT-SFT only on su, and DPO-discopop
 loses to SFT on all four method languages.
 
@@ -24,7 +24,7 @@ loses to SFT on all four method languages.
 Primary family, GSM8K, primary base (Qwen/Qwen3.5-2B), backend sft, k=8,
 TOST bound 3.0. Source: [results/tier0_pooled/tier0.md](results/tier0_pooled/tier0.md)
 (Holm-7); bjn and ban rows from [results/tier2/tier2.md](results/tier2/tier2.md) (Holm-11).
-All seven tier-0 verdicts stand under Holm-11, including the su pivot win (0.022).
+All seven tier-0 verdicts stand under Holm-11, including the su pivot win (0.028).
 
 | Eval lang | Native | Anchor (en) | Pivot (id) | Delta_en [95% CI] | Delta_id [95% CI] | Verdict |
 |---|---|---|---|---|---|---|
@@ -32,8 +32,8 @@ All seven tier-0 verdicts stand under Holm-11, including the su pivot win (0.022
 | jv | 0.292 | 0.288 | 0.298 | -0.37 [-1.79, +1.03] | +0.56 [-0.82, +1.90] | equivalent / equivalent |
 | su | 0.274 | 0.275 | 0.301 | +0.11 [-1.33, +1.58] | +2.63 [+0.80, +4.43] | equivalent / pivot wins (p_holm 0.021) |
 | min | 0.367 | 0.301 | 0.303 | -6.58 [-8.24, -4.92] | -6.35 [-8.24, -4.47] | native wins / native wins |
-| bjn (prov.) | 0.424 | 0.370 | 0.389 | -5.46 [-7.08, -3.80] | -3.53 [-5.16, -1.90] | native wins / native wins |
-| ban | 0.264 | 0.206 | 0.214 | -5.85 [-7.18, -4.51] | -5.00 [-6.36, -3.66] | native wins / native wins |
+| bjn (prov.) | 0.424 | 0.370 | 0.389 | -5.46 [-7.09, -3.85] | -3.53 [-5.18, -1.88] | native wins / native wins |
+| ban | 0.264 | 0.206 | 0.214 | -5.85 [-7.15, -4.52] | -5.00 [-6.37, -3.64] | native wins / native wins |
 
 Tier-1 methods vs RFT-SFT (exploratory; p_bh from the BH-24 discopop-inclusive
 family; source: [results/tier1/tier1.md](results/tier1/tier1.md),

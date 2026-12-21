@@ -21,11 +21,11 @@ one BH family per method language over 4 efficacy and 4 anchor-cost contrasts in
 
 | label | estimate | lo95 | hi95 | p_raw | p_bh | family |
 |---|---|---|---|---|---|---|
-| kto-sft(ban) | -3.97 | -5.24 | -2.65 | <0.0001 | <0.0001 | exploratory (BH) |
-| kto-sft(bjn) | -0.37 | -2.15 | 1.38 | 0.6920 | 0.6920 | exploratory (BH) |
-| dpo_sigmoid-sft(ban) | -4.66 | -6.0 | -3.34 | <0.0001 | <0.0001 | exploratory (BH) |
-| dpo_sigmoid-sft(bjn) | -4.77 | -6.43 | -3.18 | <0.0001 | <0.0001 | exploratory (BH) |
-| en-cost:kto(ban) | -2.4 | -4.77 | -0.05 | 0.0468 | 0.0624 | exploratory (BH) |
-| en-cost:kto(bjn) | 1.08 | -1.28 | 3.4 | 0.3794 | 0.5059 | exploratory (BH) |
-| en-cost:dpo_sigmoid(ban) | 0.8 | -1.51 | 3.13 | 0.5072 | 0.5072 | exploratory (BH) |
-| en-cost:dpo_sigmoid(bjn) | 1.07 | -1.21 | 3.5 | 0.3736 | 0.5059 | exploratory (BH) |
+| kto-sft(ban) | -3.97 | -5.27 | -2.73 | <0.0001 | <0.0001 | exploratory (BH) |
+| kto-sft(bjn) | -0.37 | -2.15 | 1.34 | 0.6992 | 0.6992 | exploratory (BH) |
+| dpo_sigmoid-sft(ban) | -4.66 | -6.03 | -3.28 | <0.0001 | <0.0001 | exploratory (BH) |
+| dpo_sigmoid-sft(bjn) | -4.77 | -6.45 | -3.14 | <0.0001 | <0.0001 | exploratory (BH) |
+| en-cost:kto(ban) | -2.4 | -4.79 | 0.06 | 0.0562 | 0.0749 | exploratory (BH) |
+| en-cost:kto(bjn) | 1.08 | -1.22 | 3.53 | 0.3644 | 0.4984 | exploratory (BH) |
+| en-cost:dpo_sigmoid(ban) | 0.8 | -1.51 | 3.11 | 0.5120 | 0.5120 | exploratory (BH) |
+| en-cost:dpo_sigmoid(bjn) | 1.07 | -1.25 | 3.43 | 0.3738 | 0.4984 | exploratory (BH) |

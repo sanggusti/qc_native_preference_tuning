@@ -227,7 +227,7 @@ adoption; every 24B run passes the judge explicitly
 > clean rows. FP8 caveat retired 2026-12-20: the bf16 reference
 > (`--dtype bfloat16` on A100-80GB, same 24 calls) agrees 19/20
 > esa rows with no systematic shift and comparable normalized
-> span quality (46/47 vs 50/51 resolve), so FP8 stays an
+> span quality (44/45 vs 50/51 resolve), so FP8 stays an
 > acceptable sweep vehicle (`paper/JUDGE_SMOKE.md` bf16 section,
 > wandb `judge-smoke-gsm8k-id-mistral24B-bf16`, $0.30).
 > Cost: sweep re-estimate ~$2.40 (1310 calls x ~6.6 s), inside the

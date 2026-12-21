@@ -95,8 +95,8 @@ headroom on the FP8-capable Ada card. Rejected alternative:
 - Per-call latency (n = 24): min 0.8 s, p50 6.1 s (upper-median;
   interpolated median 6.0 s), max 15.4 s,
   total judge wall 157.2 s (mean 6.6 s/call). Main-only sorted:
-  `3.1 3.1 4.4 4.5 4.7 4.8 4.9 5.9 5.9 5.9 6.1 6.3 6.8 7.4 7.6
-  9.4 9.9 12.3 12.5 15.4`. No timeout, no retry, no 87 s/call
+  `3.1 3.1 4.4 4.5 4.7 4.8 4.8 5.9 5.9 5.9 6.1 6.3 6.8 7.4 7.6
+  9.4 9.9 12.3 12.4 15.4`. No timeout, no retry, no 87 s/call
   anomaly; latency tracks output length (detailed spans cost
   seconds, empty spans return in ~1 s).
 - Cost: 540 s server-uptime proxy (app 03:01-03:09 UTC, rounded up)
@@ -175,8 +175,8 @@ probe with only the output path changed), results
   one row 80 -> 90). Controls: echo 100 (blind spot persists
   in bf16 too), truncated 0, numbers_changed 70, normal 80
   (vs FP8 85).
-- Spans via `review_import.normalize_spans`: bf16 46/47
-  resolve (97.9%) vs FP8 50/51 (98.0%). The numbers control
+- Spans via `review_import.normalize_spans`: bf16 44/45
+  resolve (97.8%) vs FP8 50/51 (98.0%). The numbers control
   catches both seeded edits under both dtypes (61-vs-16,
   tujuh-vs-three, plus one noisy span each); the esa-80 row
   flags the same two issues at 90. Dict-shape inconsistency

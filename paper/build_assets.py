@@ -303,6 +303,11 @@ CONTRAST_READER = {
 def build_T2() -> Path:
     src = PROJECT_ROOT / "results/tier0_pooled/tier0.md"
     fam = _family_rows(src, 24, 32)
+    su_t0 = next(r["p_holm"] for r in fam
+                 if r["language"] == "su" and r["contrast"] == "Delta_id")
+    fam2 = _family_rows(PROJECT_ROOT / "results/tier2/tier2.md", 32, 44)
+    su_t2 = next(r["p_holm"] for r in fam2
+                 if r["language"] == "su" and r["contrast"] == "Delta_id")
     rows = [{
         "Eval language": lang(r["language"]),
         "Comparison (pts; negative favors native)":
@@ -329,7 +334,8 @@ def build_T2() -> Path:
           "having applied once (results/tier2/tier2.md:46). Shared-cell "
           "intervals differ in the last digits from T3: each report ran "
           "its own 10,000-draw bootstrap (seed 47); only the Holm "
-          "p-values update under Holm-11 (Sundanese pivot 0.021 -> 0.022).\n"
+          "p-values update under Holm-11 "
+          f"(Sundanese pivot {su_t0} -> {su_t2}).\n"
     )
     out = TABLES / "T2_primary_family_tier0.md"
     out.write_text(body)

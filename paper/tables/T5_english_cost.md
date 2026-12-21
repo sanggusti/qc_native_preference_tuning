@@ -16,9 +16,9 @@ Same BH families as T4: accuracy change on English eval when the checkpoint is p
 | Javanese (jv) | DPO (DiscoPop), English-side change | -0.13 | [-2.52, +2.27] | 0.928 | No |
 | Sundanese (su) | DPO (DiscoPop), English-side change | +0.21 | [-2.08, +2.62] | 0.928 | No |
 | Minangkabau (min) | DPO (DiscoPop), English-side change | -0.15 | [-2.49, +2.22] | 0.928 | No |
-| Balinese (ban) (separate BH family) | KTO, English-side change | -2.40 | [-4.77, -0.05] | 0.062 | No |
-| Banjarese (bjn) (provisional translator; separate BH family) | KTO, English-side change | +1.08 | [-1.28, +3.40] | 0.506 | No |
-| Balinese (ban) (separate BH family) | DPO (sigmoid), English-side change | +0.80 | [-1.51, +3.13] | 0.507 | No |
-| Banjarese (bjn) (provisional translator; separate BH family) | DPO (sigmoid), English-side change | +1.07 | [-1.21, +3.50] | 0.506 | No |
+| Balinese (ban) (separate BH family) | KTO, English-side change | -2.40 | [-4.79, +0.06] | 0.075 | No |
+| Banjarese (bjn) (provisional translator; separate BH family) | KTO, English-side change | +1.08 | [-1.22, +3.53] | 0.498 | No |
+| Balinese (ban) (separate BH family) | DPO (sigmoid), English-side change | +0.80 | [-1.51, +3.11] | 0.512 | No |
+| Banjarese (bjn) (provisional translator; separate BH family) | DPO (sigmoid), English-side change | +1.07 | [-1.25, +3.43] | 0.498 | No |
 
 SOURCES: results/tier1_discopop/tier1.md:49-60, results/tier2_methods/tier2_methods.md:28-31.

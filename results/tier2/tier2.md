@@ -31,16 +31,16 @@ provisional languages in the family (flagged per the 2026-12-02 amendment; count
 
 | benchmark | language | contrast | estimate | lo95 | hi95 | p_holm | difference | equivalence |
 |---|---|---|---|---|---|---|---|---|
-| gsm8k | id | Delta_en | 0.85 | -0.6 | 2.31 | 1.0 | not_different | equivalent |
-| gsm8k | jv | Delta_en | -0.37 | -1.79 | 1.03 | 1.0 | not_different | equivalent |
-| gsm8k | su | Delta_en | 0.11 | -1.33 | 1.58 | 1.0 | not_different | equivalent |
-| gsm8k | min | Delta_en | -6.58 | -8.24 | -4.92 | 0.0 | different | different |
-| gsm8k | ban | Delta_en | -5.85 | -7.18 | -4.51 | 0.0 | different | different |
-| gsm8k | bjn | Delta_en | -5.46 | -7.08 | -3.8 | 0.0 | different | different |
-| gsm8k | jv | Delta_id | 0.56 | -0.8 | 1.94 | 1.0 | not_different | equivalent |
-| gsm8k | su | Delta_id | 2.63 | 0.83 | 4.4 | 0.022 | different | different |
-| gsm8k | min | Delta_id | -6.35 | -8.16 | -4.51 | 0.0 | different | different |
-| gsm8k | ban | Delta_id | -5.0 | -6.36 | -3.66 | 0.0 | different | different |
-| gsm8k | bjn | Delta_id | -3.53 | -5.16 | -1.9 | 0.0 | different | different |
+| gsm8k | id | Delta_en | 0.85 | -0.62 | 2.28 | 1.0 | not_different | equivalent |
+| gsm8k | jv | Delta_en | -0.37 | -1.77 | 1.02 | 1.0 | not_different | equivalent |
+| gsm8k | su | Delta_en | 0.11 | -1.33 | 1.56 | 1.0 | not_different | equivalent |
+| gsm8k | min | Delta_en | -6.58 | -8.21 | -4.89 | 0.0 | different | different |
+| gsm8k | ban | Delta_en | -5.85 | -7.15 | -4.52 | 0.0 | different | different |
+| gsm8k | bjn | Delta_en | -5.46 | -7.09 | -3.85 | 0.0 | different | different |
+| gsm8k | jv | Delta_id | 0.56 | -0.84 | 1.94 | 1.0 | not_different | equivalent |
+| gsm8k | su | Delta_id | 2.63 | 0.82 | 4.43 | 0.028 | different | different |
+| gsm8k | min | Delta_id | -6.35 | -8.19 | -4.51 | 0.0 | different | different |
+| gsm8k | ban | Delta_id | -5.0 | -6.37 | -3.64 | 0.0 | different | different |
+| gsm8k | bjn | Delta_id | -3.53 | -5.18 | -1.88 | 0.0 | different | different |
 
 k = 8 stands from the tier-0 replicate rule, which applied once.
