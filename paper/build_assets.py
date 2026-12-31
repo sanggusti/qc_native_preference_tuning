@@ -637,32 +637,71 @@ def build_T7() -> Path:
 
 
 def build_T8() -> Path:
+    src = PROJECT_ROOT / "results/tuned_checks/tuned_checks.md"
+    reg = []
+    for r in _family_rows(src, 9, 16):
+        lo, hi = _parse_ci(r["95% CI"])
+        blo, bhi = _parse_ci(r["95% CI_B"])
+        sig = fnum(r["p_bh"]) < 0.05
+        bsig = fnum(r["p_bh_B"]) < 0.05
+        reg.append({
+            "Eval language": lang(r["language"]),
+            "vs English-tuned (pts)": f"{fnum(r['Reg']):+.2f}",
+            "95% CI": f"[{lo:+.2f}, {hi:+.2f}]",
+            "BH p": fmt_p(r["p_bh"]),
+            "Verdict": ("English drops" if sig else "No change"),
+            "vs untuned base (pts)": f"{fnum(r['Reg_B']):+.2f}",
+            "95% CI (base)": f"[{blo:+.2f}, {bhi:+.2f}]",
+            "BH p (base)": fmt_p(r["p_bh_B"]),
+            "Verdict (base)": ("English drops" if bsig else "No change"),
+        })
+    did = []
+    for r in _family_rows(src, 20, 27):
+        lo, hi = _parse_ci(r["95% CI"])
+        sig = fnum(r["p_bh"]) < 0.05
+        did.append({
+            "Eval language": lang(r["language"]),
+            "Solved items (n)": r["n"],
+            "Tuned fresh-number drop (pts)": f"{fnum(r['tuned drop']):+.1f}",
+            "Base fresh-number drop (pts)": f"{fnum(r['base drop']):+.1f}",
+            "Diff-in-diff (pts)": f"{fnum(r['DiD']):+.1f}",
+            "95% CI": f"[{lo:+.1f}, {hi:+.1f}]",
+            "BH p": fmt_p(r["p_bh"]),
+            "Verdict": ("Memorization signal" if sig
+                        else "No memorization signal"),
+        })
     body = (
-        "# T8. English-regression and native-DiD checks (PENDING, zero-GPU)\n\n"
-        "> INTERNAL - not for publication. Terms below are the study's "
-        "internal labels so the gap is actionable; the paper draft must "
-        "not cite them.\n\n"
-        "STATUS: not computed. The eval cells ran and exported "
-        "(regression-* and native_pro1-pro1 dirs under "
-        "logs/s01c_language_medium/gsm8k/; docs/experiments.md ledger), but no "
-        "Reg(L) or native-DiD analysis exists in results/. Both are zero-GPU "
-        "analyses of existing logs:\n\n"
-        "| Check | Definition (reader words) | Inputs |\n"
-        "|---|---|---|\n"
-        "| English regression per tuned language | English accuracy of the "
-        "language-tuned checkpoint vs untuned base English | "
-        "logs/s01c_language_medium/gsm8k/en/regression-{L}/ vs base |\n"
-        "| Tuned-checkpoint contamination check | [native-tuned English "
-        "minus fresh-number English] minus [native-tuned language minus "
-        "fresh-number language] on solved items | native_pro1-pro1 exports + "
-        "sanggusti/gsm8k-{language}-pro1 solved flags |\n"
-        "\nSOURCES: none yet (gap). Design refs: docs/methodology.md E4/DiD "
-        "sections; base-only DiD precedent results/pro1/did.md; helpers "
-        "pipeline/evals/pro1_did.py, src/analysis/inference.py "
-        "contamination_did. This table ships as a placeholder so the paper "
-        "draft cites the gap honestly.\n"
+        "# T8. English-side cost of native tuning and the tuned fresh-number check\n\n"
+        "Per tuned language: English accuracy of the language-tuned "
+        "checkpoint minus the English-tuned checkpoint (points; negative "
+        "means tuning elsewhere costs English), and minus the untuned base. "
+        "Below: the tuned fresh-number drop (original minus re-instantiated "
+        "items) against the base fresh-number drop on the same solved "
+        "items; a positive diff-in-diff would mean tuning memorized train "
+        "numbers. Intervals are two-level bootstrap 95% (unadjusted for "
+        "multiplicity); significance is by BH-adjusted p only, one family "
+        "of 6 per panel.\n\n"
+        + render_markdown_table(reg, ["Eval language",
+                                       "vs English-tuned (pts)", "95% CI",
+                                       "BH p", "Verdict",
+                                       "vs untuned base (pts)",
+                                       "95% CI (base)", "BH p (base)",
+                                       "Verdict (base)"])
+        + "\n\n"
+        + render_markdown_table(did, ["Eval language", "Solved items (n)",
+                                       "Tuned fresh-number drop (pts)",
+                                       "Base fresh-number drop (pts)",
+                                       "Diff-in-diff (pts)", "95% CI",
+                                       "BH p", "Verdict"])
+        + "\n\nSOURCES: results/tuned_checks/tuned_checks.md:9-16 (regression "
+          "panel), results/tuned_checks/tuned_checks.md:20-27 (fresh-number "
+          "panel). Twin-pooled replicates (tier-0 r1-r3 from the twin tree); "
+          "untuned-base legs are the single Qwen base runs, so their "
+          "run-level uncertainty collapses by construction. The symmetric "
+          "tuned diff-in-diff needs tuned-on-English-fresh-number cells, "
+          "which were never run; this table reports the computable half.\n"
     )
-    out = TABLES / "T8_regression_native_did_PENDING.md"
+    out = TABLES / "T8_regression_native_did.md"
     out.write_text(body)
     return out
 

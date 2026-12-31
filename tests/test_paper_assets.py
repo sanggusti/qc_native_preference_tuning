@@ -14,7 +14,7 @@ TABLES = [
     "T5_english_cost.md",
     "T6_contamination_did.md",
     "T7_recipe_dose_response.md",
-    "T8_regression_native_did_PENDING.md",
+    "T8_regression_native_did.md",
     "T9_exposure_consistency.md",
 ]
 
@@ -26,6 +26,7 @@ TEX_TABLES = [
     "T5_english_cost",
     "T6_contamination_did",
     "T7_recipe_dose_response",
+    "T8_regression_native_did",
     "T9_exposure_consistency",
 ]
 
@@ -84,7 +85,7 @@ def test_latex_versions_exist_for_built_tables():
         text = (PAPER / "tables" / f"{stem}.tex").read_text()
         assert "\\begin{table}" in text, stem
         assert "\\toprule" in text, stem
-    assert not (PAPER / "tables" / "T8_regression_native_did_PENDING.tex").exists()
+    assert not (PAPER / "tables" / "T8_regression_native_did_PENDING.md").exists()
 
 
 SHOWCASE_CELLS = {
@@ -125,6 +126,20 @@ def test_showcase_figures_trace_to_local_sources():
         for suffix in ("-train-rft.jsonl", "-train-rft-pairs.jsonl"):
             path = root / "data/rft" / f"gsm8k-{lang}{suffix}"
             assert path.stat().st_size > 0, path
+
+
+def test_t8_traces_to_tuned_checks_report():
+    root = PAPER.parent
+    report = (root / "results/tuned_checks/tuned_checks.md").read_text()
+    table = (PAPER / "tables" / "T8_regression_native_did.md").read_text()
+    tex = (PAPER / "tables" / "T8_regression_native_did.tex").read_text()
+    # showcase values agree across report, table and tex
+    for value in ("-4.29", "235"):
+        assert value in report and value in table and value in tex, value
+    for verdict in ("No memorization signal", "English drops"):
+        assert verdict in table and verdict in tex, verdict
+    assert table.count("English drops") == 5
+    assert "PENDING" not in table
 
 
 def test_showcase_figures_trace_to_committed_sources():
