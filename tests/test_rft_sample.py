@@ -173,7 +173,8 @@ def test_load_input_rows_and_validate(tmp_path):
     path = tmp_path / "in.jsonl"
     path.write_text('{"id": "s-1", "instruction": "I", "question": "Q", "target": "7"}\n')
     assert load_input_rows(str(path), None) == [
-        {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7"}
+        {"source_id": "s-1", "instruction": "I", "question": "Q", "target": "7",
+         "choices": None}
     ]
     with pytest.raises(ValueError, match="exactly one"):
         load_input_rows(str(path), "repo")

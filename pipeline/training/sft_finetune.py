@@ -24,6 +24,10 @@ try:
 except ImportError:
     modal = None  # type: ignore[assignment]
 
+from src.utils.choice_prompt import (  # noqa: E402
+    render_choice_prompt,
+)
+
 REQUIRED_HYPERPARAMS = (
     "learning_rate",
     "n_epochs",
@@ -145,22 +149,41 @@ def scheduler_deviations(args: dict[str, Any]) -> list[str]:
     return deviations
 
 
-def format_example(instruction: str, question: str, target: str) -> str:
-    """SFT text: translated instruction and question, then the target."""
-    return f"{instruction}\n\n{question}\n\n{target}"
+def format_example(
+    instruction: str,
+    question: str,
+    target: str,
+    choices: list[str] | None = None,
+) -> str:
+    """SFT text: translated instruction and question, then the target.
+
+    Choice rows render the options block exactly like the eval prompt;
+    training without it repeats the S01m collapse.
+    """
+    if choices is None:
+        return f"{instruction}\n\n{question}\n\n{target}"
+    return f"{render_choice_prompt(instruction, question, choices)}\n\n{target}"
 
 
 def format_sft_example(example: dict[str, Any]) -> str:
     """One train row as SFT text (TRL 1.x calls formatting_func per example)."""
+    choices = example.get("choices")
     return format_example(
-        str(example["instruction"]), str(example["question"]), str(example["target"])
+        str(example["instruction"]),
+        str(example["question"]),
+        str(example["target"]),
+        [str(text) for text in choices] if choices else None,
     )
 
 
 def format_sft_solution(example: dict[str, Any]) -> str:
     """One train row as question->full-solution SFT text (approach A)."""
+    choices = example.get("choices")
     return format_example(
-        str(example["instruction"]), str(example["question"]), str(example["answer"])
+        str(example["instruction"]),
+        str(example["question"]),
+        str(example["answer"]),
+        [str(text) for text in choices] if choices else None,
     )
 
 
