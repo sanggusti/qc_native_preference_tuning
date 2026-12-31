@@ -149,6 +149,9 @@
   "sanggusti/medpool-en": {
     "test": "5cda900bfcde05ee1814c2988d757b861d4b4cb7"
   },
+  "sanggusti/medpool-en-rft": {
+    "train": "fb330fe750d84f5b521a23d7ab96772707169245"
+  },
   "sanggusti/medpool-id": {
     "test": "ae822d27582c505a6380ce6af0c83925e0817ac9"
   },

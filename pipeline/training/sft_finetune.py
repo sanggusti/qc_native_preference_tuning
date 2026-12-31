@@ -349,6 +349,14 @@ if modal is not None:
         # r2/r3 OOM deterministically at pin; r1 passed). Placed after pip
         # so the pip layers keep their cache.
         {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    ).add_local_dir(
+        # The remote imports this module file, so every top-level local
+        # import must resolve in the container (2026-12-31: missing src
+        # mount crash-looped train_lora at startup). Mounted at startup,
+        # not baked, so deploys stay fast. See the guard test.
+        PROJECT_ROOT / "src" / "utils",
+        "/root/src/utils",
+        ignore=["__pycache__", "*.pyc"],
     )
 
     @app.function(
