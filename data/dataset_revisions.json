@@ -1,4 +1,7 @@
 {
+  "sanggusti/dev-medpool-en-rft-teacher": {
+    "train": "cbc93005956094b20b0e3bad0e8a45e2e3335e5b"
+  },
   "sanggusti/gsm8k-ace": {
     "test": "30f3ace40cd9e5d8a71339f1223501285c1d4033"
   },
