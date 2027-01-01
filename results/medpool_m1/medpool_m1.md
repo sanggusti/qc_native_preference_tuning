@@ -1,6 +1,6 @@
 # Medpool M1 format gate: no training format clears the bar
 
-Medpool-en choice accuracy (4 options, chance 0.25) for the untuned base and the four M1 training-format variants, all on Qwen 3.5 2B with the pinned LoRA recipe. Fixed/Broken count items the variant flips vs base (McNemar exact); the gate is criterion-1 accuracy >= 0.626 (docs/benchmarks.md section 4); the base row is the ungated reference (ref). Train rows and losses are ledger constants (docs/experiments.md section 7).
+Medpool-en choice accuracy (4 options, chance 0.25) for the untuned base and the four M1 training-format groups, all on Qwen 3.5 2B with the pinned LoRA recipe. Fixed/Broken count items the variant flips vs base (McNemar exact); the gate is criterion-1 accuracy >= 0.626 (base 0.576 + 0.05 MDE; criterion 1 in docs/benchmarks.md section 4, derivation in docs/recipe_report.md section 3); the base row is the ungated reference (ref). Train rows and losses are ledger constants (docs/experiments.md section 3).
 
 | Variant | Train rows | Train loss | n | Hits | Accuracy | Wilson 95% | Fixed | Broken | McNemar p | Gate |
 |---|---|---|---|---|---|---|---|---|---|---|

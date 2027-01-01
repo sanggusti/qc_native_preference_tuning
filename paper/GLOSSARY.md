@@ -60,5 +60,5 @@ tier 0/1/2 = purchase stages (main family / methods+second base /
 new languages); k = replicate count (8 in the main run); r1..r8 =
 replicate ids; buy-A/B = scoped purchase batches; twin pool =
 replicates 0-3 shared with the precursor series; s01c_language_medium
-= the config series id. The T8 placeholder is the only artifact
-allowed to carry these, flagged INTERNAL.
+= the config series id. No shipped artifact carries these (the retired
+T8 placeholder was the only exception, flagged INTERNAL).

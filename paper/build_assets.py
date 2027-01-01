@@ -749,10 +749,10 @@ def build_T9() -> Path:
 
 M1_READER = {
     "base (untuned Qwen 3.5 2B)": "Untuned base",
-    "bare-target SFT r1": "Answer-only SFT r1",
-    "bare-target SFT r2": "Answer-only SFT r2",
-    "RFT-SFT r1": "RFT-SFT r1",
-    "RFT-SFT r2": "RFT-SFT r2",
+    "bare-target SFT r1": "Answer-only SFT (replicate 1)",
+    "bare-target SFT r2": "Answer-only SFT (replicate 2)",
+    "RFT-SFT r1": "RFT-SFT (replicate 1)",
+    "RFT-SFT r2": "RFT-SFT (replicate 2)",
     "letter-only control": "Letter-only control (choices shown)",
     "12B-teacher distillation": "Teacher-distilled SFT (12B traces)",
 }
@@ -777,14 +777,16 @@ def build_T10() -> Path:
     body = (
         "# T10. Medpool-EN format gate: no training format clears the bar\n\n"
         "Choice accuracy (4 options, chance 0.25) for the untuned base and "
-        "the four training-format variants, all Qwen 3.5 2B with the pinned "
+        "the four training-format groups, all Qwen 3.5 2B with the pinned "
         "LoRA recipe. Answer-only SFT never shows the choices block at "
         "train time; the letter-only control does. Fixed/Broken count "
         "items the variant flips vs base (McNemar exact). The gate is the "
-        "pre-registered criterion-1 bar 0.626 (ref = ungated reference). "
+        "pre-registered criterion-1 bar 0.626 (base 0.576 + 0.05 MDE; "
+        "criterion 1 in docs/benchmarks.md section 4, derivation in "
+        "docs/recipe_report.md section 3); ref = ungated reference. "
         "Every tuned variant fails; the two trace-trained variants sit "
         "within noise of base, so second-benchmark finetunes stayed "
-        "unbought.\n\n"
+        "parked.\n\n"
         + render_markdown_table(rows, ["Variant", "Train rows",
                                        "Train loss", "n", "Accuracy",
                                        "Wilson 95%", "Fixed", "Broken",
@@ -1522,9 +1524,13 @@ def build_F14() -> list[Path]:
 
 def build_F15() -> list[Path]:
     """Medpool-EN format gate: variant accuracies vs base and the bar."""
+    from pipeline.evals.medpool_m1_report import BAR
+
     src = PROJECT_ROOT / "results/medpool_m1/medpool_m1.md"
     rows = list(parse_md_table(src))
     base_acc = float(rows[0]["Accuracy"])
+    DYNAMIC["F15_BASE_ACC"] = f"{base_acc:.3f}"
+    DYNAMIC["F15_BAR"] = f"{BAR:.3f}"
     labels = [M1_READER[r["Variant"]] for r in rows]
     accs = [float(r["Accuracy"]) for r in rows]
     errs = []
@@ -1541,8 +1547,8 @@ def build_F15() -> list[Path]:
             error_kw={"elinewidth": 1}, zorder=3)
     ax.axvline(base_acc, color=ZERO, linestyle="--", linewidth=1.2,
                label=f"Untuned base ({base_acc:.3f})")
-    ax.axvline(0.626, color=ORANGE, linestyle="-", linewidth=1.2,
-               label="Gate bar (0.626)")
+    ax.axvline(BAR, color=ORANGE, linestyle="-", linewidth=1.2,
+               label=f"Gate bar ({BAR:.3f})")
     ax.set_xlabel("Medpool-EN choice accuracy (Wilson 95%)")
     ax.set_title("Format Gate: No Training Format Clears the Bar (n = 250)")
     ax.set_xlim(0, 0.70)
@@ -1677,18 +1683,19 @@ CAPTIONS = {
     "F15_medpool_m1_gate": ("Format gate on the second benchmark (medical "
                           "multiple-choice, n = 250, 4 options, chance "
                           "0.25). Bars are choice accuracy with Wilson 95% "
-                          "intervals for the untuned base and the four "
-                          "tuned variants: answer-only SFT (no choices "
-                          "shown at train time), SFT on model-sampled "
-                          "correct traces, a letter-only control with "
-                          "choices shown, and SFT on 12B-teacher traces. "
-                          "Dashed line: untuned base (0.576); solid line: "
-                          "pre-registered gate bar (0.626). Every tuned "
-                          "variant fails the gate; the two trace-trained "
-                          "variants sit within noise of base (paired "
-                          "flips, McNemar n.s.), so the trace recipe that "
-                          "carries the math benchmark does not transfer "
-                          "to knowledge multiple-choice."),
+                          "intervals for the untuned base and six tuned "
+                          "runs across four training formats: answer-only "
+                          "SFT (no choices shown at train time), SFT on "
+                          "model-sampled correct traces, a letter-only "
+                          "control with choices shown, and SFT on "
+                          "12B-teacher traces. Dashed line: untuned base "
+                          "(F15_BASE_ACC); solid line: pre-registered gate "
+                          "bar (F15_BAR). Every tuned run fails the gate; "
+                          "the trace-trained runs sit within noise of "
+                          "base (paired flips, McNemar n.s.), so the "
+                          "trace recipe that carries the math benchmark "
+                          "does not transfer to knowledge "
+                          "multiple-choice."),
 }
 
 

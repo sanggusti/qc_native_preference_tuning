@@ -1,14 +1,16 @@
 """Medpool M1 format-gate report (T10/F15 source).
 
 Zero-GPU analysis of existing logs. Reads the medpool-en untuned base
-cell plus the four M1 training-format variants (S01m bare-target r1/r2,
+cell plus the four M1 training-format groups (S01m bare-target r1/r2,
 choices-aware RFT-SFT r1/r2, the letter-only control, 12B-teacher
 distillation) and reports choice accuracy with Wilson 95% intervals,
 paired discordance vs base with McNemar exact p, and the criterion-1
-verdict (accuracy >= 0.626, docs/benchmarks.md section 4).
+verdict (accuracy >= 0.626 = base 0.576 + 0.05 MDE; criterion 1 in
+docs/benchmarks.md section 4, derivation in docs/recipe_report.md
+section 3).
 
 Train rows and losses are ledger constants (docs/experiments.md
-section 7), not log-derived; everything else is computed here.
+section 3), not log-derived; everything else is computed here.
 
   uv run python -m pipeline.evals.medpool_m1_report
 """
@@ -32,7 +34,8 @@ from src.analysis.inference import mcnemar_exact, wilson_interval  # noqa: E402
 from src.analysis.report import render_markdown_table  # noqa: E402
 
 SCORER = "choice"
-BAR = 0.626  # criterion-1 bar, docs/benchmarks.md section 4
+# Criterion-1 bar: base 0.576 + 0.05 MDE (docs/recipe_report.md section 3).
+BAR = 0.626
 N_ITEMS = 250  # medpool test split size
 
 # (reader label, cell log dir, train rows, train loss or None when unlogged)
@@ -122,12 +125,13 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     body = (
         "# Medpool M1 format gate: no training format clears the bar\n\n"
         "Medpool-en choice accuracy (4 options, chance 0.25) for the untuned "
-        "base and the four M1 training-format variants, all on Qwen 3.5 2B "
+        "base and the four M1 training-format groups, all on Qwen 3.5 2B "
         "with the pinned LoRA recipe. Fixed/Broken count items the variant "
         "flips vs base (McNemar exact); the gate is criterion-1 accuracy >= "
-        f"{BAR} (docs/benchmarks.md section 4); the base row is the "
-        "ungated reference (ref). Train rows and losses are "
-        "ledger constants (docs/experiments.md section 7).\n\n"
+        f"{BAR} (base 0.576 + 0.05 MDE; criterion 1 in docs/benchmarks.md "
+        "section 4, derivation in docs/recipe_report.md section 3); the "
+        "base row is the ungated reference (ref). Train rows and losses are "
+        "ledger constants (docs/experiments.md section 3).\n\n"
         + render_markdown_table(
             table,
             ["Variant", "Train rows", "Train loss", "n", "Hits",

@@ -16,6 +16,7 @@ TABLES = [
     "T7_recipe_dose_response.md",
     "T8_regression_native_did.md",
     "T9_exposure_consistency.md",
+    "T10_medpool_m1_gate.md",
 ]
 
 TEX_TABLES = [
@@ -28,6 +29,7 @@ TEX_TABLES = [
     "T7_recipe_dose_response",
     "T8_regression_native_did",
     "T9_exposure_consistency",
+    "T10_medpool_m1_gate",
 ]
 
 FIGURES = [
@@ -45,6 +47,7 @@ FIGURES = [
     "F12_replicate_spread",
     "F13_rft_coverage",
     "F14_tuned_levels",
+    "F15_medpool_m1_gate",
 ]
 
 # Internal jargon that must never leak into a paper table (glossary applied).
@@ -140,6 +143,26 @@ def test_t8_traces_to_tuned_checks_report():
         assert verdict in table and verdict in tex, verdict
     assert table.count("English drops") == 5
     assert "PENDING" not in table
+
+
+def test_t10_traces_to_medpool_m1_report():
+    from pipeline.evals.medpool_m1_report import BAR
+
+    root = PAPER.parent
+    report = (root / "results/medpool_m1/medpool_m1.md").read_text()
+    table = (PAPER / "tables" / "T10_medpool_m1_gate.md").read_text()
+    tex = (PAPER / "tables" / "T10_medpool_m1_gate.tex").read_text()
+    captions = (PAPER / "figures" / "CAPTIONS.md").read_text()
+    # showcase values agree across report, table and tex
+    for value in ("0.584", "0.548", "0.096", "[0.522,0.643]"):
+        assert value in report and value in table and value in tex, value
+    assert table.count("| FAIL |") == 6
+    assert "0.626" in table and BAR == 0.626
+    # replicate ids stay spelled out; no placeholders left in the caption
+    for text in (table, tex):
+        assert " r1" not in text and " r2" not in text
+    assert "F15_BASE_ACC" not in captions and "F15_BAR" not in captions
+    assert "F15_medpool_m1_gate" in captions
 
 
 def test_showcase_figures_trace_to_committed_sources():
