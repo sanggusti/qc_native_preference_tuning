@@ -99,7 +99,10 @@ model, the same pinned SFT recipe on RFT traces and a language-agnostic scorer.
 with the method block and k=8; redraw in preparation.)
 
 Benchmarks: gsm8k (math, tier 0) first; medpool (medqa + medmcqa pool) is the
-second benchmark by maintainer decision 2026-11-27 ([issue #62](https://github.com/sanggusti/qc_native_preference_tuning/issues/62)); arc, mmlu and
+second benchmark by maintainer decision 2026-11-27 ([issue #62](https://github.com/sanggusti/qc_native_preference_tuning/issues/62)), but its
+finetunes stay unbought after the M1 format gate failed on all four training
+formats (best 0.584 vs the 0.626 bar; [T10](paper/tables/T10_medpool_m1_gate.md),
+[F15](paper/figures/F15_medpool_m1_gate.png)); arc, mmlu and
 humaneval are registered for a later series (see
 [docs/benchmarks.md](docs/benchmarks.md)).
 Languages: en (reference), id, jv, su, min in tier 0; bjn cleared tier 2 with a

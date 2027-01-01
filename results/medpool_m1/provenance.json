@@ -1,0 +1,33 @@
+{
+  "commit": "4e9abf3cbf045a8db824279e278415d22c2e7a12",
+  "logs": [
+    {
+      "path": "logs/s01m_language_medium/medpool/en/base/primary-r0/2026-12-06T02-51-10-00-00_translated-benchmark_aPjFrhPustoTEbTFeN686h.eval",
+      "sha256": "ff2242beadf29ab2c70af87f9754294dfe749b51bc1756fec054a22c6aad1dda"
+    },
+    {
+      "path": "logs/s01m_language_medium/medpool/en/native/primary-r1/2026-12-06T02-58-47-00-00_translated-benchmark_fGE2kywWsxn8t29cfy2CJF.eval",
+      "sha256": "159ce62533addf3a19eeba16b0afe1d3c696677c466a241680d022f5d524b98b"
+    },
+    {
+      "path": "logs/s01m_language_medium/medpool/en/native/primary-r2/2026-12-06T03-05-33-00-00_translated-benchmark_ERUiEAxoLxqv4uvPqBJPEp.eval",
+      "sha256": "0abf573aa0d238fe52d9012dd5f914256b4a967911780323448221c94a80f394"
+    },
+    {
+      "path": "logs/s01c_language_medium/medpool/en/native/primary-r1/2026-12-31T10-56-42-00-00_translated-benchmark_ZhWDeLZJfWi8X56hUSrTze.eval",
+      "sha256": "5fe2c6663b396437636b75cbee78dd9117391c9b5212edc6a530b96f2663e6a8"
+    },
+    {
+      "path": "logs/s01c_language_medium/medpool/en/native/primary-r2/2026-12-31T11-18-40-00-00_translated-benchmark_7QtcgokZKfonSJAhMr3MUu.eval",
+      "sha256": "6e6c3a517a9623d1670a9a82879dd1568525f219e6c22f713781f173eb412545"
+    },
+    {
+      "path": "logs/dev/medpool-en-letter-r1/2026-12-31T11-37-46-00-00_translated-benchmark_hgtikqwmEWZbZUdeqxaAT2.eval",
+      "sha256": "79437c8ad198d423790f20048040cbbd33739744f536f3f1b498a1778cd2a95b"
+    },
+    {
+      "path": "logs/dev/medpool-en-teacher-r1/2026-12-31T13-46-26-00-00_translated-benchmark_Pu75nnciqbCn3sjFpmRYYg.eval",
+      "sha256": "86b98bdc2de3973a159c2ee9ee3a53e7da74ddff45b9adc22fabec8c538aed5a"
+    }
+  ]
+}

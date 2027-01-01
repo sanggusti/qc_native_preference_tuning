@@ -26,6 +26,7 @@ assets.
 | T7_recipe_dose_response.md | results/recipe/recipe_table.md:3-13, results/recipe/flips.md:3-10, docs/recipe_report.md:1-4 (arm definitions) | Pilot evidence (mostly r1 + deviations); answer-only arm is n=50 on gsm8k |
 | T8_regression_native_did.md | results/tuned_checks/tuned_checks.md (Reg/Reg_B rows 11-16, drop-DiD rows 22-27) | Twin-pooled r1-r8 (tier-0 r1-r3 from s01b); reader labels; untuned-base legs are single Qwen runs; the symmetric tuned DiD needs un-run tuned-on-en-pro1 cells, table reports the computable half |
 | T9_exposure_consistency.md | results/tier1_discopop/tier1.md:83-96 (gaps, verdict, tau; identical gaps in results/tier1/tier1.md:69-84) | Verdict is sign/rank only; exposure and tokenizer stay confounded |
+| T10_medpool_m1_gate.md | results/medpool_m1/medpool_m1.md:5-13 (ladder rows; SHAs in results/medpool_m1/provenance.json) | Train rows/losses are ledger constants cited in the source; gate bar is docs/benchmarks.md section 4; base row is the ungated reference |
 | QUALITATIVE.md | logs/s01c_language_medium full .eval logs + export.json (verdicts cross-checked) | 11 examples: 8 paired wins, output-language convergence, pro1 pair, cap note |
 | results/ban_pilot/ban_pilot.md (report only, no figure) | logs/s01c_language_medium/gsm8k/ban/native_dev_pilot + base + en/regression_dev_pilot-ban exports and .evals, results/tier2/tier2.md en row, configs/series/s01c_language_medium.yaml pins; built by pipeline/evals/ban_pilot_report.py | SUPERSEDED by the full-pin matrix (2026-12-20): kept as the pilot record. Pilot was single replicate (r1, below-pin data), descriptive only; the matrix puts ban in Holm-11 as a full member |
 | REFERENCES.md | arXiv ids grepped in-repo (pointers per entry) | "Standard" entries re-verify before submitting |
@@ -48,6 +49,7 @@ assets.
 | F12_replicate_spread | 136 export.json cells (logs/s01b_language_medium + logs/s01c_language_medium gsm8k primary-r1..r8; n=1319 asserted per cell) | Jittered dots + cell-mean diamonds; twin-pooled r1-r3 ride the s01b tree (see tier2 provenance) |
 | F13_rft_coverage | Row counts from data/rft/gsm8k-*-train-rft{,-pairs}.jsonl; pins from configs/series/s01c_language_medium.yaml (sft/pref min_coverage x 1000-row pool per docs/experiments.md ledger rows 105/107) | Red edges flag below-pin bars (names in caption, parsed at build time); pool size is a cited constant, asserted as an upper bound |
 | F14_tuned_levels | results/tier2/tier2.md:11-28 (cell means + two-level bootstrap 95%) | y starts at 0.2 (caption notes it); F2/F3 gaps are differences between these levels |
+| F15_medpool_m1_gate | results/medpool_m1/medpool_m1.md:5-13 (accuracies + Wilson 95%) | Base bar dark, variants blue; legend below the axes per house style; both reference lines labeled in-legend |
 | CAPTIONS.md | Written for the stems above (F13 pin numbers + flagged bars substituted from parsed values at build time) | Each caption states n, scorer/interval, and the takeaway |
 
 ## Deliberately not built (per plan OUT list + audit)
@@ -65,7 +67,7 @@ assets.
 
 ## Known limitations of this asset set
 
-- Single benchmark (GSM8K): tier-3 medpool finetunes blocked (no viable training format; S01m criterion-1 failed).
+- Single benchmark (GSM8K): tier-3 medpool finetunes blocked (no viable training format; M1 gate failed on all four variants, T10/F15).
 - No human review has run: translation-limited subset analysis pending; bjn/bug translators provisional.
 - H6 platform independence deferred (0 sft_check cells): all finetuned effects are conditional on the sft/LoRA backend.
 - Pooled arm (H3/MathOctopus replication) never bought; -nllb splits never built.
