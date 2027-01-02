@@ -4,7 +4,7 @@ Every number is parsed from a committed source at build time; nothing is
 hand-copied. Reader labels come from GLOSSARY (paper/GLOSSARY.md).
 
 Run:  uv run python paper/build_assets.py   (or .venv/bin/python)
-Outputs: paper/tables/T1..T8.md, paper/figures/F*.png + F*.pdf,
+Outputs: paper/tables/T1..T10.md, paper/figures/F*.png + F*.pdf,
          paper/figures/CAPTIONS.md
 """
 
@@ -637,32 +637,71 @@ def build_T7() -> Path:
 
 
 def build_T8() -> Path:
+    src = PROJECT_ROOT / "results/tuned_checks/tuned_checks.md"
+    reg = []
+    for r in _family_rows(src, 9, 16):
+        lo, hi = _parse_ci(r["95% CI"])
+        blo, bhi = _parse_ci(r["95% CI_B"])
+        sig = fnum(r["p_bh"]) < 0.05
+        bsig = fnum(r["p_bh_B"]) < 0.05
+        reg.append({
+            "Eval language": lang(r["language"]),
+            "vs English-tuned (pts)": f"{fnum(r['Reg']):+.2f}",
+            "95% CI": f"[{lo:+.2f}, {hi:+.2f}]",
+            "BH p": fmt_p(r["p_bh"]),
+            "Verdict": ("English drops" if sig else "No change"),
+            "vs untuned base (pts)": f"{fnum(r['Reg_B']):+.2f}",
+            "95% CI (base)": f"[{blo:+.2f}, {bhi:+.2f}]",
+            "BH p (base)": fmt_p(r["p_bh_B"]),
+            "Verdict (base)": ("English drops" if bsig else "No change"),
+        })
+    did = []
+    for r in _family_rows(src, 20, 27):
+        lo, hi = _parse_ci(r["95% CI"])
+        sig = fnum(r["p_bh"]) < 0.05
+        did.append({
+            "Eval language": lang(r["language"]),
+            "Solved items (n)": r["n"],
+            "Tuned fresh-number drop (pts)": f"{fnum(r['tuned drop']):+.1f}",
+            "Base fresh-number drop (pts)": f"{fnum(r['base drop']):+.1f}",
+            "Diff-in-diff (pts)": f"{fnum(r['DiD']):+.1f}",
+            "95% CI": f"[{lo:+.1f}, {hi:+.1f}]",
+            "BH p": fmt_p(r["p_bh"]),
+            "Verdict": ("Memorization signal" if sig
+                        else "No memorization signal"),
+        })
     body = (
-        "# T8. English-regression and native-DiD checks (PENDING, zero-GPU)\n\n"
-        "> INTERNAL - not for publication. Terms below are the study's "
-        "internal labels so the gap is actionable; the paper draft must "
-        "not cite them.\n\n"
-        "STATUS: not computed. The eval cells ran and exported "
-        "(regression-* and native_pro1-pro1 dirs under "
-        "logs/s01c_language_medium/gsm8k/; docs/experiments.md ledger), but no "
-        "Reg(L) or native-DiD analysis exists in results/. Both are zero-GPU "
-        "analyses of existing logs:\n\n"
-        "| Check | Definition (reader words) | Inputs |\n"
-        "|---|---|---|\n"
-        "| English regression per tuned language | English accuracy of the "
-        "language-tuned checkpoint vs untuned base English | "
-        "logs/s01c_language_medium/gsm8k/en/regression-{L}/ vs base |\n"
-        "| Tuned-checkpoint contamination check | [native-tuned English "
-        "minus fresh-number English] minus [native-tuned language minus "
-        "fresh-number language] on solved items | native_pro1-pro1 exports + "
-        "sanggusti/gsm8k-{language}-pro1 solved flags |\n"
-        "\nSOURCES: none yet (gap). Design refs: docs/methodology.md E4/DiD "
-        "sections; base-only DiD precedent results/pro1/did.md; helpers "
-        "pipeline/evals/pro1_did.py, src/analysis/inference.py "
-        "contamination_did. This table ships as a placeholder so the paper "
-        "draft cites the gap honestly.\n"
+        "# T8. English-side cost of native tuning and the tuned fresh-number check\n\n"
+        "Per tuned language: English accuracy of the language-tuned "
+        "checkpoint minus the English-tuned checkpoint (points; negative "
+        "means tuning elsewhere costs English), and minus the untuned base. "
+        "Below: the tuned fresh-number drop (original minus re-instantiated "
+        "items) against the base fresh-number drop on the same solved "
+        "items; a positive diff-in-diff would mean tuning memorized train "
+        "numbers. Intervals are two-level bootstrap 95% (unadjusted for "
+        "multiplicity); significance is by BH-adjusted p only, one family "
+        "of 6 per panel.\n\n"
+        + render_markdown_table(reg, ["Eval language",
+                                       "vs English-tuned (pts)", "95% CI",
+                                       "BH p", "Verdict",
+                                       "vs untuned base (pts)",
+                                       "95% CI (base)", "BH p (base)",
+                                       "Verdict (base)"])
+        + "\n\n"
+        + render_markdown_table(did, ["Eval language", "Solved items (n)",
+                                       "Tuned fresh-number drop (pts)",
+                                       "Base fresh-number drop (pts)",
+                                       "Diff-in-diff (pts)", "95% CI",
+                                       "BH p", "Verdict"])
+        + "\n\nSOURCES: results/tuned_checks/tuned_checks.md:9-16 (regression "
+          "panel), results/tuned_checks/tuned_checks.md:20-27 (fresh-number "
+          "panel). Twin-pooled replicates (tier-0 r1-r3 from the twin tree); "
+          "untuned-base legs are the single Qwen base runs, so their "
+          "run-level uncertainty collapses by construction. The symmetric "
+          "tuned diff-in-diff needs tuned-on-English-fresh-number cells, "
+          "which were never run; this table reports the computable half.\n"
     )
-    out = TABLES / "T8_regression_native_did_PENDING.md"
+    out = TABLES / "T8_regression_native_did.md"
     out.write_text(body)
     return out
 
@@ -704,6 +743,59 @@ def build_T9() -> Path:
           "results/tier1_discopop/tier1.md:96 (verdict and tau).\n"
     )
     out = TABLES / "T9_exposure_consistency.md"
+    out.write_text(body)
+    return out
+
+
+M1_READER = {
+    "base (untuned Qwen 3.5 2B)": "Untuned base",
+    "bare-target SFT r1": "Answer-only SFT (replicate 1)",
+    "bare-target SFT r2": "Answer-only SFT (replicate 2)",
+    "RFT-SFT r1": "RFT-SFT (replicate 1)",
+    "RFT-SFT r2": "RFT-SFT (replicate 2)",
+    "letter-only control": "Letter-only control (choices shown)",
+    "12B-teacher distillation": "Teacher-distilled SFT (12B traces)",
+}
+
+
+def build_T10() -> Path:
+    src = PROJECT_ROOT / "results/medpool_m1/medpool_m1.md"
+    rows = []
+    for r in parse_md_table(src):
+        rows.append({
+            "Variant": M1_READER[r["Variant"]],
+            "Train rows": r["Train rows"],
+            "Train loss": r["Train loss"],
+            "n": r["n"],
+            "Accuracy": r["Accuracy"],
+            "Wilson 95%": r["Wilson 95%"],
+            "Fixed": r["Fixed"],
+            "Broken": r["Broken"],
+            "McNemar p": r["McNemar p"],
+            "Gate": r["Gate"],
+        })
+    body = (
+        "# T10. Medpool-EN format gate: no training format clears the bar\n\n"
+        "Choice accuracy (4 options, chance 0.25) for the untuned base and "
+        "the four training-format groups, all Qwen 3.5 2B with the pinned "
+        "LoRA recipe. Answer-only SFT never shows the choices block at "
+        "train time; the letter-only control does. Fixed/Broken count "
+        "items the variant flips vs base (McNemar exact). The gate is the "
+        "pre-registered criterion-1 bar 0.626 (base 0.576 + 0.05 MDE; "
+        "criterion 1 in docs/benchmarks.md section 4, derivation in "
+        "docs/recipe_report.md section 3); ref = ungated reference. "
+        "Every tuned variant fails; the two trace-trained variants sit "
+        "within noise of base, so second-benchmark finetunes stayed "
+        "parked.\n\n"
+        + render_markdown_table(rows, ["Variant", "Train rows",
+                                       "Train loss", "n", "Accuracy",
+                                       "Wilson 95%", "Fixed", "Broken",
+                                       "McNemar p", "Gate"])
+        + "\n\nSOURCES: results/medpool_m1/medpool_m1.md:5-13 (ladder rows). "
+          "Train rows/losses are ledger constants cited there; the bar is "
+          "docs/benchmarks.md section 4.\n"
+    )
+    out = TABLES / "T10_medpool_m1_gate.md"
     out.write_text(body)
     return out
 
@@ -1430,6 +1522,42 @@ def build_F14() -> list[Path]:
     return savefig(fig, "F14_tuned_levels")
 
 
+def build_F15() -> list[Path]:
+    """Medpool-EN format gate: variant accuracies vs base and the bar."""
+    from pipeline.evals.medpool_m1_report import BAR
+
+    src = PROJECT_ROOT / "results/medpool_m1/medpool_m1.md"
+    rows = list(parse_md_table(src))
+    base_acc = float(rows[0]["Accuracy"])
+    DYNAMIC["F15_BASE_ACC"] = f"{base_acc:.3f}"
+    DYNAMIC["F15_BAR"] = f"{BAR:.3f}"
+    labels = [M1_READER[r["Variant"]] for r in rows]
+    accs = [float(r["Accuracy"]) for r in rows]
+    errs = []
+    for r, acc in zip(rows, accs, strict=True):
+        lo, hi = _parse_ci(r["Wilson 95%"])
+        errs.append([acc - lo, hi - acc])
+    order = list(reversed(range(len(rows))))
+    fig, ax = plt.subplots(figsize=(PAGE_W, 3.6))
+    colors = [ZERO if r["Variant"].startswith("base") else BLUE
+              for r in rows]
+    ax.barh([labels[i] for i in order], [accs[i] for i in order],
+            xerr=np.array(errs)[order].T, capsize=3,
+            color=[colors[i] for i in order], ecolor="black",
+            error_kw={"elinewidth": 1}, zorder=3)
+    ax.axvline(base_acc, color=ZERO, linestyle="--", linewidth=1.2,
+               label=f"Untuned base ({base_acc:.3f})")
+    ax.axvline(BAR, color=ORANGE, linestyle="-", linewidth=1.2,
+               label=f"Gate bar ({BAR:.3f})")
+    ax.set_xlabel("Medpool-EN choice accuracy (Wilson 95%)")
+    ax.set_title("Format Gate: No Training Format Clears the Bar (n = 250)")
+    ax.set_xlim(0, 0.70)
+    handles, _ = ax.get_legend_handles_labels()
+    fig.tight_layout()
+    legend_below(ax, handles, ncol=2)
+    return savefig(fig, "F15_medpool_m1_gate")
+
+
 CAPTIONS = {
     "F1_as_run_design": ("As-run design. Baseline and recipe pilots feed the "
                          "main native-vs-anchor family (8 replicates), the "
@@ -1552,6 +1680,22 @@ CAPTIONS = {
                          "levels overlap, and the Sundanese pivot stands "
                          "above native. English has one marker (native "
                          "tuning is English tuning)."),
+    "F15_medpool_m1_gate": ("Format gate on the second benchmark (medical "
+                          "multiple-choice, n = 250, 4 options, chance "
+                          "0.25). Bars are choice accuracy with Wilson 95% "
+                          "intervals for the untuned base and six tuned "
+                          "runs across four training formats: answer-only "
+                          "SFT (no choices shown at train time), SFT on "
+                          "model-sampled correct traces, a letter-only "
+                          "control with choices shown, and SFT on "
+                          "12B-teacher traces. Dashed line: untuned base "
+                          "(F15_BASE_ACC); solid line: pre-registered gate "
+                          "bar (F15_BAR). Every tuned run fails the gate; "
+                          "the trace-trained runs sit within noise of "
+                          "base (paired flips, McNemar n.s.), so the "
+                          "trace recipe that carries the math benchmark "
+                          "does not transfer to knowledge "
+                          "multiple-choice."),
 }
 
 
@@ -1586,6 +1730,8 @@ LATEX_CAPTIONS = {
                                 "flips.", "tab:t7recipe"),
     "T9_exposure_consistency": ("Exposure-consistency check across bases.",
                                 "tab:t9e7"),
+    "T10_medpool_m1_gate": ("Medpool-EN format gate: no training format "
+                          "clears the bar.", "tab:t10m1gate"),
 }
 
 
@@ -1659,6 +1805,7 @@ def main() -> None:
     made.append(build_T7())
     made.append(build_T8())
     made.append(build_T9())
+    made.append(build_T10())
     made += build_latex()
     made += build_F1()
     made += build_F2_F3()
@@ -1672,6 +1819,7 @@ def main() -> None:
     made += build_F12()
     made += build_F13()
     made += build_F14()
+    made += build_F15()
     made.append(build_captions())
     print(f"wrote {len(made)} artifacts")
     for path in made:

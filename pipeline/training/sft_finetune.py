@@ -24,6 +24,10 @@ try:
 except ImportError:
     modal = None  # type: ignore[assignment]
 
+from src.utils.choice_prompt import (  # noqa: E402
+    render_choice_prompt,
+)
+
 REQUIRED_HYPERPARAMS = (
     "learning_rate",
     "n_epochs",
@@ -145,22 +149,41 @@ def scheduler_deviations(args: dict[str, Any]) -> list[str]:
     return deviations
 
 
-def format_example(instruction: str, question: str, target: str) -> str:
-    """SFT text: translated instruction and question, then the target."""
-    return f"{instruction}\n\n{question}\n\n{target}"
+def format_example(
+    instruction: str,
+    question: str,
+    target: str,
+    choices: list[str] | None = None,
+) -> str:
+    """SFT text: translated instruction and question, then the target.
+
+    Choice rows render the options block exactly like the eval prompt;
+    training without it repeats the S01m collapse.
+    """
+    if choices is None:
+        return f"{instruction}\n\n{question}\n\n{target}"
+    return f"{render_choice_prompt(instruction, question, choices)}\n\n{target}"
 
 
 def format_sft_example(example: dict[str, Any]) -> str:
     """One train row as SFT text (TRL 1.x calls formatting_func per example)."""
+    choices = example.get("choices")
     return format_example(
-        str(example["instruction"]), str(example["question"]), str(example["target"])
+        str(example["instruction"]),
+        str(example["question"]),
+        str(example["target"]),
+        [str(text) for text in choices] if choices else None,
     )
 
 
 def format_sft_solution(example: dict[str, Any]) -> str:
     """One train row as question->full-solution SFT text (approach A)."""
+    choices = example.get("choices")
     return format_example(
-        str(example["instruction"]), str(example["question"]), str(example["answer"])
+        str(example["instruction"]),
+        str(example["question"]),
+        str(example["answer"]),
+        [str(text) for text in choices] if choices else None,
     )
 
 
@@ -326,6 +349,14 @@ if modal is not None:
         # r2/r3 OOM deterministically at pin; r1 passed). Placed after pip
         # so the pip layers keep their cache.
         {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"}
+    ).add_local_dir(
+        # The remote imports this module file, so every top-level local
+        # import must resolve in the container (2026-12-31: missing src
+        # mount crash-looped train_lora at startup). Mounted at startup,
+        # not baked, so deploys stay fast. See the guard test.
+        PROJECT_ROOT / "src" / "utils",
+        "/root/src/utils",
+        ignore=["__pycache__", "*.pyc"],
     )
 
     @app.function(

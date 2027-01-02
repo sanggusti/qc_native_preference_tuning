@@ -1,4 +1,7 @@
 {
+  "sanggusti/dev-medpool-en-rft-teacher": {
+    "train": "cbc93005956094b20b0e3bad0e8a45e2e3335e5b"
+  },
   "sanggusti/gsm8k-ace": {
     "test": "30f3ace40cd9e5d8a71339f1223501285c1d4033"
   },
@@ -147,7 +150,10 @@
     "test": "519d90cb7c3a8e2c026f25ff7f49b7003e8e48d5"
   },
   "sanggusti/medpool-en": {
-    "test": "5cda900bfcde05ee1814c2988d757b861d4b4cb7"
+    "test": "03e9b6da771f9d8aca321be3883509835bebeeb5"
+  },
+  "sanggusti/medpool-en-rft": {
+    "train": "fb330fe750d84f5b521a23d7ab96772707169245"
   },
   "sanggusti/medpool-id": {
     "test": "ae822d27582c505a6380ce6af0c83925e0817ac9"

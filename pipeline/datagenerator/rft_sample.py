@@ -2,7 +2,8 @@
 
 Samples k native-style solutions per train question from the base model at
 mixed temperatures, keeps traces whose final answer matches the target
-(same numeric end-match as the eval scorer), dedups, and persists a
+(same rule as the eval scorer: numeric end-match, or letter match when
+the row carries choices), dedups, and persists a
 sidecar-shaped dataset. The sft consumer requires full coverage (checked
 pre-submit, free); a partial sidecar is a coverage finding, not a training
 input. RFT keeps the model's own reasoning style (Yuan et al. 2023:
@@ -30,15 +31,32 @@ from pipeline.datagenerator.translate_solutions import (  # noqa: E402
     build_sidecar_row,
     write_jsonl_atomic,
 )
+from src.utils.choice_prompt import (  # noqa: E402
+    extract_choice_letter,
+    render_choice_prompt,
+)
 
 
-def render_rft_prompt(instruction: str, question: str) -> str:
-    """Eval-style native prompt: the model continues with its own solution."""
-    return f"{instruction}\n\n{question}"
+def render_rft_prompt(
+    instruction: str, question: str, choices: list[str] | None = None
+) -> str:
+    """Eval-style native prompt: the model continues with its own solution.
+
+    Choice benchmarks render the options block exactly like the eval;
+    mining without it repeats the S01m collapse (train never showed
+    the choices, so the checkpoint never learned the format).
+    """
+    if choices is None:
+        return f"{instruction}\n\n{question}"
+    return render_choice_prompt(instruction, question, choices)
 
 
-def trace_correct(completion: str, target: str) -> bool:
-    """Final-answer match under the eval's numeric end-match rule."""
+def trace_correct(
+    completion: str, target: str, choices: list[str] | None = None
+) -> bool:
+    """Final-answer match under the eval's rule for the row's scorer."""
+    if choices is not None:
+        return extract_choice_letter(completion, len(choices)) == target.strip().upper()
     from inspect_ai.scorer._common import match_str
 
     from src.evals.tasks.translated_benchmark import normalize_numerals
@@ -54,7 +72,10 @@ def trace_correct(completion: str, target: str) -> bool:
 
 
 def select_traces(
-    traces: list[str], target: str, keep_per_row: int = 1
+    traces: list[str],
+    target: str,
+    keep_per_row: int = 1,
+    choices: list[str] | None = None,
 ) -> list[str]:
     """First `keep_per_row` distinct correct traces (deduped, order kept)."""
     kept: list[str] = []
@@ -65,13 +86,15 @@ def select_traces(
         if trace in seen:
             continue
         seen.add(trace)
-        if trace_correct(trace, target):
+        if trace_correct(trace, target, choices):
             kept.append(trace)
     return kept
 
 
 def select_pair(
-    traces: list[tuple[float, str]], target: str
+    traces: list[tuple[float, str]],
+    target: str,
+    choices: list[str] | None = None,
 ) -> tuple[tuple[float, str], tuple[float, str]] | None:
     """First correct trace plus first non-blank incorrect one (temp order).
 
@@ -87,14 +110,14 @@ def select_pair(
     """
     nonblank = [(temp, trace) for temp, trace in traces if trace.strip()]
     chosen = next(
-        (item for item in nonblank if trace_correct(item[1], target)),
+        (item for item in nonblank if trace_correct(item[1], target, choices)),
         None,
     )
     rejected = next(
         (
             item for item in nonblank
             if item[1] != (chosen[1] if chosen else None)
-            and not trace_correct(item[1], target)
+            and not trace_correct(item[1], target, choices)
         ),
         None,
     )
@@ -114,6 +137,7 @@ def build_pair_row(
     temp_rejected: float,
     blueprint_hash_value: str,
     translator_version_value: str,
+    choices: list[str] | None = None,
 ) -> dict[str, Any]:
     """One preference-pair row (chosen = target-matching trace).
 
@@ -122,9 +146,9 @@ def build_pair_row(
     temp-order selection confound stays measurable; the prompt
     re-renders from the train join like the SFT path.
     """
-    if not rejected.strip() or trace_correct(rejected, target):
+    if not rejected.strip() or trace_correct(rejected, target, choices):
         raise ValueError(f"rejected trace for {source_id} is blank or target-matching")
-    if not trace_correct(chosen, target):
+    if not trace_correct(chosen, target, choices):
         raise ValueError(f"chosen trace for {source_id} misses the target")
     return {
         "id": source_id,
@@ -182,7 +206,10 @@ def orchestrate(
     empty = 0
     for start in range(0, len(rows), chunk_size):
         chunk = rows[start : start + chunk_size]
-        prompts = [render_rft_prompt(row["instruction"], row["question"]) for row in chunk]
+        prompts = [
+            render_rft_prompt(row["instruction"], row["question"], row.get("choices"))
+            for row in chunk
+        ]
         per_temp = {}
         for temp, fn in sorted(fns.items()):
             texts = fn(prompts)
@@ -205,6 +232,7 @@ def orchestrate(
                 pair = select_pair(
                     [(temp, text) for temp, text in zip(temps, traces, strict=True)],
                     row["target"],
+                    row.get("choices"),
                 )
                 if pair is None:
                     uncovered.append(row["source_id"])
@@ -215,10 +243,11 @@ def orchestrate(
                         row["source_id"], language, register, row["target"],
                         chosen, rejected, temp_chosen, temp_rejected,
                         blueprint_hash_value, translator_version_value,
+                        row.get("choices"),
                     )
                 )
                 continue
-            kept = select_traces(traces, row["target"], keep_per_row)
+            kept = select_traces(traces, row["target"], keep_per_row, row.get("choices"))
             if not kept:
                 uncovered.append(row["source_id"])
                 continue
@@ -434,8 +463,12 @@ def _run(cfg: Any) -> None:
     )
 
 
-def load_input_rows(input_jsonl: str | None, input_dataset: str | None) -> list[dict[str, str]]:
-    """Train rows as [{source_id, instruction, question, target}] (exactly one input)."""
+def load_input_rows(input_jsonl: str | None, input_dataset: str | None) -> list[dict[str, Any]]:
+    """Train rows as [{source_id, instruction, question, target}] (exactly one input).
+
+    Choice benchmarks also carry `choices` (else None): mining and
+    verification follow the row's own scorer.
+    """
     import json
 
     if bool(input_jsonl) == bool(input_dataset):
@@ -455,18 +488,20 @@ def load_input_rows(input_jsonl: str | None, input_dataset: str | None) -> list[
                 raise KeyError(f"row lacks {column!r}; got {sorted(row)}")
         if "id" not in row:
             raise KeyError(f"row lacks the id column; got {sorted(row)}")
+        choices = row.get("choices")
         rows.append(
             {
                 "source_id": str(row["id"]),
                 "instruction": str(row["instruction"]),
                 "question": str(row["question"]),
                 "target": str(row["target"]),
+                "choices": [str(text) for text in choices] if choices else None,
             }
         )
     return rows
 
 
-def validate_rows(rows: list[dict[str, str]]) -> None:
+def validate_rows(rows: list[dict[str, Any]]) -> None:
     """Upfront checks (free): unique ids, non-empty prompts and targets."""
     seen: set[str] = set()
     for row in rows:
@@ -475,6 +510,11 @@ def validate_rows(rows: list[dict[str, str]]) -> None:
         seen.add(row["source_id"])
         if not row["instruction"].strip() or not row["question"].strip():
             raise ValueError(f"empty prompt for {row['source_id']}")
+        choices = row.get("choices")
+        if choices is not None and (
+            len(choices) < 2 or not all(text.strip() for text in choices)
+        ):
+            raise ValueError(f"bad choices for {row['source_id']}")
         if not row["target"].strip():
             raise ValueError(f"empty target for {row['source_id']}")
 

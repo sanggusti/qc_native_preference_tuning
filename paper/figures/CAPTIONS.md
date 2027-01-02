@@ -56,5 +56,9 @@ RFT mining yield per language: kept traces (SFT) and preference pairs of 1000 sa
 
 Tuned accuracy levels per language and tuning language (Qwen 3.5 2B, GSM8K, n = 10552/cell, two-level bootstrap 95%; y starts at 0.2). The family gaps in F2/F3 are differences between these levels: Minangkabau, Banjarese and Balinese natives stand clear above their anchors, Indonesian and Javanese levels overlap, and the Sundanese pivot stands above native. English has one marker (native tuning is English tuning).
 
+## F15_medpool_m1_gate
+
+Format gate on the second benchmark (medical multiple-choice, n = 250, 4 options, chance 0.25). Bars are choice accuracy with Wilson 95% intervals for the untuned base and six tuned runs across four training formats: answer-only SFT (no choices shown at train time), SFT on model-sampled correct traces, a letter-only control with choices shown, and SFT on 12B-teacher traces. Dashed line: untuned base (0.576); solid line: pre-registered gate bar (0.626). Every tuned run fails the gate; the trace-trained runs sit within noise of base (paired flips, McNemar n.s.), so the trace recipe that carries the math benchmark does not transfer to knowledge multiple-choice.
+
 
 SOURCES: captions describe the paper/figures PNG/PDF pair of the same stem; each figure's data source is listed in paper/MANIFEST.md.

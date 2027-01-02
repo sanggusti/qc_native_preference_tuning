@@ -273,3 +273,35 @@ def test_get_with_spend_records_on_success_and_failure():
     with pytest.raises(RuntimeError, match="boom"):
         get_with_spend(_Call(error=RuntimeError("boom")), seen.append)
     assert len(seen) == 2 and seen[1] >= 0
+
+
+def test_modal_module_imports_resolve_remotely():
+    """Every top-level local import must ship: Modal imports the module.
+
+    Guards the 2026-12-31 crash loop (top-level `src.*` import with no
+    mount). `pipeline.*` rides Modal's auto-packaged module tree;
+    anything else local needs an add_local mount in this file.
+    """
+    import ast
+    from pathlib import Path
+
+    source = Path("pipeline/training/sft_finetune.py").read_text()
+    tree = ast.parse(source)
+    local_roots = set()
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            root = node.module.split(".")[0]
+            if root in ("pipeline", "src"):
+                local_roots.add(node.module)
+    assert local_roots, "guard broken: no local imports found"
+    assert "add_local_dir" in source, "no mounts at all"
+    mount_region = source.split("add_local_dir", 1)[1]
+    for module in local_roots:
+        if module.startswith("pipeline"):
+            continue
+        first, *rest = module.split(".")
+        assert rest, f"bare {first} import is unshippable"
+        needle = f'"{first}" / "{rest[0]}"'
+        alt = f"'{first}' / '{rest[0]}'"
+        assert needle in mount_region or alt in mount_region, (
+            f"{module} has no add_local mount in sft_finetune.py")

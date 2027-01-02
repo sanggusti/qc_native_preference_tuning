@@ -1,0 +1,28 @@
+{
+ "params": {
+  "series": "s01c_language_medium",
+  "twin_series": "s01b_language_medium",
+  "twin_replicates": [
+   1,
+   2,
+   3
+  ],
+  "draws": 10000,
+  "seed": 47,
+  "scorer": "numeric_match_locale"
+ },
+ "logs": [
+  "logs/s01c_language_medium/gsm8k/ban/native_pro1-pro1",
+  "logs/s01c_language_medium/gsm8k/bjn/native_pro1-pro1",
+  "logs/s01c_language_medium/gsm8k/en/regression-ban",
+  "logs/s01c_language_medium/gsm8k/en/regression-bjn",
+  "logs/s01c_language_medium/gsm8k/en/regression-id",
+  "logs/s01c_language_medium/gsm8k/en/regression-jv",
+  "logs/s01c_language_medium/gsm8k/en/regression-min",
+  "logs/s01c_language_medium/gsm8k/en/regression-su",
+  "logs/s01c_language_medium/gsm8k/id/native_pro1-pro1",
+  "logs/s01c_language_medium/gsm8k/jv/native_pro1-pro1",
+  "logs/s01c_language_medium/gsm8k/min/native_pro1-pro1",
+  "logs/s01c_language_medium/gsm8k/su/native_pro1-pro1"
+ ]
+}

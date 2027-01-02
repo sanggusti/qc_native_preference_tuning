@@ -26,6 +26,8 @@ on English.
 | cell mean | Mean accuracy over a cell's 8 replicates (F12 black diamond) |
 | RFT traces / RFT pairs | Kept correct traces (SFT input) / chosen-rejected pairs (preference-tuning input) |
 | parked | Held out of a family or block until its gate clears |
+| bare-target SFT (S01m) | Answer-only SFT (choices block never shown at train time) |
+| M1 format gate | English-only training-format gate: a variant must reach 0.626 choice accuracy on medpool-en before any second-benchmark finetune |
 
 Figure short forms (sanctioned; the long forms above read in text):
 English-vs-native, Pivot-vs-native, KTO, DPO, SFT, RFT-SFT,
@@ -58,5 +60,5 @@ tier 0/1/2 = purchase stages (main family / methods+second base /
 new languages); k = replicate count (8 in the main run); r1..r8 =
 replicate ids; buy-A/B = scoped purchase batches; twin pool =
 replicates 0-3 shared with the precursor series; s01c_language_medium
-= the config series id. The T8 placeholder is the only artifact
-allowed to carry these, flagged INTERNAL.
+= the config series id. No shipped artifact carries these (the retired
+T8 placeholder was the only exception, flagged INTERNAL).
